@@ -75,6 +75,13 @@ export const SPECIMEN_TYPES = list("SNOMED", {
   "119332005": "Synovial fluid specimen",
   "258500001": "Nasopharyngeal swab",
 });
+/** The specimen types that others belong to, apart from "Specimen", which every one does. */
+const WIDER: Record<string, string[]> = { "119297000": ["119361006", "119364003", "258580003"], "119376003": ["441652008"] };
+export const covers = (wide: Code, type: Code) => wide.code === type.code || wide.code === "123038009" || (WIDER[wide.code]?.includes(type.code) ?? false);
+export function specimenName(code: string): string {
+  const type = SPECIMEN_TYPES.find((t) => t.code === code);
+  return type ? capital(plain(type)) : code;
+}
 export const BODY_SITES = list("SNOMED", {
   "76752008": "Breast structure", "39607008": "Lung structure", "71854001": "Colon structure",
   "41216001": "Prostate", "64033007": "Kidney structure", "80891009": "Heart structure",
@@ -99,35 +106,103 @@ export function unknownCodes(query: Query): string[] {
 
 const ANALYSES: Record<Analysis, string> = {
   "whole-genome-sequencing": "whole genome sequencing", "whole-exome-sequencing": "whole exome sequencing",
-  "genotyping-array": "a genotyping array", "rna-sequencing": "RNA sequencing", proteomics: "proteomics",
-};
-const VERBS: Record<EventType, string> = {
-  diagnosis: "diagnosed with", treatment: "treated with", procedure: "had procedure", measurement: "measured", observation: "recorded as",
+  "genotyping-array": "genotyping", "rna-sequencing": "RNA sequencing", proteomics: "proteomics",
 };
 
+/** Everyday names for the page, where the official one is hard to read. */
+const PLAIN: Record<string, string> = {
+  "363346000": "cancer", "254837009": "breast cancer", "254637007": "non-small cell lung cancer", "363406005": "colon cancer",
+  "38341003": "high blood pressure", "408643008": "invasive ductal breast cancer", "399068003": "prostate cancer", "73211009": "diabetes",
+  "46635009": "type 1 diabetes", "44054006": "type 2 diabetes", "49601007": "cardiovascular disease", "118940003": "neurological disease",
+  "69896004": "rheumatoid arthritis", "55464009": "lupus", "50043002": "respiratory disease",
+  "26929004": "Alzheimer's disease", "49049000": "Parkinson's disease", "34000006": "Crohn's disease", "840539006": "COVID-19",
+  "70536003": "kidney transplant", "232717009": "coronary artery bypass", "69031006": "breast tissue removal", "23968004": "colon removal",
+  "399409002": "distant metastasis", "4548-4": "HbA1c", "1988-5": "C-reactive protein", "2857-1": "PSA", "13457-7": "LDL cholesterol",
+  "98979-8": "eGFR", "16112-5": "estrogen receptor", "102512003": "healthy adult",
+  "123038009": "any specimen", "119297000": "blood", "119361006": "plasma", "119364003": "serum", "119376003": "tissue", "258566005": "DNA",
+  "258580003": "whole blood", "441652008": "fixed tissue block (FFPE)", "122575003": "urine", "258450006": "cerebrospinal fluid",
+  "119339001": "stool", "119332005": "synovial fluid",
+  "76752008": "breast", "39607008": "lung", "71854001": "colon", "64033007": "kidney", "80891009": "heart",
+};
+const plain = ({ code, name }: Entry) => PLAIN[code] ?? name[0]!.toLowerCase() + name.slice(1);
+const UNITS: Record<string, string> = { "mL/min/{1.73_m2}": "mL/min/1.73 m²" };
+const capital = (text: string) => text[0]!.toUpperCase() + text.slice(1);
+const METASTASIS = "399409002";
+
+/** One condition of a query in words. `without` is the query that asks for everything else, if that can be asked. */
+export interface Condition { text: string; without?: Query }
+export interface Profile { patients: Condition[]; /** Per specimen group, the type first. */ specimens: Condition[][] }
+
+const names = (codes: Code[], entries: Entry[]) => codes.map((c) => { const e = find(entries, c); return e ? plain(e) : c.code; }).join(" or ");
+
+export const eventName = ({ type, codes }: RecordedEvent) => names(codes, EVENTS[type]);
+
+/** What a patient has or did, as in "Has breast cancer". */
+function eventText({ type, codes, value, result }: RecordedEvent): string {
+  const what = names(codes, EVENTS[type]);
+  if (value) {
+    const { min, max } = value, unit = value.unit === "%" ? "%" : ` ${UNITS[value.unit] ?? value.unit}`;
+    return `Has ${what} of ${min !== undefined && max !== undefined ? `${min} to ${max}${unit}` : min !== undefined ? `${min}${unit} or more` : `${max}${unit} or less`}`;
+  }
+  switch (type) {
+    case "diagnosis": return `Has ${what}`;
+    case "treatment": return `Took ${what}`;
+    case "procedure": return `Had ${what}`;
+    case "measurement": return result ? `Tested ${result} for ${what}` : codes.every((c) => c.code === METASTASIS) ? `Has ${what}` : `Has a result for ${what}`;
+    case "observation": return `Is a ${what}`;
+  }
+}
+/** The same as a moment in time, as in "the first metformin dose". */
+function momentText(event: RecordedEvent): string {
+  const { type, codes, value, result } = event;
+  const what = names(codes, EVENTS[type]);
+  if (value || result) return `the patient first ${eventText(event).replace(/^(\w)/, (c) => c.toLowerCase())}`;
+  switch (type) {
+    case "diagnosis": return `the first ${what} diagnosis`;
+    case "treatment": return `the first ${what} dose`;
+    case "procedure": return `the first ${what}`;
+    case "measurement": return codes.every((c) => c.code === METASTASIS) ? `the first ${what}` : `the first ${what} result`;
+    case "observation": return `the first record as a ${what}`;
+  }
+}
+/** The query with these fields replaced. A field set to undefined, or to an empty list, is left out. */
+const replace = <T extends object>(from: T, fields: { [K in keyof T]?: T[K] | undefined }): T =>
+  Object.fromEntries(Object.entries({ ...from, ...fields }).filter(([, v]) => v !== undefined && !(Array.isArray(v) && v.length === 0))) as T;
+
 /** A query in words, written by code and not by the model, so a reader can check what was really asked. Covers every field. */
-export function describe(query: Query): string {
-  const names = (codes: Code[], entries: Entry[]) => codes.map((c) => find(entries, c)?.name ?? c.code).join(" or ");
-  const event = ({ type, codes, value, result }: RecordedEvent) => {
-    const range = value && [value.min !== undefined && `at least ${value.min}`, value.max !== undefined && `at most ${value.max}`].filter(Boolean).join(" and ");
-    return `${VERBS[type]} ${names(codes, EVENTS[type])}${range ? ` ${range} ${value!.unit}` : ""}${result ? ` ${result}` : ""}`;
-  };
-  const group = (g: SpecimenGroup) => [
-    names(g.types, SPECIMEN_TYPES),
-    g.bodySites && `from ${names(g.bodySites, BODY_SITES)}`,
-    g.timing && `collected ${g.timing.withinDays ? `within ${g.timing.withinDays} days ` : ""}${g.timing.when} first ${event(query.indexEvent!)}`,
-    g.donorAge && `donor aged ${[g.donorAge.from !== undefined && `${g.donorAge.from} or over`, g.donorAge.under !== undefined && `under ${g.donorAge.under}`].filter(Boolean).join(" and ") || "any"}`,
-    g.minVolumeMl !== undefined && `at least ${g.minVolumeMl} mL`,
-    g.maxFreezeThawCycles !== undefined && `at most ${g.maxFreezeThawCycles} freeze-thaw cycles`,
-    g.maxHoursToProcessing !== undefined && `processed within ${g.maxHoursToProcessing} hours`,
-    g.analyses && `already analysed by ${g.analyses.map((a) => ANALYSES[a]).join(" and ")}`,
-  ].filter(Boolean).join(", ");
-  const people = [
-    query.sex && `${query.sex}`,
-    ...(query.has ?? []).map(event),
-    ...(query.lacks ?? []).map((e) => `no record of: ${event(e)}`),
+export function profile(query: Query): Profile {
+  const { sex, has = [], lacks = [], indexEvent, specimenGroups: groups } = query;
+  const drop = <T>(list: T[], i: number) => list.toSpliced(i, 1);
+  const patients: Condition[] = [
+    ...(sex ? [{ text: `Is ${sex}`, without: replace(query, { sex: undefined }) }] : []),
+    ...has.map((e, i) => ({ text: eventText(e), without: replace(query, { has: drop(has, i) }) })),
+    ...lacks.map((e, i) => ({ text: `${e.type === "observation" ? "Has no record of being a" : "Has no record of"} ${names(e.codes, EVENTS[e.type])}${e.value || e.result ? ` (${eventText(e).toLowerCase()})` : ""}`, without: replace(query, { lacks: drop(lacks, i) }) })),
     // When a group refers to the event, the group says so.
-    query.indexEvent && query.specimenGroups.every((g) => !g.timing) && event(query.indexEvent),
-  ].filter(Boolean);
-  return `Patients: ${people.join("; ") || "anyone"}. Specimens: ${query.specimenGroups.map(group).join("; and ")}`;
+    ...(indexEvent && groups.every((g) => !g.timing) ? [{ text: eventText(indexEvent), without: replace(query, { indexEvent: undefined }) }] : []),
+  ];
+  const specimens = groups.map((g, i) => {
+    const less = (field: keyof SpecimenGroup) => replace(query, { specimenGroups: groups.with(i, replace(g, { [field]: undefined })) });
+    const { timing, donorAge } = g;
+    const optional: [keyof SpecimenGroup, string | undefined][] = [
+      ["bodySites", g.bodySites && `Comes from ${names(g.bodySites, BODY_SITES)}`],
+      ["timing", timing && `Collected ${timing.withinDays ? `within ${timing.withinDays} days ` : ""}${timing.when} ${momentText(indexEvent!)}`],
+      ["donorAge", donorAge && `Donor was ${[donorAge.from !== undefined && `${donorAge.from} or older`, donorAge.under !== undefined && `under ${donorAge.under}`].filter(Boolean).join(" and ") || "any age"}`],
+      ["minVolumeMl", g.minVolumeMl === undefined ? undefined : `Holds at least ${g.minVolumeMl} mL`],
+      ["maxFreezeThawCycles", g.maxFreezeThawCycles === undefined ? undefined : g.maxFreezeThawCycles === 0 ? "Never thawed" : `Thawed at most ${g.maxFreezeThawCycles === 1 ? "once" : `${g.maxFreezeThawCycles} times`}`],
+      ["maxHoursToProcessing", g.maxHoursToProcessing === undefined ? undefined : `Processed within ${g.maxHoursToProcessing} ${g.maxHoursToProcessing === 1 ? "hour" : "hours"}`],
+      ["analyses", g.analyses && `Already has ${g.analyses.map((a) => ANALYSES[a]).join(" and ")}`],
+    ];
+    return [
+      { text: capital(names(g.types, SPECIMEN_TYPES)), ...(groups.length > 1 && { without: replace(query, { specimenGroups: drop(groups, i) }) }) },
+      ...optional.flatMap(([field, text]) => (text ? [{ text, without: less(field) }] : [])),
+    ];
+  });
+  return { patients, specimens };
+}
+
+/** The same on one line. */
+export function describe(query: Query): string {
+  const { patients, specimens } = profile(query);
+  const all = (conditions: Condition[], by: string) => conditions.map((c) => c.text).join(by);
+  return `Patients: ${all(patients, "; ") || "anyone"}. Specimens: ${specimens.map((g) => all(g, ", ")).join("; and ")}`;
 }

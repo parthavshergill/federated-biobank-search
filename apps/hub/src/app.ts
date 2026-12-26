@@ -10,7 +10,7 @@ export function createApp(config: HubConfig): Hono {
   const app = new Hono();
 
   // Researcher side. No sign-in yet: put it behind one before exposing it.
-  app.get("/", (c) => c.html(page));
+  app.get("/console", (c) => c.html(page));
   app.get("/healthz", (c) => c.text("ok"));
   app.get("/api/sites", async (c) => c.json(await hub.listSites()));
 

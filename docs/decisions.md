@@ -165,3 +165,15 @@ and same answer (tested), a little slower. Other sites run the single statement.
 
 **Connected means it called recently.** Sites are never called, so the hub can only say how long
 one has been silent. Longer than a held request plus 10 seconds counts as disconnected.
+
+**The page draws the results, the model adds a sentence or two.** Counts, prices, reasons and
+the query in words come from code. The model turns a goal into a query, lists what it assumed,
+and closes with a short answer whose figures are references that code fills in. It can misjudge
+a count, but it can't invent one.
+
+**A query can run without the model.** Removing a condition, or editing the query, asks the
+hospitals directly. It costs no model call, so it doesn't count towards the daily limit.
+
+**A specimen request holds no personal details.** It saves the query, the number of patients per
+hospital, the add-ons and an estimate, under a reference that can't be guessed. Hospitals don't
+see it yet. Contact details, approval and payment need a login first.
