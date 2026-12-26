@@ -20,4 +20,10 @@ for (const id of readdirSync(join(root, "sites"))) {
   const name = `${id.toUpperCase().replaceAll("-", "_")}_TOKEN`;
   if (!has(name)) lines.push(`${name}=${randomBytes(24).toString("hex")}`);
 }
+// The hub takes every token in one setting.
+const tokens = readdirSync(join(root, "sites")).map((id) => {
+  const name = `${id.toUpperCase().replaceAll("-", "_")}_TOKEN=`;
+  return `${id}:${lines.find((l) => l.startsWith(name))!.slice(name.length)}`;
+});
+lines.splice(lines.findIndex((l) => l.startsWith("SITES=")) >>> 0, 1, `SITES=${tokens.join(",")}`);
 writeFileSync(file, `${lines.join("\n")}\n`, { mode: 0o600 });

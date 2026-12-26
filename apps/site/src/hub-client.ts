@@ -1,0 +1,41 @@
+import { SignedTask, type SiteAnswer, type SiteManifest } from "@fbs/contracts";
+
+/** The site's side of the hub's mailbox. */
+export interface HubClient {
+  introduce(manifest: SiteManifest): Promise<void>;
+  /** Waits for the next question. Undefined when none came. */
+  nextTask(): Promise<SignedTask | undefined>;
+  sendAnswer(taskId: string, answer: SiteAnswer): Promise<void>;
+}
+
+export interface HttpHubConfig {
+  url: string;
+  token: string;
+  stop: AbortSignal;
+  fetch: (url: string, init: RequestInit) => Response | Promise<Response>;
+}
+
+export function httpHubClient({ url, token, stop, fetch }: HttpHubConfig): HubClient {
+  const call = async (method: string, path: string, body?: unknown) => {
+    const res = await fetch(new URL(path, url).href, {
+      method,
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: body === undefined ? null : JSON.stringify(body),
+      signal: AbortSignal.any([stop, AbortSignal.timeout(60_000)]),
+    });
+    if (!res.ok) throw new Error(`hub answered ${res.status} to ${method} ${path}`);
+    return res;
+  };
+  return {
+    async introduce(manifest) {
+      await call("PUT", "/site/manifest", manifest);
+    },
+    async nextTask() {
+      const res = await call("GET", "/site/tasks/next");
+      return res.status === 204 ? undefined : SignedTask.parse(await res.json());
+    },
+    async sendAnswer(taskId, answer) {
+      await call("POST", `/site/tasks/${taskId}/answer`, answer);
+    },
+  };
+}

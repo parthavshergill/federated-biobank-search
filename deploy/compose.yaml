@@ -36,7 +36,7 @@ services:
     environment:
       DATABASE_URL: postgres://postgres:dev@postgres:5432/postgres
       HUB_PRIVATE_KEY: ${HUB_PRIVATE_KEY}
-      SITES: academic:${ACADEMIC_TOKEN},regional:${REGIONAL_TOKEN},cancer-center:${CANCER_CENTER_TOKEN}
+      SITES: ${SITES}
     ports: ["127.0.0.1:8080:8080"]
     networks: [central, academic, regional, cancer-center]
     depends_on: { postgres: { condition: service_healthy } }

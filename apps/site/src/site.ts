@@ -1,11 +1,12 @@
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
 import { missingCapabilities, type Query, type SiteAnswer, type SiteManifest } from "@fbs/contracts";
+import type { Answerer } from "./agent.ts";
 import { release } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
 import { hasUnknownCode, runQuery } from "./runner.ts";
 
 /** Answers questions from one hospital's canonical store. */
-export class Site {
+export class Site implements Answerer {
   readonly #db: DuckDBConnection;
   readonly #pack: SitePack;
   readonly #dataAsOf: string;

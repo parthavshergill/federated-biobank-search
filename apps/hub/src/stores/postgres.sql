@@ -3,23 +3,23 @@
 -- what each site released. Rows are never deleted.
 
 CREATE TABLE IF NOT EXISTS sites (
-  id          TEXT PRIMARY KEY,
-  token_hash  TEXT NOT NULL,
-  manifest    JSONB  -- null until the site first connects
+  id        TEXT COLLATE "C" PRIMARY KEY,
+  manifest  JSONB NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS queries (
   id          UUID PRIMARY KEY,
   request     JSONB NOT NULL,
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at  TIMESTAMPTZ NOT NULL,
+  expires_at  TIMESTAMPTZ NOT NULL
 );
 
 -- One question for one site. This table is the mailbox.
 CREATE TABLE IF NOT EXISTS tasks (
   id           UUID PRIMARY KEY,
   query_id     UUID NOT NULL REFERENCES queries,
-  site_id      TEXT NOT NULL REFERENCES sites,
-  expires_at   TIMESTAMPTZ NOT NULL,
+  site_id      TEXT COLLATE "C" NOT NULL REFERENCES sites,
+  expires_at   TIMESTAMPTZ NOT NULL,  -- copied from the query so the index below covers it
   claimed_at   TIMESTAMPTZ,
   answer       JSONB,
   answered_at  TIMESTAMPTZ,

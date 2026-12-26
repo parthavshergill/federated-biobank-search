@@ -50,6 +50,13 @@ importers:
         version: 4.6.7
 
   deploy/cloudflare:
+    dependencies:
+      '@fbs/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@fbs/hub':
+        specifier: workspace:*
+        version: link:../../apps/hub
     devDependencies:
       wrangler:
         specifier: ^4.177.0
@@ -69,6 +76,13 @@ importers:
       '@fbs/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+    devDependencies:
+      '@fbs/hub':
+        specifier: workspace:*
+        version: link:../../apps/hub
+      '@fbs/site':
+        specifier: workspace:*
+        version: link:../../apps/site
 
 packages:
 

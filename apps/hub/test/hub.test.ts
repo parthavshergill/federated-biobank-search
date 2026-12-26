@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
-import { after, before, test } from "node:test";
+import { before, test } from "node:test";
 import { openTask, type QueryRequest, type QueryResult, type SiteManifest } from "@fbs/contracts";
-import { Pool } from "pg";
 import { createApp } from "../src/app.ts";
-import { HubStore } from "../src/store.ts";
+import { memoryStore } from "../src/stores/memory.ts";
 
-const url = process.env.TEST_DATABASE_URL;
 const plasma = { system: "SNOMED", code: "119361006" } as const;
 const request: QueryRequest = {
   requester: "r@example.org",
@@ -24,11 +22,14 @@ const manifest = (name: string, dated: boolean): SiteManifest => ({
 });
 const answered = { status: "answered", patients: 40, specimens: 90, availableSpecimens: 50, dataAsOf: "2026-12-01" };
 
-test("hub", { skip: !url && "set TEST_DATABASE_URL to an empty Postgres database" }, async (t) => {
+test("hub", async (t) => {
   const hub = generateKeyPairSync("ed25519");
-  const pool = new Pool({ connectionString: url });
-  const store = new HubStore(pool);
-  const app = createApp({ store, signingKey: hub.privateKey, deadlineSeconds: 1, pollSeconds: 0 });
+  let now = Date.now();
+  const clock = { now: () => new Date(now), sleep: async (ms: number) => void (now += ms) };
+  const store = memoryStore();
+  const sites = { a: "token-a", b: "token-b", c: "token-c", "never-connected": "token-d" };
+  const config = { store, clock, signingKey: hub.privateKey, sites, deadlineSeconds: 20, pollSeconds: 0 };
+  const app = createApp(config);
   const call = (method: string, path: string, token?: string, body?: unknown) =>
     app.request(path, {
       method,
@@ -40,18 +41,14 @@ test("hub", { skip: !url && "set TEST_DATABASE_URL to an empty Postgres database
   const statuses = (r: QueryResult) => r.sites.map((s) => s.status);
   const next = async (token: string, siteId: string) => {
     const res = await call("GET", "/site/tasks/next", token);
-    return res.status === 204 ? undefined : openTask(await res.json() as never, siteId, hub.publicKey);
+    return res.status === 204 ? undefined : openTask(await res.json() as never, siteId, hub.publicKey, clock.now());
   };
 
   before(async () => {
-    await pool.query("DROP TABLE IF EXISTS tasks, queries, sites");
-    await store.migrate();
-    for (const id of ["a", "b", "c", "never-connected"]) await store.registerSite(id, `token-${id}`);
     await call("PUT", "/site/manifest", "token-a", manifest("A", true));
     await call("PUT", "/site/manifest", "token-b", manifest("B", true));
     await call("PUT", "/site/manifest", "token-c", manifest("C", false));
   });
-  after(() => pool.end());
 
   await t.test("one question reaches each able site once and ends with every site in a named state", async () => {
     const id = await ask();
@@ -68,7 +65,7 @@ test("hub", { skip: !url && "set TEST_DATABASE_URL to an empty Postgres database
     assert.equal(partial.complete, false);
 
     const late = (await next("token-b", "b"))!;
-    await new Promise((r) => setTimeout(r, 1100));
+    await clock.sleep(20_000);
     assert.deepEqual(await (await call("POST", `/site/tasks/${late.id}/answer`, "token-b", answered)).json(), { accepted: false });
     const final = await result(id);
     assert.deepEqual(statuses(final), ["answered", "no-reply", "cannot-answer"]);
@@ -85,6 +82,23 @@ test("hub", { skip: !url && "set TEST_DATABASE_URL to an empty Postgres database
     assert.equal((await call("POST", path, "token-a", { ...answered, mrns: [1] })).status, 400);
     assert.deepEqual(await (await call("POST", path, "token-a", answered)).json(), { accepted: true });
     assert.deepEqual(await (await call("POST", path, "token-a", answered)).json(), { accepted: false });
+  });
+
+  await t.test("a site's request for work is held open until a question arrives", async () => {
+    const waiting = createApp({
+      ...config, pollSeconds: 25,
+      clock: { ...clock, sleep: async (ms) => { await clock.sleep(ms); if (ms > 0) await ask(); } },
+    });
+    const res = await waiting.request("/site/tasks/next", { headers: { authorization: "Bearer token-b" } });
+    assert.equal(res.status, 200);
+  });
+
+  await t.test("a site taken off the list is locked out and no longer asked", async () => {
+    const { a: _, ...rest } = sites;
+    const smaller = createApp({ ...config, sites: rest });
+    assert.equal((await smaller.request("/site/tasks/next", { headers: { authorization: "Bearer token-a" } })).status, 401);
+    const listed = (await (await smaller.request("/api/sites")).json()) as { siteId: string }[];
+    assert.deepEqual(listed.map((s) => s.siteId), ["b", "c"]);
   });
 
   await t.test("a malformed question is refused", async () => {

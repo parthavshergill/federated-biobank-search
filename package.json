@@ -8,7 +8,7 @@
   "packageManager": "pnpm@10.28.0",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"packages/*/test/*.test.ts\" \"apps/*/test/*.test.ts\" \"tools/*/test/*.test.ts\"",
+    "test": "node --test \"packages/*/test/*.test.ts\" \"apps/*/test/*.test.ts\" \"tools/*/test/*.test.ts\" \"deploy/*/test/*.test.ts\"",
     "dev:keys": "node tools/dev/keys.ts",
     "dev:data": "node tools/dev/data.ts",
     "dev:up": "pnpm dev:keys && pnpm dev:data && docker compose -f deploy/compose.yaml --env-file .env up --build -d --wait",

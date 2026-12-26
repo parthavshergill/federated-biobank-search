@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import { generateKeyPairSync } from "node:crypto";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { systemClock, type QueryRequest, type QueryResult } from "@fbs/contracts";
+import { createApp } from "@fbs/hub/app";
+import { memoryStore } from "@fbs/hub/stores/memory";
+import { runAgent } from "@fbs/site/agent";
+import { buildStore } from "@fbs/site/build";
+import { httpHubClient } from "@fbs/site/hub-client";
+import { loadPack } from "@fbs/site/pack";
+import { Site } from "@fbs/site/site";
+import { generate } from "../data.ts";
+
+const sitesDir = join(import.meta.dirname, "../../../sites");
+const plasma = { system: "SNOMED", code: "119361006" } as const;
+const question: QueryRequest = {
+  requester: "test", purpose: "test",
+  query: { version: 1, diagnoses: [{ system: "SNOMED", code: "254837009" }], specimenGroups: [{ types: [plasma] }] },
+};
+
+test("every site pack builds, connects and answers through the real hub and agent, with no network or database", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "fbs-"));
+  t.after(() => rm(dir, { recursive: true }));
+  const siteIds = await readdir(sitesDir);
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const app = createApp({
+    store: memoryStore(), clock: systemClock, signingKey: privateKey, deadlineSeconds: 20, pollSeconds: 1,
+    sites: Object.fromEntries(siteIds.map((id) => [id, `token-${id}`])),
+  });
+  const stop = new AbortController();
+  const audited: string[] = [];
+
+  const agents = await Promise.all(siteIds.map(async (siteId) => {
+    const packDir = join(sitesDir, siteId);
+    const nativeDir = join(dir, siteId);
+    const storePath = join(dir, `${siteId}.duckdb`);
+    await generate(siteId, 2_000, nativeDir);
+    await buildStore({ packDir, nativeDir, storePath });
+    const pack = await loadPack(packDir);
+    assert.equal(pack.siteId, siteId);
+    return {
+      siteId, hubPublicKey: publicKey, clock: systemClock,
+      answerer: await Site.openFile(storePath, pack),
+      hub: httpHubClient({ url: "http://hub", token: `token-${siteId}`, stop: stop.signal, fetch: (url, init) => app.request(url, init) }),
+      audit: { append: async (entry: { answer: { status: string } }) => void audited.push(`${siteId} ${entry.answer.status}`) },
+    };
+  }));
+  const running = agents.map((agent) => runAgent(agent, stop.signal));
+
+  const get = async <T>(path: string) => (await (await app.request(path)).json()) as T;
+  while ((await get<unknown[]>("/api/sites")).length < siteIds.length) await systemClock.sleep(20);
+  const asked = await app.request("/api/queries", { method: "POST", body: JSON.stringify(question) });
+  const { id } = (await asked.json()) as { id: string };
+  let result: QueryResult;
+  do {
+    await systemClock.sleep(50);
+    result = await get(`/api/queries/${id}`);
+  } while (!result.complete);
+  stop.abort();
+  await Promise.all(running);
+
+  assert.deepEqual(result.sites.map((s) => `${s.siteId} ${s.status}`), siteIds.toSorted().map((s) => `${s} answered`));
+  assert.ok(result.sites.every((s) => s.status === "answered" && s.patients >= 10 && s.specimens >= s.patients));
+  assert.deepEqual(audited.toSorted(), siteIds.toSorted().map((s) => `${s} answered`));
+});

@@ -1,1 +1,1 @@
-{"name":"@fbs/dev","version":"0.1.0","private":true,"type":"module","dependencies":{"@duckdb/node-api":"2.0.1-r.2","@fbs/contracts":"workspace:*"}}
+{"name":"@fbs/dev","version":"0.1.0","private":true,"type":"module","dependencies":{"@duckdb/node-api":"2.0.1-r.2","@fbs/contracts":"workspace:*"},"devDependencies":{"@fbs/hub":"workspace:*","@fbs/site":"workspace:*"}}

@@ -1,6 +1,9 @@
 import { createPublicKey } from "node:crypto";
+import { systemClock } from "@fbs/contracts";
 import { runAgent } from "./agent.ts";
+import { fileAuditLog } from "./audit.ts";
 import { buildStore } from "./build.ts";
+import { httpHubClient } from "./hub-client.ts";
 import { loadPack } from "./pack.ts";
 import { Site } from "./site.ts";
 
@@ -16,15 +19,16 @@ if (command === "build") {
   console.log("store built, all checks passed");
 } else if (command === "serve") {
   const pack = await loadPack(env("PACK_DIR"));
-  const site = await Site.openFile(env("STORE_PATH"), pack);
+  const answerer = await Site.openFile(env("STORE_PATH"), pack);
   const stop = new AbortController();
   for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => stop.abort());
-  await runAgent(site, {
+  await runAgent({
     siteId: pack.siteId,
-    hubUrl: env("HUB_URL"),
-    token: env("SITE_TOKEN"),
+    answerer,
+    hub: httpHubClient({ url: env("HUB_URL"), token: env("SITE_TOKEN"), stop: stop.signal, fetch }),
     hubPublicKey: createPublicKey({ key: Buffer.from(env("HUB_PUBLIC_KEY"), "base64"), format: "der", type: "spki" }),
-    auditPath: env("AUDIT_PATH"),
+    audit: fileAuditLog(env("AUDIT_PATH")),
+    clock: systemClock,
   }, stop.signal);
   process.exit(0);
 } else {

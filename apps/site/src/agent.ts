@@ -1,64 +1,58 @@
-import { appendFile } from "node:fs/promises";
 import type { KeyObject } from "node:crypto";
-import { setTimeout as sleep } from "node:timers/promises";
-import { openTask, SignedTask, type SiteAnswer } from "@fbs/contracts";
-import type { Site } from "./site.ts";
+import { openTask, type Clock, type Query, type SignedTask, type SiteAnswer, type SiteManifest } from "@fbs/contracts";
+import type { AuditLog } from "./audit.ts";
+import type { HubClient } from "./hub-client.ts";
+
+/** Whatever can answer questions for this hospital. In production, a Site over DuckDB. */
+export interface Answerer {
+  readonly manifest: SiteManifest;
+  answer(query: Query): Promise<SiteAnswer>;
+}
 
 export interface AgentConfig {
   siteId: string;
-  hubUrl: string;
-  token: string;
+  answerer: Answerer;
+  hub: HubClient;
   hubPublicKey: KeyObject;
-  auditPath: string;
+  audit: AuditLog;
+  clock: Clock;
 }
 
 /**
  * Collects questions from the hub and posts answers back. Every connection
  * starts here, so the hospital needs no inbound firewall rule.
  */
-export async function runAgent(site: Site, config: AgentConfig, stop: AbortSignal): Promise<void> {
-  const call = async (method: string, path: string, body?: unknown) => {
-    const res = await fetch(new URL(path, config.hubUrl), {
-      method,
-      headers: { authorization: `Bearer ${config.token}`, "content-type": "application/json" },
-      body: body === undefined ? null : JSON.stringify(body),
-      signal: AbortSignal.any([stop, AbortSignal.timeout(60_000)]),
-    });
-    if (!res.ok) throw new Error(`hub answered ${res.status} to ${method} ${path}`);
-    return res;
-  };
-
+export async function runAgent({ siteId, answerer, hub, hubPublicKey, audit, clock }: AgentConfig, stop: AbortSignal): Promise<void> {
   let introduced = false;
   while (!stop.aborted) {
     try {
       if (!introduced) {
-        await call("PUT", "/site/manifest", site.manifest);
+        await hub.introduce(answerer.manifest);
         introduced = true;
-        console.log(`${config.siteId}: connected to ${config.hubUrl}`);
+        console.log(`${siteId}: connected`);
       }
-      const res = await call("GET", "/site/tasks/next");
-      if (res.status === 204) continue;
-      await handle(SignedTask.parse(await res.json()));
+      const signed = await hub.nextTask();
+      if (signed) await handle(signed);
     } catch (error) {
       if (stop.aborted) return;
-      console.error(`${config.siteId}: ${(error as Error).message}; retrying`);
+      console.error(`${siteId}: ${(error as Error).message}; retrying`);
       introduced = false;
-      await sleep(2_000, undefined, { signal: stop }).catch(() => {});
+      await clock.sleep(2_000);
     }
   }
 
   async function handle(signed: SignedTask) {
-    const task = openTask(signed, config.siteId, config.hubPublicKey);
+    const task = openTask(signed, siteId, hubPublicKey, clock.now());
     let answer: SiteAnswer;
     try {
-      answer = await site.answer(task.request.query);
+      answer = await answerer.answer(task.request.query);
     } catch (error) {
       // The detail can quote patient values, so it stays in this log.
-      console.error(`${config.siteId}: task ${task.id} failed`, error);
+      console.error(`${siteId}: task ${task.id} failed`, error);
       answer = { status: "failed" };
     }
     // Written before the answer leaves, so nothing is released unrecorded.
-    await appendFile(config.auditPath, `${JSON.stringify({ at: new Date().toISOString(), task, answer })}\n`);
-    await call("POST", `/site/tasks/${task.id}/answer`, answer);
+    await audit.append({ at: clock.now().toISOString(), task, answer });
+    await hub.sendAnswer(task.id, answer);
   }
 }

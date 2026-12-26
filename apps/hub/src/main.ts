@@ -1,8 +1,12 @@
 import { createPrivateKey } from "node:crypto";
+import { systemClock } from "@fbs/contracts";
 import { serve } from "@hono/node-server";
 import { Pool } from "pg";
 import { createApp } from "./app.ts";
-import { HubStore } from "./store.ts";
+import { parseSites } from "./hub.ts";
+import type { DataStore } from "./store.ts";
+import { memoryStore } from "./stores/memory.ts";
+import { postgresStore } from "./stores/postgres.ts";
 
 const env = (name: string): string => {
   const value = process.env[name];
@@ -10,18 +14,18 @@ const env = (name: string): string => {
   return value;
 };
 
-const store = new HubStore(new Pool({ connectionString: env("DATABASE_URL") }));
-await store.migrate();
-// SITES is "id:token,id:token". Adding a hospital is one more entry.
-for (const entry of env("SITES").split(",")) {
-  const [id, token] = entry.split(":");
-  if (!id || !token) throw new Error("SITES must look like id:token,id:token");
-  await store.registerSite(id, token);
+/** The URL picks the provider. */
+function openStore(url: string): Promise<DataStore> | DataStore {
+  if (url === "memory:") return memoryStore();
+  if (/^postgres(ql)?:/.test(url)) return postgresStore(new Pool({ connectionString: url }));
+  throw new Error("DATABASE_URL must be a postgres:// URL or memory:");
 }
 
 const app = createApp({
-  store,
+  store: await openStore(env("DATABASE_URL")),
+  clock: systemClock,
   signingKey: createPrivateKey({ key: Buffer.from(env("HUB_PRIVATE_KEY"), "base64"), format: "der", type: "pkcs8" }),
+  sites: parseSites(env("SITES")),
   deadlineSeconds: Number(process.env.DEADLINE_SECONDS ?? 20),
   pollSeconds: 25,
 });
