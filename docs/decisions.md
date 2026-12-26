@@ -33,3 +33,12 @@ side of their first recorded distant metastasis. Same-day collections count as n
 
 **The mailbox is a Postgres table.** Expected load is about one question a
 second at most. A message broker would be one more thing to run in every deployment.
+
+**Cloudflare is one deployment, not a dependency.** Only `deploy/cloudflare` knows
+about it. A small Worker stands in for the network: it lets signed-in people
+reach `/api/`, lets sites reach only the hub's `/site/` routes, and gives sites no
+internet access. In compose, Docker networks do the same job.
+
+**Cloudflare site images carry their data.** Containers there have no volumes and
+lose their disk on restart, so the synthetic store is built into the image. Real
+hospitals mount theirs.

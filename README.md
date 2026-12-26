@@ -14,6 +14,7 @@ Patient rows never leave them. All data here is synthetic.
 | `sites/<id>` | A site pack: settings, the SQL mapping from native data to the canonical store, and fake native data |
 | `tools/dev` | Local keys, fake data and a command-line question. Not in any image |
 | `deploy` | Two Dockerfiles and the local compose file |
+| `deploy/cloudflare` | The same images on Cloudflare Containers |
 
 ## Run it
 
@@ -29,18 +30,44 @@ pnpm dev:down   # stop and delete local state
 Tests: `pnpm typecheck` and `pnpm test`. The hub tests need an empty Postgres
 database in `TEST_DATABASE_URL` and are skipped without it.
 
+## The three hospitals
+
+| Site | Patients | Specimens | Native data |
+| --- | --- | --- | --- |
+| `academic` | 60,000 | 1.33M | OMOP-like warehouse and a lab system export, Parquet |
+| `regional` | 100,000 | 227,000 | FHIR NDJSON and an inventory CSV |
+| `cancer-center` | 25,000 | 108,500 | Tumor registry CSV and a freezer inventory |
+
+## Deploy to Cloudflare
+
+Needs a Workers Paid account, Docker, and a Postgres reachable from the internet
+(Cloudflare has none of its own).
+
+```sh
+export CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... DATABASE_URL=postgres://...
+pnpm deploy:cloudflare              # add --dry-run to build without deploying
+```
+
+Every request gets a 403 until Cloudflare Access is turned on for the Worker.
+Each deploy makes new signing keys and site tokens, and restarts the containers.
+Containers sleep when idle, so the first question after a quiet spell can come
+back with sites still waiting to answer.
+
 ## Add a hospital
 
 1. Create `sites/<id>/site.json` and `sites/<id>/mapping.sql`.
 2. Run the site image with `build`. It refuses to replace the store if a mapping check fails.
 3. Add `<id>:<token>` to the hub's `SITES` setting and start the site image with that token.
 
+On Cloudflare, also add one class in `deploy/cloudflare/src/index.ts` and its entries
+in `wrangler.jsonc`.
+
 No hub or site code changes. `tools/dev/test/boundaries.test.ts` fails if platform
 code ever names a hospital.
 
 ## Not built yet
 
-- Researcher sign-in. Do not expose the hub publicly without something in front of it.
+- Researcher sign-in in the hub itself. Cloudflare Access covers the Cloudflare deployment. Anywhere else, put a login in front.
 - Privacy rules beyond a minimum count. Repeated, slightly different questions can still reveal a small group.
 - The search screen and plain-English questions.
 - Matching the same patient across hospitals. Totals say "up to" for that reason.

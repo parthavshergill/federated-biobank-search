@@ -2,10 +2,10 @@ import { generateKeyPairSync, randomBytes } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-// Writes throwaway keys to a local .env. Keeps what is there and adds a token
+// Writes throwaway keys to .env, or to the file named on the command line. Keeps what is there and adds a token
 // for any new site pack.
 const root = join(import.meta.dirname, "../..");
-const file = join(root, ".env");
+const file = process.argv[2] ?? join(root, ".env");
 const lines = existsSync(file) ? readFileSync(file, "utf8").trim().split("\n") : [];
 const has = (name: string) => lines.some((l) => l.startsWith(`${name}=`));
 

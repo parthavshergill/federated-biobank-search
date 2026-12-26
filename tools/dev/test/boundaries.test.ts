@@ -22,6 +22,7 @@ test("hub and site share only the contracts package", () => {
 test("platform code never names a hospital", () => {
   const siteIds = readdirSync(join(root, "sites"));
   for (const file of [...sources("packages/contracts/src"), ...sources("apps/hub/src"), ...sources("apps/site/src"), ...sources("apps/site/schema")]) {
-    for (const id of siteIds) assert.ok(!text(file).includes(id), `${file} mentions ${id}`);
+    // Only ids in quotes or paths: "regional" is also an ordinary word in cancer terms.
+    for (const id of siteIds) assert.doesNotMatch(text(file), new RegExp(`["'\`/]${id}["'\`/]`), `${file} names ${id}`);
   }
 });

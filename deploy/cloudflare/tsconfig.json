@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": { "types": ["./worker-configuration.d.ts"], "noImplicitOverride": true },
+  "include": ["src", "worker-configuration.d.ts"]
+}

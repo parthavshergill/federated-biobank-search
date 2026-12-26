@@ -3,3 +3,6 @@ data
 .env
 *.duckdb
 *.wal
+.wrangler
+worker-configuration.d.ts
+.dev.vars
