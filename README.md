@@ -11,6 +11,7 @@ Patient rows never leave them. All data here is synthetic.
 | `packages/contracts` | The question, answer, manifest and signed task. All that hub and site share |
 | `apps/hub` | Takes questions, holds one mailbox per site, adds up answers. State behind a `DataStore` |
 | `apps/site` | Runs in each hospital: collects questions, runs them on a local DuckDB file, applies the release gate |
+| `apps/search` | The plain-language search page. A client of the hub like any other |
 | `sites/<id>` | A site pack: settings, the SQL mapping from native data to the canonical store, and fake native data |
 | `tools/dev` | Local keys, fake data and a command-line question. Not in any image |
 | `deploy` | Two Dockerfiles and the local compose file |
@@ -25,6 +26,7 @@ pnpm install
 pnpm dev:up     # keys, fake data, build, start
                 # then open http://localhost:8080, or:
 pnpm ask        # plasma from breast cancer patients, before and after metastasis
+ANTHROPIC_API_KEY=... pnpm dev:search   # plain-language search on http://localhost:8081/search
 pnpm dev:down   # stop and delete local state
 ```
 
@@ -54,6 +56,11 @@ builds the hospital images and deploys. Each deploy makes new signing keys and s
 tokens, and restarts the containers. Containers sleep when idle, so the first
 question after a quiet spell takes longer.
 
+Search at `/search` needs a Worker secret named `ANTHROPIC_API_KEY`. Set it once, in the
+dashboard or with `wrangler secret put`. Deploys keep it, and without it the page says
+search is off. A visitor gets 5 searches a minute and everyone together 100 a day
+(`apps/search/src/limiter.ts`). Also set a spend limit on the key itself.
+
 The site is open to anyone with the link, because all data is synthetic. Before any
 real data goes in, turn on Cloudflare Access for the Worker and set `REQUIRE_LOGIN`
 to `true` in `wrangler.jsonc`. Requests without a login then get a 403.
@@ -68,6 +75,7 @@ storage, clock, HTTP, audit log and the thing that answers questions.
 | `DataStore` (`apps/hub/src/store.ts`) | memory, Postgres, D1 |
 | `HubClient`, `AuditLog`, `Answerer` (`apps/site/src`) | HTTP, file, DuckDB |
 | `Doorbell` (`apps/hub/src/doorbell.ts`) | one process, Durable Object |
+| `Model`, `HubClient`, `Limiter` (`apps/search/src`) | Claude, HTTP, memory and Durable Object |
 | `Clock` (`packages/contracts`) | system |
 
 A new `DataStore` has to pass `apps/hub/test/store-contract.ts`, which runs against
@@ -89,7 +97,7 @@ code ever names a hospital.
 
 - Researcher sign-in in the hub itself. The Cloudflare deployment can use Cloudflare Access, off for now. Anywhere else, put a login in front.
 - Privacy rules beyond a minimum count. Repeated, slightly different questions can still reveal a small group.
-- The search screen and plain-English questions.
+- Charts in answers, and anything a hospital could say beyond counts: volume, handling, terms, price.
 - Matching the same patient across hospitals. Totals say "up to" for that reason.
 
 Why things are the way they are: [docs/decisions.md](docs/decisions.md).

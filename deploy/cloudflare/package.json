@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@fbs/contracts": "workspace:*",
-    "@fbs/hub": "workspace:*"
+    "@fbs/hub": "workspace:*",
+    "@fbs/search": "workspace:*"
   }
 }

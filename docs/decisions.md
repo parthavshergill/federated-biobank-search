@@ -67,3 +67,20 @@ sites no internet access. In compose, Docker networks do the same job.
 **Cloudflare site images carry their data.** Containers there have no volumes and
 lose their disk on restart, so the synthetic store is built into the image. Real
 hospitals mount theirs.
+
+**The model never writes a figure.** It writes a reference such as `[[1.academic.patients]]`,
+and our code puts in the hospital's number and its citation. A draft with a typed-out number
+is sent back, and is not shown if it stays. The check can't catch numbers spelled out as words.
+
+**The model picks codes from a list.** A wrong SNOMED code that exists would quietly count the
+wrong patients. The page also prints each query in words written by our code, so a misreading shows.
+
+**A plain Claude API loop, not an agent framework.** There is one tool and no files or shell, so
+it fits in the Worker. The model sees only what the hospitals released.
+
+**Claude Opus 5.5, not 5.6.** The governance principles promise zero data retention at model
+providers. Opus 5.6 requires 30 days by default. Zero retention still has to be agreed with
+Anthropic before real data goes in.
+
+**The server keeps no conversations.** The page sends the conversation back each time,
+but the figures in it are read from the hub again.
