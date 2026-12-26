@@ -11,6 +11,10 @@
   "addOns": [
     { "id": "follow-up-1-year", "name": "One year of follow-up records", "description": "De-identified diagnoses, treatments and lab results, refreshed once.", "priceUsd": 90, "per": "patient", "turnaroundDays": 21 }
   ],
+  "terms": [
+    { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "122575003" }, { "system": "SNOMED", "code": "258500001" }], "priceUsd": 45, "per": "specimen", "turnaroundDays": 14, "permittedUses": ["academic-research", "commercial-research"] },
+    { "specimenTypes": [{ "system": "SNOMED", "code": "258566005" }], "priceUsd": 90, "per": "specimen", "turnaroundDays": 14, "permittedUses": ["academic-research", "commercial-research", "genetic-research"] }
+  ],
   "synthetic": true,
   "release": { "epsilon": 0.5, "minCount": 20, "maxSpecimensPerPatient": 6, "budget": null }
 }

@@ -26,6 +26,9 @@ export function geometricNoise(noise: Noise, label: string, epsilon: number, sen
   return draw("up") - draw("down");
 }
 
+/** Whether a group of 10 passes for one of at least `minCount` at most 1 time in 100, given how strong the noise is. */
+export const rarelyShowsTen = (epsilon: number, minCount: number) => Math.exp(-epsilon * (minCount - 10)) / (1 + Math.exp(-epsilon)) <= 0.01;
+
 /**
  * The question with everything that can't change its answer removed: order and
  * repeats, because every list in a question is a set. It covers every field there
@@ -46,8 +49,12 @@ export function normalize(query: Query): string {
  * little more, so without a limit the noise can be averaged away.
  */
 export interface Ledger {
-  /** Charges for a question once. False, and no charge, if it doesn't fit in the budget. */
-  spend(question: string, epsilon: number): Promise<boolean>;
+  /** Charges once for each different question. False, and no charge at all, if they don't all fit in the budget. */
+  spend(charges: Charge[]): Promise<boolean>;
+}
+export interface Charge {
+  question: string;
+  epsilon: number;
 }
 
 /** Limits nothing. Only for sites whose data is synthetic. */
@@ -62,13 +69,14 @@ export async function fileLedger(path: string, budget: number): Promise<Ledger> 
   const spent = new Map(text.split("\n").filter(Boolean).map((line) => JSON.parse(line) as [string, number]));
   let total = [...spent.values()].reduce((sum, e) => sum + e, 0);
   return {
-    async spend(question, epsilon) {
-      const key = createHmac("sha256", "ledger").update(question).digest("hex");
-      if (spent.has(key)) return true;
-      if (total + epsilon > budget) return false;
-      await appendFile(path, `${JSON.stringify([key, epsilon])}\n`);
-      spent.set(key, epsilon);
-      total += epsilon;
+    async spend(charges) {
+      const due = charges.map(({ question, epsilon }) => [createHmac("sha256", "ledger").update(question).digest("hex"), epsilon] as const)
+        .filter(([key]) => !spent.has(key));
+      const cost = due.reduce((sum, [, epsilon]) => sum + epsilon, 0);
+      if (total + cost > budget) return false;
+      if (due.length > 0) await appendFile(path, due.map((charge) => `${JSON.stringify(charge)}\n`).join(""));
+      for (const [key, epsilon] of due) spent.set(key, epsilon);
+      total += cost;
       return true;
     },
   };

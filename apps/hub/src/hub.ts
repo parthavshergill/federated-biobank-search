@@ -92,9 +92,10 @@ export class Hub {
     const { store, doorbell, clock, deadlineSeconds } = this.#config;
     const id = randomUUID();
     const createdAt = clock.now();
-    const tasks = (await this.listSites()).map(({ siteId, manifest }) => {
-      // The manifest already settles some answers; don't bother the site for those.
-      const missing = missingCapabilities(request.query, manifest.capabilities);
+    const tasks = (await this.listSites()).map(({ siteId, manifest, connected }) => {
+      // The manifest already settles some answers; don't bother the site for those. A site that
+      // has been silent may come back with a new manifest, so it has to answer for itself.
+      const missing = connected ? missingCapabilities(request.query, manifest.capabilities) : [];
       const answer = missing.length > 0 ? { status: "cannot-answer" as const, missing } : null;
       return { id: randomUUID(), siteId, retries: 0, answer, answeredAt: answer && createdAt, claimedAt: null, trace: null, tracedAt: null };
     });

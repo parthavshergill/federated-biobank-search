@@ -3,8 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { SiteAnswer, type Query } from "@fbs/contracts";
-import { release } from "../src/gate.ts";
+import { breakdownGroups, SiteAnswer, type Query } from "@fbs/contracts";
+import { GROUPS_PER_PATIENT, release, releaseBreakdown } from "../src/gate.ts";
 import { fileLedger, geometricNoise, keyedNoise, normalize } from "../src/privacy.ts";
 
 const rules = { epsilon: 0.5, minCount: 20, maxSpecimensPerPatient: 5, budget: null };
@@ -48,6 +48,27 @@ test("the noise has the geometric distribution that differential privacy needs",
   }
 });
 
+test("every group of a breakdown comes back, and small ones rarely show despite the stronger noise", () => {
+  const noise = keyedNoise("secret");
+  for (const by of ["sex", "collection-year"] as const) {
+    const groups = breakdownGroups(by, "2026-12-01");
+    const raw = new Map([[groups[0]!, 500], [groups[1]!, 10]]);
+    assert.deepEqual(releaseBreakdown(raw, groups, by, rules, quiet, "q").map((g) => g.patients), [500, ...groups.slice(1).map(() => null)]);
+    let small = 0, moved = 0;
+    const n = 10_000;
+    for (let i = 0; i < n; i++) {
+      const out = releaseBreakdown(raw, groups, by, rules, noise, String(i));
+      assert.deepEqual(out.map((g) => g.value), groups);
+      if (out[1]!.patients !== null) small++;
+      if (out[0]!.patients !== 500) moved++;
+    }
+    assert.ok(small / n < 0.013, `${by} ${small}`);
+    // Rounding hides noise from -5 to 4. The geometric distribution goes beyond that with probability a^5.
+    const expected = Math.exp(-rules.epsilon / GROUPS_PER_PATIENT[by]) ** 5;
+    assert.ok(Math.abs(moved / n - expected) < 0.025, `${by} ${moved / n} ${expected}`);
+  }
+});
+
 test("the same question gets the same noise however it is written, and another hospital's differs", () => {
   const code = (c: string) => ({ system: "SNOMED" as const, code: c });
   const diagnosis = (...codes: string[]) => ({ type: "diagnosis" as const, codes: codes.map(code) });
@@ -68,7 +89,9 @@ test("a question is charged once, and the account survives a restart", async (t)
   t.after(() => rm(dir, { recursive: true }));
   const path = join(dir, "ledger");
   const first = await fileLedger(path, 3);
-  assert.deepEqual([await first.spend("a", 1.5), await first.spend("a", 1.5), await first.spend("b", 1.5), await first.spend("c", 1.5)], [true, true, true, false]);
+  assert.deepEqual([await first.spend([{ question: "a", epsilon: 1.5 }]), await first.spend([{ question: "a", epsilon: 1.5 }]), await first.spend([{ question: "b", epsilon: 1.5 }]), await first.spend([{ question: "c", epsilon: 1.5 }])], [true, true, true, false]);
+  // All or nothing: one new charge that fits doesn't go through beside one that doesn't.
+  assert.equal(await first.spend([{ question: "a", epsilon: 1.5 }, { question: "d", epsilon: 0.5 }]), false);
   const restarted = await fileLedger(path, 3);
-  assert.deepEqual([await restarted.spend("b", 1.5), await restarted.spend("c", 1.5)], [true, false]);
+  assert.deepEqual([await restarted.spend([{ question: "b", epsilon: 1.5 }]), await restarted.spend([{ question: "c", epsilon: 1.5 }])], [true, false]);
 });

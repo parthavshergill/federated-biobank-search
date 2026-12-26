@@ -1,5 +1,6 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { eventsIn, type Code, type EventType, type Query, type RecordedEvent } from "@fbs/contracts";
+import { breakdownGroups, eventsIn, type Breakdown, type Code, type EventType, type Query, type RecordedEvent } from "@fbs/contracts";
+import { GROUPS_PER_PATIENT } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
 import type { Step } from "./tracer.ts";
 
@@ -121,6 +122,41 @@ function compile(query: Query, maxPerPatient: number): Compiled {
 
 const counts = async (db: DuckDBConnection, sql: string, params: Param[]) =>
   (await db.runAndReadAll(sql, params)).getRowObjectsJS()[0] as unknown as RawCounts;
+
+/** What each breakdown splits by, for one specimen. NULL means the last group. */
+const SPLITS: Record<Breakdown, string> = {
+  "specimen-type": "(SELECT concept_code FROM concept WHERE concept_id = s.specimen_concept_id)",
+  "collection-year": "year(s.specimen_date)::VARCHAR",
+  "donor-age": "CASE WHEN inv.donor_age >= 90 THEN '90+' ELSE (inv.donor_age // 10 * 10) || '-' || (inv.donor_age // 10 * 10 + 9) END",
+  sex: "(SELECT CASE concept_code WHEN 'F' THEN 'female' WHEN 'M' THEN 'male' END FROM concept WHERE concept_id = p.gender_concept_id)",
+};
+
+/**
+ * Patients per group. A patient in too many groups stays in those where they have
+ * the most specimens. That choice looks at nobody else, or the noise wouldn't cover it.
+ */
+export function breakdownSql(by: Breakdown, dataAsOf: string): string {
+  const groups = breakdownGroups(by, dataAsOf);
+  return `
+    SELECT value, count(*)::INT AS patients
+    FROM (
+      SELECT m.person_id, CASE WHEN ${SPLITS[by]} IN (${groups.map((g) => `'${g}'`).join(", ")}) THEN ${SPLITS[by]} ELSE '${groups.at(-1)}' END AS value, count(*) AS n
+      FROM matched_specimens m
+      JOIN specimen s USING (specimen_id)
+      JOIN specimen_inventory inv USING (specimen_id)
+      JOIN person p ON p.person_id = m.person_id
+      GROUP BY 1, 2
+      QUALIFY row_number() OVER (PARTITION BY m.person_id ORDER BY n DESC, value) <= ${GROUPS_PER_PATIENT[by]})
+    GROUP BY value`;
+}
+const groupCounts = async (db: DuckDBConnection, sql: string, params: Param[]) =>
+  new Map((await db.runAndReadAll(sql, params)).getRows() as [string, number][]);
+
+/** Exact patients per group. For the release gate only. */
+export async function runBreakdown(db: DuckDBConnection, query: Query, by: Breakdown, dataAsOf: string): Promise<Map<string, number>> {
+  const { parts, params } = compile(query, 1);
+  return groupCounts(db, `WITH ${parts.map((p) => `${p.name} AS (${p.sql})`).join(",\n")} ${breakdownSql(by, dataAsOf)}`, params);
+}
 
 /** The whole question as one statement. */
 export async function runQuery(db: DuckDBConnection, query: Query, maxPerPatient: number): Promise<RawCounts> {

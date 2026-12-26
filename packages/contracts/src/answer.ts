@@ -21,6 +21,15 @@ export const SiteAnswer = z.discriminatedUnion("status", [
     /** null means too few to show. */
     availableSpecimens: Count.nullable(),
     dataAsOf: z.iso.date(),
+    /**
+     * Only if the question asked for one: every group breakdownGroups lists, in that order. null means the site
+     * doesn't record it. Groups overlap and each has its own noise, so they don't add up to the count above.
+     */
+    breakdown: z.array(z.strictObject({
+      value: z.string().max(20),
+      /** Patients with a matching specimen in the group. null means too few to show. */
+      patients: Count.min(SMALLEST_COUNT).nullable(),
+    })).min(1).max(30).nullable().optional(),
   }),
   /** Fewer patients than the hospital will show, which includes none at all. */
   z.strictObject({ status: z.literal("too-few"), dataAsOf: z.iso.date() }),

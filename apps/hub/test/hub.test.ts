@@ -20,7 +20,7 @@ const request: QueryRequest = {
   },
 };
 const manifest = (name: string, dated: boolean): SiteManifest => ({
-  contractVersion: 2, name, dataAsOf: "2026-12-01", addOns: [],
+  contractVersion: 2, name, dataAsOf: "2026-12-01", addOns: [], terms: [],
   capabilities: ["diagnosis", "specimen-type", "specimen-date", ...(dated ? ["measurement" as const] : [])],
 });
 const answered = { status: "answered", patients: 40, specimens: 90, availableSpecimens: 50, dataAsOf: "2026-12-01" };
@@ -39,7 +39,9 @@ test("hub", async (t) => {
       headers: { "content-type": "application/json", ...(token && { authorization: `Bearer ${token}` }) },
       ...(body !== undefined && { body: JSON.stringify(body) }),
     });
-  const ask = async () => ((await (await call("POST", "/api/queries", undefined, request)).json()) as { id: string }).id;
+  /** C only checks in: its manifest is out of date once it has been silent. */
+  const ask = async () => { await next("token-c", "c"); return askSilently(); };
+  const askSilently = async () => ((await (await call("POST", "/api/queries", undefined, request)).json()) as { id: string }).id;
   const result = async (id: string) => (await (await call("GET", `/api/queries/${id}`)).json()) as QueryResult;
   const statuses = (r: QueryResult) => r.sites.map((s) => s.status);
   const next = async (token: string, siteId: string) => {
@@ -147,6 +149,10 @@ test("hub", async (t) => {
     assert.deepEqual([(await status()).connected, (await status()).lastContactMs], [true, 10_000]);
     await clock.sleep(1);
     assert.equal((await status()).connected, false);
+    // A site gone quiet may have changed, so its old manifest no longer answers for it.
+    const quiet = await result(await askSilently());
+    assert.equal(quiet.sites.find((s) => s.siteId === "c")!.status, "waiting");
+    await clock.sleep(20_000);
     await next("token-a", "a");
     assert.equal((await status()).connected, true);
   });
