@@ -50,10 +50,13 @@ pnpm deploy:cloudflare              # add --dry-run to build without deploying
 ```
 
 This creates the D1 database if it is missing, applies `deploy/cloudflare/migrations`,
-builds the hospital images and deploys. Every request gets a 403 until Cloudflare
-Access is turned on for the Worker. Each deploy makes new signing keys and site
+builds the hospital images and deploys. Each deploy makes new signing keys and site
 tokens, and restarts the containers. Containers sleep when idle, so the first
 question after a quiet spell takes longer.
+
+The site is open to anyone with the link, because all data is synthetic. Before any
+real data goes in, turn on Cloudflare Access for the Worker and set `REQUIRE_LOGIN`
+to `true` in `wrangler.jsonc`. Requests without a login then get a 403.
 
 ## Swap a provider
 
@@ -83,7 +86,7 @@ code ever names a hospital.
 
 ## Not built yet
 
-- Researcher sign-in in the hub itself. Cloudflare Access covers the Cloudflare deployment. Anywhere else, put a login in front.
+- Researcher sign-in in the hub itself. The Cloudflare deployment can use Cloudflare Access, off for now. Anywhere else, put a login in front.
 - Privacy rules beyond a minimum count. Repeated, slightly different questions can still reveal a small group.
 - The search screen and plain-English questions.
 - Matching the same patient across hospitals. Totals say "up to" for that reason.

@@ -56,9 +56,9 @@ export class Hospital extends DurableObject<Env> {
 
 export default {
   async fetch(request, env, ctx) {
-    // Set only when Cloudflare Access has signed the visitor in. Without it the
-    // Worker stays shut, so forgetting to turn Access on can't expose the hub.
-    if (!ctx.access) return new Response("Turn on Cloudflare Access for this Worker.", { status: 403 });
+    // ctx.access is set only when Cloudflare Access has signed the visitor in.
+    // With REQUIRE_LOGIN on, forgetting to turn Access on can't expose the hub.
+    if (env.REQUIRE_LOGIN && !ctx.access) return new Response("Turn on Cloudflare Access for this Worker.", { status: 403 });
     // Hospitals use HubGateway. Their endpoints are never public.
     const { pathname } = new URL(request.url);
     if (pathname !== "/" && !pathname.startsWith("/api/")) return new Response(null, { status: 404 });
