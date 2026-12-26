@@ -1,4 +1,4 @@
-import { QueryRequest, SiteManifest, SiteReply } from "@fbs/contracts";
+import { QueryRequest, SiteManifest, SiteReply, Trace } from "@fbs/contracts";
 import { Hono } from "hono";
 import { z } from "zod";
 import { Hub, type HubConfig } from "./hub.ts";
@@ -26,6 +26,13 @@ export function createApp(config: HubConfig): Hono {
     return result ? c.json(result) : c.json({ error: "no such query" }, 404);
   });
 
+  // For the dev console. Exact times hint at hidden counts, so close this before real data goes in.
+  app.get("/api/queries/:id/timeline", async (c) => {
+    const id = z.uuid().safeParse(c.req.param("id"));
+    const timeline = id.success ? await hub.timeline(id.data) : undefined;
+    return timeline ? c.json(timeline) : c.json({ error: "no such query" }, 404);
+  });
+
   // Hospital side. Sites call in; the hub never calls out.
   const site = new Hono<{ Variables: { siteId: string } }>();
   site.use(async (c, next) => {
@@ -50,6 +57,11 @@ export function createApp(config: HubConfig): Hono {
     const accepted = await hub.reply(
       c.get("siteId"), z.uuid().parse(c.req.param("id")), SiteReply.parse(await c.req.json()),
     );
+    return c.json({ accepted });
+  });
+
+  site.post("/tasks/:id/trace", async (c) => {
+    const accepted = await hub.trace(c.get("siteId"), z.uuid().parse(c.req.param("id")), Trace.parse(await c.req.json()));
     return c.json({ accepted });
   });
 

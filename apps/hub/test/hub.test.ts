@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { before, test } from "node:test";
-import { openTask, type QueryRequest, type QueryResult, type SiteManifest } from "@fbs/contracts";
+import { openTask, type QueryRequest, type QueryResult, type QueryTimeline, type SiteManifest } from "@fbs/contracts";
 import { createApp } from "../src/app.ts";
+import type { SiteStatus } from "../src/hub.ts";
 import { memoryDoorbell } from "../src/doorbell.ts";
 import { memoryStore } from "../src/stores/memory.ts";
 
@@ -113,6 +114,40 @@ test("hub", async (t) => {
     await reply((await next("token-a", "a"))!, { status: "try-again" });
     await clock.sleep(20_000);
     assert.deepEqual(statuses(await result(givesUp)), ["failed", "no-reply", "cannot-answer"]);
+  });
+
+  await t.test("the timeline shows when a site took, answered and traced a question", async () => {
+    const id = await ask();
+    const asked = clock.now().toISOString();
+    const timeline = async () => (await (await call("GET", `/api/queries/${id}/timeline`)).json()) as QueryTimeline;
+    await clock.sleep(100);
+    const task = (await next("token-a", "a"))!;
+    const claimedAt = clock.now().toISOString();
+    const trace = { steps: [{ name: "cohort", kind: "sql", text: "SELECT 1", start: 0, ms: 5 }] };
+    const path = `/site/tasks/${task.id}/trace`;
+    assert.deepEqual(await (await call("POST", path, "token-a", trace)).json(), { accepted: false });
+    await clock.sleep(100);
+    const answeredAt = clock.now().toISOString();
+    await call("POST", `/site/tasks/${task.id}/answer`, "token-a", answered);
+    assert.equal((await call("POST", path, "token-a", { steps: [{ ...trace.steps[0], rows: 7 }] })).status, 400);
+    assert.deepEqual(await (await call("POST", path, "token-a", trace)).json(), { accepted: true });
+    const none = { claimedAt: null, answeredAt: null, trace: null, tracedAt: null };
+    assert.deepEqual(await timeline(), {
+      askedAt: asked,
+      sites: [{ siteId: "a", claimedAt, answeredAt, trace, tracedAt: answeredAt }, { siteId: "b", ...none }, { siteId: "c", ...none, answeredAt: asked }],
+    });
+    assert.ok(!JSON.stringify(await result(id)).includes("cohort"));
+  });
+
+  await t.test("a site counts as connected until it has been silent for longer than a held request", async () => {
+    await next("token-a", "a");
+    const status = async () => ((await (await call("GET", "/api/sites")).json()) as SiteStatus[]).find((s) => s.siteId === "a")!;
+    await clock.sleep(10_000);
+    assert.deepEqual([(await status()).connected, (await status()).lastContactMs], [true, 10_000]);
+    await clock.sleep(1);
+    assert.equal((await status()).connected, false);
+    await next("token-a", "a");
+    assert.equal((await status()).connected, true);
   });
 
   await t.test("a site taken off the list is locked out and no longer asked", async () => {

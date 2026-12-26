@@ -29,6 +29,7 @@ if (command === "build") {
     hubPublicKey: createPublicKey({ key: Buffer.from(env("HUB_PUBLIC_KEY"), "base64"), format: "der", type: "spki" }),
     audit: fileAuditLog(env("AUDIT_PATH")),
     clock: systemClock,
+    traceTimer: pack.synthetic ? () => performance.now() : undefined,
   }, stop.signal);
   process.exit(0);
 } else {

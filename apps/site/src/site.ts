@@ -3,7 +3,8 @@ import { missingCapabilities, type Query, type SiteAnswer, type SiteManifest } f
 import { TemporaryError, type Answerer } from "./agent.ts";
 import { release } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
-import { hasUnknownCode, runQuery } from "./runner.ts";
+import { hasUnknownCode, KNOWN_CODE_SQL, runQuery, runQueryInSteps } from "./runner.ts";
+import { untraced, type Step } from "./tracer.ts";
 
 /** DuckDB problems that can pass: a busy machine, or a store file being replaced. */
 const TEMPORARY = /^(Out of Memory|IO) Error:/;
@@ -38,19 +39,22 @@ export class Site implements Answerer {
     return { contractVersion: 1, name, capabilities, dataAsOf: this.#dataAsOf };
   }
 
-  async answer(query: Query): Promise<SiteAnswer> {
+  async answer(query: Query, step?: Step): Promise<SiteAnswer> {
     try {
-      return await this.#answer(query);
+      return await this.#answer(query, step);
     } catch (error) {
       if (error instanceof Error && TEMPORARY.test(error.message)) throw new TemporaryError(error.message, { cause: error });
       throw error;
     }
   }
 
-  async #answer(query: Query): Promise<SiteAnswer> {
+  async #answer(query: Query, step?: Step): Promise<SiteAnswer> {
     const missing = missingCapabilities(query, this.#pack.capabilities);
     if (missing.length > 0) return { status: "cannot-answer", missing };
-    if (await hasUnknownCode(this.#db, query)) return { status: "cannot-answer", missing: ["code"] };
-    return release(await runQuery(this.#db, query), this.#pack.release, this.#dataAsOf);
+    const trace = step ?? untraced;
+    if (await trace("codes", "sql", KNOWN_CODE_SQL, () => hasUnknownCode(this.#db, query))) return { status: "cannot-answer", missing: ["code"] };
+    const raw = step ? await runQueryInSteps(this.#db, query, step) : await runQuery(this.#db, query);
+    const rules = this.#pack.release;
+    return trace("release", "code", `release(raw, { minCount: ${rules.minCount} }, dataAsOf)`, () => release(raw, rules, this.#dataAsOf));
   }
 }

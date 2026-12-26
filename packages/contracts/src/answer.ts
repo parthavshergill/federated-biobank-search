@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Capability } from "./manifest.ts";
+import type { Trace } from "./trace.ts";
 
 const Count = z.int().nonnegative();
 
@@ -50,6 +51,23 @@ export interface QueryResult {
    * so show it as "up to".
    */
   total: { patientsUpTo: number; specimens: number; sitesCounted: number; sitesAsked: number };
+}
+
+/**
+ * When each site worked on a question, for the dev console. Kept out of
+ * QueryResult because exact times hint at counts a hospital may have hidden.
+ */
+export interface QueryTimeline {
+  /** ISO 8601, all by the hub's clock. */
+  askedAt: string;
+  sites: {
+    siteId: string;
+    /** When the site last took the task. null if it hasn't, or never needed to. */
+    claimedAt: string | null;
+    answeredAt: string | null;
+    trace: Trace | null;
+    tracedAt: string | null;
+  }[];
 }
 
 export function summarize(id: string, sites: SiteResult[]): QueryResult {

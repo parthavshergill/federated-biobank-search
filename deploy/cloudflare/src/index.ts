@@ -106,8 +106,9 @@ export default {
     const forSearch = pathname === "/search" || pathname === "/api/search";
     if (pathname !== "/" && !forSearch && !pathname.startsWith("/api/")) return new Response(null, { status: 404 });
 
-    // Sites sleep when idle and can't be called, so wake them when someone is here.
-    ctx.waitUntil(Promise.all(Object.keys(parseSites(env.SITES)).map((id) =>
+    // Sites sleep when idle and can't be called, so wake them when someone is here. An open
+    // console rereads the site list every few seconds, which must not keep them up all day.
+    if (pathname !== "/api/sites") ctx.waitUntil(Promise.all(Object.keys(parseSites(env.SITES)).map((id) =>
       env.HOSPITAL.getByName(id).wake().catch((error: Error) => console.error(`${id} did not start: ${error.message}`)))));
     return (forSearch ? search(env) : hub(env)).fetch(request);
   },

@@ -4,7 +4,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { systemClock, type QueryRequest, type QueryResult } from "@fbs/contracts";
+import { systemClock, type QueryRequest, type QueryResult, type QueryTimeline } from "@fbs/contracts";
 import { createApp } from "@fbs/hub/app";
 import { memoryDoorbell } from "@fbs/hub/doorbell";
 import { memoryStore } from "@fbs/hub/stores/memory";
@@ -44,10 +44,10 @@ test("every site pack builds, connects and answers through the real hub and agen
     const pack = await loadPack(packDir);
     assert.equal(pack.siteId, siteId);
     return {
-      siteId, hubPublicKey: publicKey, clock: systemClock,
+      siteId, hubPublicKey: publicKey, clock: systemClock, traceTimer: () => performance.now(),
       answerer: await Site.openFile(storePath, pack),
       hub: httpHubClient({ url: "http://hub", token: `token-${siteId}`, stop: stop.signal, fetch: (url, init) => app.request(url, init) }),
-      audit: { append: async (entry: AuditEntry) => void audited.push(`${siteId} ${"reply" in entry ? entry.reply.status : entry.refused}`) },
+      audit: { append: async (entry: AuditEntry) => void audited.push(`${siteId} ${"reply" in entry ? entry.reply.status : "trace" in entry ? "trace" : entry.refused}`) },
     };
   }));
   const running = agents.map((agent) => runAgent(agent, stop.signal));
@@ -61,10 +61,14 @@ test("every site pack builds, connects and answers through the real hub and agen
     await systemClock.sleep(50);
     result = await get(`/api/queries/${id}`);
   } while (!result.complete);
+  let timeline: QueryTimeline;
+  do timeline = await get(`/api/queries/${id}/timeline`); while (timeline.sites.some((s) => !s.trace));
   stop.abort();
   await Promise.all(running);
 
   assert.deepEqual(result.sites.map((s) => `${s.siteId} ${s.status}`), siteIds.toSorted().map((s) => `${s} answered`));
   assert.ok(result.sites.every((s) => s.status === "answered" && s.patients >= 10 && s.specimens >= s.patients));
-  assert.deepEqual(audited.toSorted(), siteIds.toSorted().map((s) => `${s} answered`));
+  assert.deepEqual(audited.toSorted(), siteIds.toSorted().flatMap((s) => [`${s} answered`, `${s} trace`]));
+  const steps = ["verify", "codes", "cohort", "group_0", "matched", "matched_specimens", "release", "audit"];
+  for (const site of timeline.sites) assert.deepEqual(site.trace!.steps.map((s) => s.name), steps);
 });

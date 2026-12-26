@@ -7,6 +7,7 @@ import { release } from "../src/gate.ts";
 import type { SitePack } from "../src/pack.ts";
 import { TemporaryError } from "../src/agent.ts";
 import { Site } from "../src/site.ts";
+import { tracer } from "../src/tracer.ts";
 
 const BREAST = 2000000002, LUNG = 2000000003, BLOOD = 2000000102, PLASMA = 2000000103, SERUM = 2000000104, METS = 2000000201;
 const plasma = { system: "SNOMED", code: "119361006" } as const;
@@ -26,6 +27,7 @@ const pack: SitePack = {
   siteId: "test",
   name: "Test",
   capabilities: ["diagnosis", "specimen-type", "specimen-date", "distant-metastasis-date"],
+  synthetic: false,
   release: { minCount: 1 },
 };
 
@@ -66,6 +68,22 @@ test("before and after needs both sides of the first metastasis in the same pati
   // The broader diagnosis picks up the lung patient too.
   const anyCancer = { ...beforeAndAfter, diagnoses: [{ system: "SNOMED", code: "363346000" } as const] };
   assert.deepEqual(counts(await site.answer(anyCancer)), [2, 4, 3]);
+});
+
+test("working in traced steps gives the same answer, twice in a row, and shows the question but no data", async () => {
+  const { site } = await openSite([
+    [1, 1, PLASMA, "2020-01-01", true, null], [2, 1, PLASMA, "2021-01-01", false, null], [3, 2, PLASMA, "2020-01-01", true, null],
+  ]);
+  for (let i = 0; i < 2; i++) {
+    let ms = 0;
+    const trace = tracer(() => ms++);
+    assert.deepEqual(await site.answer(beforeAndAfter, trace.step), await site.answer(beforeAndAfter));
+    assert.deepEqual(trace.steps.map((s) => s.name), ["codes", "cohort", "index_event", "group_0", "group_1", "matched", "matched_specimens", "release"]);
+    const cohort = trace.steps[1]!;
+    assert.match(cohort.text, /c\.concept_code = '254837009'/);
+    assert.doesNotMatch(cohort.text, /\$\d/);
+    assert.deepEqual([cohort.start, cohort.ms], [3, 1]);
+  }
 });
 
 test("a tube that was split is not counted, its aliquots are, and nothing counts twice", async () => {

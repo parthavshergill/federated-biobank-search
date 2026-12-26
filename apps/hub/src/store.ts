@@ -1,8 +1,10 @@
-import type { QueryRequest, SiteAnswer, SiteManifest } from "@fbs/contracts";
+import type { QueryRequest, SiteAnswer, SiteManifest, Trace } from "@fbs/contracts";
 
 export interface ConnectedSite {
   siteId: string;
   manifest: SiteManifest;
+  /** The site's last call of any kind. */
+  lastSeenAt: Date;
 }
 
 /** One question for one site. */
@@ -13,6 +15,12 @@ export interface StoredTask {
   answer: SiteAnswer | null;
   /** How often the site has asked to try again. */
   retries: number;
+  /** The latest time it was handed out. */
+  claimedAt: Date | null;
+  answeredAt: Date | null;
+  /** Synthetic sites only. */
+  trace: Trace | null;
+  tracedAt: Date | null;
 }
 
 export interface StoredQuery {
@@ -34,7 +42,10 @@ export interface StoredQuery {
  * test/store-contract.ts is the full definition: a new provider has to pass it.
  */
 export interface DataStore {
-  saveManifest(siteId: string, manifest: SiteManifest): Promise<void>;
+  /** Also counts as seeing the site. */
+  saveManifest(siteId: string, manifest: SiteManifest, now: Date): Promise<void>;
+  /** Notes that a site called. Does nothing if it has no manifest yet. */
+  seeSite(siteId: string, now: Date): Promise<void>;
   /** Every site that has ever connected, ordered by id. */
   listSites(): Promise<ConnectedSite[]>;
   /** Saves the question and all its tasks, or nothing. */
@@ -50,6 +61,8 @@ export interface DataStore {
   releaseTask(siteId: string, taskId: string, now: Date, heldUntil: Date): Promise<boolean>;
   /** Saves the first answer to an open task. False if it isn't this site's, is answered, or has expired. */
   saveAnswer(siteId: string, taskId: string, answer: SiteAnswer, now: Date): Promise<boolean>;
+  /** Saves the first trace of an answered task. False if it isn't this site's, is open, or has one. */
+  saveTrace(siteId: string, taskId: string, trace: Trace, now: Date): Promise<boolean>;
 }
 
 export interface ClaimedTask {

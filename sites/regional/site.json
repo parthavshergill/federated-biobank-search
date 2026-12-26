@@ -2,5 +2,6 @@
   "siteId": "regional",
   "name": "Medium regional network",
   "capabilities": ["diagnosis", "specimen-type", "specimen-date", "distant-metastasis-date"],
+  "synthetic": true,
   "release": { "minCount": 10 }
 }
