@@ -15,6 +15,8 @@ case " $* " in
   *)
     db=federated-biobank-search
     wrangler d1 info "$db" > /dev/null 2>&1 || wrangler d1 create "$db"
+    bucket=federated-biobank-search-audit
+    wrangler r2 bucket info "$bucket" > /dev/null 2>&1 || wrangler r2 bucket create "$bucket"
     wrangler d1 migrations apply "$db" --remote
     ;;
 esac

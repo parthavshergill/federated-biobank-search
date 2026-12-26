@@ -14,14 +14,15 @@ COPY tools/dev tools/dev
 RUN pnpm install --frozen-lockfile --prod --filter @fbs/site... --filter @fbs/dev...
 COPY sites/${SITE_ID} sites/${SITE_ID}
 RUN node tools/dev/data.ts ${SITE_ID} \
- && PACK_DIR=sites/${SITE_ID} NATIVE_DIR=data/${SITE_ID}/native STORE_PATH=/store.duckdb node apps/site/src/main.ts build
+ && PACK_DIR=sites/${SITE_ID} NATIVE_DIR=data/${SITE_ID}/native STORE_PATH=/store.duckdb LINK_PATH=/link.duckdb node apps/site/src/main.ts build
 
 FROM base
 ARG SITE_ID
 RUN pnpm install --frozen-lockfile --prod --filter @fbs/site...
 COPY sites/${SITE_ID}/site.json /pack/site.json
+# Only the de-identified store. Native data and the link back to it stay in the stage above.
 COPY --from=store /store.duckdb /store/store.duckdb
 RUN chown -R node /store
 USER node
-ENV PACK_DIR=/pack STORE_PATH=/store/store.duckdb AUDIT_PATH=/store/audit.jsonl
+ENV PACK_DIR=/pack STORE_PATH=/store/store.duckdb AUDIT_URL=http://audit/
 CMD ["node", "apps/site/src/main.ts", "serve"]

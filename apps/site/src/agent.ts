@@ -30,12 +30,14 @@ export interface AgentConfig {
  * starts here, so the hospital needs no inbound firewall rule.
  */
 export async function runAgent({ siteId, answerer, hub, hubPublicKey, audit, clock, traceTimer }: AgentConfig, stop: AbortSignal): Promise<void> {
-  let introduced = false;
+  let introduced: string | undefined;
   while (!stop.aborted) {
     try {
-      if (!introduced) {
+      // Again after a data refresh, which changes the date in the manifest.
+      const manifest = JSON.stringify(answerer.manifest);
+      if (introduced !== manifest) {
         await hub.introduce(answerer.manifest);
-        introduced = true;
+        introduced = manifest;
         console.log(`${siteId}: connected`);
       }
       const signed = await hub.nextTask();
@@ -43,7 +45,7 @@ export async function runAgent({ siteId, answerer, hub, hubPublicKey, audit, clo
     } catch (error) {
       if (stop.aborted) return;
       console.error(`${siteId}: ${(error as Error).message}; retrying`);
-      introduced = false;
+      introduced = undefined;
       await clock.sleep(2_000, stop);
     }
   }

@@ -2,7 +2,11 @@ import { z } from "zod";
 import { Capability } from "./manifest.ts";
 import type { Trace } from "./trace.ts";
 
-const Count = z.int().nonnegative();
+/** The smallest patient count any hospital may release. */
+export const SMALLEST_COUNT = 20;
+
+/** Counts leave a hospital with noise added and rounded, so the hub refuses one that looks exact. */
+const Count = z.int().nonnegative().multipleOf(10);
 
 /**
  * A site's final word on a question. "failed" means asking again won't help. It
@@ -12,18 +16,20 @@ const Count = z.int().nonnegative();
 export const SiteAnswer = z.discriminatedUnion("status", [
   z.strictObject({
     status: z.literal("answered"),
-    patients: Count,
+    patients: Count.min(SMALLEST_COUNT),
     specimens: Count,
     /** null means too few to show. */
     availableSpecimens: Count.nullable(),
     dataAsOf: z.iso.date(),
   }),
+  /** Fewer patients than the hospital will show, which includes none at all. */
   z.strictObject({ status: z.literal("too-few"), dataAsOf: z.iso.date() }),
   z.strictObject({
     status: z.literal("cannot-answer"),
     /** "code" means the site's vocabulary has no such code, so a zero would mislead. */
     missing: z.array(z.enum([...Capability.options, "code"])).min(1),
   }),
+  /** The hospital won't answer, such as when its privacy budget is spent. */
   z.strictObject({ status: z.literal("declined") }),
   z.strictObject({ status: z.literal("failed") }),
 ]);
