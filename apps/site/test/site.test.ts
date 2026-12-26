@@ -87,10 +87,10 @@ test("before and after needs both sides of the first event in the same patient",
   // The same shape works for any event: here the first dose of a drug, on 2020-03-01.
   const drug = event("treatment", { system: "RxNorm", code: "224905" });
   assert.deepEqual(await count({ ...beforeAndAfter, indexEvent: drug }), [1, 2, 1]);
-  const after = (withinDays: number) => patients(ask({ timing: { when: "after", withinDays } }, { indexEvent: drug }));
-  assert.deepEqual([await after(305), await after(306)], [0, 1]);
-  const before = (withinDays: number) => patients(ask({ timing: { when: "before", withinDays } }, { indexEvent: drug }));
-  assert.deepEqual([await before(59), await before(60)], [0, 1]);
+  // 306 days after and 60 days before.
+  const near = (when: "before" | "after", withinDays: 14 | 30 | 60 | 180 | 365) => patients(ask({ timing: { when, withinDays } }, { indexEvent: drug }));
+  assert.deepEqual([await near("after", 180), await near("after", 365)], [0, 1]);
+  assert.deepEqual([await near("before", 30), await near("before", 60)], [0, 1]);
   // An index event with a value is the first one that reaches it.
   const high: RecordedEvent = { ...event("measurement", a1c), value: { min: 6.5, unit: "%" } };
   assert.equal(await patients(ask({ timing: { when: "after" } }, { indexEvent: high })), 0);
@@ -133,7 +133,7 @@ test("working in traced steps gives the same answer, twice in a row, and shows t
   const { db, site } = await openSite([{ id: 1, person: 1, ml: 1 }, { id: 2, person: 1, on: "2021-01-01", available: false, ml: 1 }, { id: 3, person: 2 }]);
   const full: Query = {
     ...beforeAndAfter, sex: "female", lacks: [event("observation", snomed("77176002"))],
-    specimenGroups: beforeAndAfter.specimenGroups.map((g) => ({ ...g, minVolumeMl: 0.5, timing: { ...g.timing!, withinDays: 400 } })),
+    specimenGroups: beforeAndAfter.specimenGroups.map((g) => ({ ...g, minVolumeMl: 0.5, timing: { ...g.timing!, withinDays: 365 } })),
   };
   for (const query of [beforeAndAfter, full]) {
     let ms = 0;

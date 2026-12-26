@@ -31,8 +31,9 @@ answer". Comparing numbers across units would give a count that looks fine and i
 
 **Age at collection, not birth dates.** The pipeline works out each donor's age and drops the birth date.
 Ages of 90 and over are one group. Questions use steps of 5 years, plus 18, because free choice of age
-would allow many near-identical questions, which average the noise away. Lab values, volumes and days
-still allow that. Only a budget stops it.
+would allow many near-identical questions, which average the noise away. Volumes, handling limits
+and days come from short lists for the same reason, and lab values go to two significant digits. That removes the
+cheap way to ask one thing many times. Many different overlapping questions are still possible, and only a budget stops those.
 
 **Vocabulary is a small stand-in.** Concept ids are local (2 billion and up).
 Loading an Athena export replaces `vocabulary.sql`. Questions carry codes, not ids.
