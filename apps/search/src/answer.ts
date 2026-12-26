@@ -1,6 +1,7 @@
-import type { OfferedAddOn, Query, QueryResult, SiteResult } from "@fbs/contracts";
-import { Marked, Renderer, type Tokens } from "marked";
-import { describe } from "./vocabulary.ts";
+import { eventsIn, type OfferedAddOn, type Query, type QueryResult, type SiteResult, type Terms } from "@fbs/contracts";
+import { Marked } from "marked";
+import type { Catalogue } from "./offer.ts";
+import { describe, eventName } from "./vocabulary.ts";
 
 /** One question put to the hospitals. Its place in the conversation, from 1, is its number. */
 export interface Search {
@@ -9,24 +10,26 @@ export interface Search {
   result: QueryResult;
 }
 
-// The model writes markdown, with a reference such as [[1.academic.patients]]
-// wherever a hospital's figure goes. This file puts in the figure and the
-// citation, so a count on the page can only have come from a hospital.
-//
-// To add charts, have the model write a fenced block (```chart) that holds
-// references in place of values, and render it in `code` below.
+// The page draws the hospitals' answers itself. The model adds a sentence or two,
+// with a reference such as [[1.academic.patients]] wherever a figure goes. This
+// file puts in the figure and links it to its row in the page's table, so a count
+// on the page can only have come from a hospital.
+
+const NOTHING: Catalogue = { addOns: [], terms: {}, names: {} };
 
 const REFERENCE = /\[\[(\d+)\.([\w-]+)\.([a-z]+)\]\]/;
 const every = () => new RegExp(REFERENCE, "g");
 
-/** An add-on's price and turnaround, as [[addon.academic.wgs-30x]] or [[addon.platform.wgs-30x]]. */
-const ADD_ON = /\[\[addon\.([\w-]+)\.([\w-]+)\]\]/;
-const everyAddOn = () => new RegExp(ADD_ON, "g");
+/** A published price and time: [[addon.academic.wgs-30x]], [[addon.platform.wgs-30x]], or a specimen's terms as [[terms.academic.119361006]]. */
+const PRICE = /\[\[(addon|terms)\.([\w-]+)\.([\w-]+)\]\]/;
+const everyPrice = () => new RegExp(PRICE, "g");
 
 /** Who offers it, as written in a reference. */
 export const sellerId = (addOn: OfferedAddOn) => addOn.siteId ?? "platform";
-function terms(addOns: OfferedAddOn[], seller: string, id: string): string | undefined {
-  const found = addOns.find((a) => sellerId(a) === seller && a.id === id);
+function price({ addOns, terms }: Catalogue, kind: string, seller: string, id: string): string | undefined {
+  const found: OfferedAddOn | Terms | undefined = kind === "addon"
+    ? addOns.find((a) => sellerId(a) === seller && a.id === id)
+    : terms[seller]?.find((t) => t.specimenTypes.some((s) => s.code === id));
   return found && `$${count(found.priceUsd)} per ${found.per}, about ${found.turnaroundDays} days`;
 }
 
@@ -52,14 +55,14 @@ function siteField(site: SiteResult, field: string): string | undefined {
 }
 
 /** The text a reference stands for, or undefined if it points at nothing. */
-function resolve(searches: Search[], n: string, source: string, field: string): string | undefined {
+export function resolve(searches: Search[], n: string, source: string, field: string): string | undefined {
   const result = searches[Number(n) - 1]?.result;
   if (!result) return undefined;
   if (source === "total") {
     // Zero from nobody is not a count.
     if (!["patients", "specimens", "available"].includes(field)) return undefined;
     if (result.total.sitesCounted === 0) return "no count";
-    if (field === "patients") return `up to ${count(result.total.patientsUpTo)}`;
+    if (field === "patients") return `${result.total.sitesCounted > 1 ? "up to " : ""}${count(result.total.patientsUpTo)}`;
     if (field === "specimens") return count(result.total.specimens);
     const shown = result.sites.flatMap((s) => (s.status === "answered" ? [s.availableSpecimens] : []));
     return `${shown.includes(null) ? "at least " : ""}${count(shown.reduce<number>((sum, n) => sum + (n ?? 0), 0))}`;
@@ -69,19 +72,20 @@ function resolve(searches: Search[], n: string, source: string, field: string): 
 }
 
 /** What is wrong with a draft, in words the model can act on. Empty when it may be shown. */
-export function problems(markdown: string, searches: Search[], userText: string, addOns: OfferedAddOn[] = []): string[] {
+export function problems(markdown: string, searches: Search[], userText: string, published: Catalogue = NOTHING): string[] {
   const found: string[] = [];
   for (const [text, n, source, field] of markdown.matchAll(every())) {
     if (resolve(searches, n!, source!, field!) === undefined) found.push(`${text} does not point at a result.`);
   }
-  for (const [text, seller, id] of markdown.matchAll(everyAddOn())) {
-    if (terms(addOns, seller!, id!) === undefined) found.push(`${text} is not an add-on on offer.`);
+  for (const [text, kind, seller, id] of markdown.matchAll(everyPrice())) {
+    if (price(published, kind!, seller!, id!) === undefined) found.push(`${text} is not on offer.`);
   }
-  const rest = markdown.replace(every(), " ").replace(everyAddOn(), " ").replace(/^\s*\d+[.)]\s/gm, " ");
-  if (rest.includes("[[")) found.push("A reference is malformed. The forms are [[search.hospital.field]] and [[addon.seller.id]].");
+  const rest = markdown.replace(every(), " ").replace(everyPrice(), " ").replace(/^\s*\d+[.)]\s/gm, " ");
+  if (rest.includes("[[")) found.push("A reference is malformed. The forms are [[search.hospital.field]], [[addon.seller.id]] and [[terms.hospital.code]].");
   // Names such as HER2 or COVID-19 are fine, and so is a number the researcher or a query used, such as an age.
   const numbers = (text: string) => (text.match(/(?<![\w.,-])\d[\d,.]*(?![\w-])/g) ?? []).map((n) => n.replace(/[.,]+$/, "").replaceAll(",", ""));
-  const allowed = new Set(numbers([userText, ...searches.map((s) => describe(s.query)), ...addOns.map((a) => `${a.name} ${a.description}`)].join("\n")));
+  const bands = (s: Search) => s.result.sites.flatMap((r) => (r.status === "answered" ? (r.breakdown ?? []).map((g) => g.value.replace(/[-+]/g, " ")) : []));
+  const allowed = new Set(numbers([userText, ...searches.map((s) => describe(s.query)), ...searches.flatMap(bands), ...published.addOns.map((a) => `${a.name} ${a.description}`)].join("\n")));
   const loose = numbers(rest).filter((n) => !allowed.has(n));
   if (loose.length > 0) {
     found.push(`These numbers are typed out: ${[...new Set(loose)].join(", ")}. Use a reference for a hospital's figure, and leave out anything you worked out yourself.`);
@@ -89,39 +93,38 @@ export function problems(markdown: string, searches: Search[], userText: string,
   return found;
 }
 
-function referenceNote({ result }: Search, source: string): string {
-  const { total } = result;
-  if (source === "total") {
-    return `Sum of the ${total.sitesCounted} of ${total.sitesAsked} hospitals that gave a count. A patient seen at two hospitals counts twice.`;
+/** Why a hospital gave no count, in words for a reader. */
+export function reason(site: SiteResult, query: Query): string | undefined {
+  if (site.status === "answered") return undefined;
+  if (site.status === "too-few") return "Fewer than about 20 patients, possibly none";
+  if (site.status === "cannot-answer") {
+    const WORDS: Partial<Record<(typeof site.missing)[number], string>> = {
+      // Which one isn't said, so it can be named only if there was no other.
+      code: eventsIn(query).length === 1 ? eventName(eventsIn(query)[0]!) : "a diagnosis, drug or test in this search", "donor-age": "donor age", "specimen-type": "specimen type", "specimen-date": "collection dates",
+      "body-site": "where tissue came from", "freeze-thaw-cycles": "how often specimens thawed", "hours-to-processing": "time to processing",
+      analyses: "past analyses", observation: "observations", diagnosis: "diagnoses", treatment: "treatments", procedure: "procedures", measurement: "lab results",
+    };
+    return `Doesn't record ${new Intl.ListFormat("en").format(site.missing.map((m) => WORDS[m] ?? m))}`;
   }
-  const site = result.sites.find((s) => s.siteId === source)!;
-  const said = site.status === "answered"
-    ? `${siteField(site, "patients")} patients, ${siteField(site, "specimens")} specimens, available now: ${siteField(site, "available")}`
-    : site.status === "cannot-answer" ? `cannot answer, because it doesn't record ${site.missing.map((m) => (m === "code" ? "something the search asks about" : m.replaceAll("-", " "))).join(", ")}`
-    : STATUS_WORDS[site.status];
-  return `${site.name}: ${said}.${"dataAsOf" in site ? ` Data from ${date(site.dataAsOf)}.` : ""}`;
+  const words = STATUS_WORDS[site.status];
+  return words[0]!.toUpperCase() + words.slice(1);
 }
 
-/**
- * Turns a checked draft into safe HTML. The model's own HTML, links and images
- * come out as plain text. `prefix` keeps ids apart when a page holds several answers.
- */
-export function render(markdown: string, searches: Search[], prefix: string, addOns: OfferedAddOn[] = []): string {
-  const cited: string[] = [];
-  const cite = (n: string, source: string) => {
-    const key = `${n}.${source}`;
-    if (!cited.includes(key)) cited.push(key);
-    return cited.indexOf(key) + 1;
-  };
+/** The number of a search's first table row. Rows are numbered on through the conversation. */
+export const firstRow = (searches: Search[], number: number) =>
+  1 + searches.slice(0, number - 1).reduce((rows, s) => rows + s.result.sites.length, 0);
+
+/** Turns a checked draft into safe HTML. The model's own HTML, links and images come out as plain text. */
+export function render(markdown: string, searches: Search[], published: Catalogue = NOTHING): string {
   const marked = new Marked({
     extensions: [{
-      name: "addOn", level: "inline",
-      start: (src) => src.indexOf("[[addon"),
+      name: "price", level: "inline",
+      start: (src) => src.search(PRICE),
       tokenizer(src) {
-        const match = new RegExp(`^${ADD_ON.source}`).exec(src);
-        return match ? { type: "addOn", raw: match[0], seller: match[1], id: match[2] } : undefined;
+        const match = new RegExp(`^${PRICE.source}`).exec(src);
+        return match ? { type: "price", raw: match[0], kind: match[1], seller: match[2], id: match[3] } : undefined;
       },
-      renderer: ({ seller, id }) => escape(terms(addOns, seller, id) ?? ""),
+      renderer: ({ kind, seller, id }) => escape(price(published, kind, seller, id) ?? ""),
     }, {
       name: "figure", level: "inline",
       start: (src) => src.indexOf("[["),
@@ -133,8 +136,9 @@ export function render(markdown: string, searches: Search[], prefix: string, add
         const text = resolve(searches, n, source, field);
         if (text === undefined) return "";
         if (field === "name") return escape(text);
-        const number = cite(n, source);
-        return `<a class="cite" href="#${prefix}-${number}">${escape(text)}<sup>${number}</sup></a>`;
+        const row = searches[Number(n) - 1]!.result.sites.findIndex((s) => s.siteId === source);
+        const mark = row < 0 ? "" : `<sup>${firstRow(searches, Number(n)) + row}</sup>`;
+        return `<a class="cite" href="#s${n}-${source}">${escape(text)}${mark}</a>`;
       },
     }],
     renderer: {
@@ -142,20 +146,10 @@ export function render(markdown: string, searches: Search[], prefix: string, add
       link({ tokens }) { return this.parser.parseInline(tokens); },
       image: ({ text }) => escape(text),
       code: ({ text }) => `<pre>${escape(text)}</pre>`,
-      table(token: Tokens.Table) { return `<div class="scroll">${Renderer.prototype.table.call(this, token)}</div>`; },
     },
   });
-  const body = marked.parse(markdown, { async: false })
+  return marked.parse(markdown, { async: false })
     // The model sometimes writes "up to" as well.
     .replace(/\bup to (<a class="cite"[^>]*>up to)/gi, "$1")
-    .replace(/((?:<p>|<td[^>]*>|[.!?] )<a class="cite"[^>]*>)up to/g, "$1Up to");
-  if (cited.length === 0) return body;
-  const sources = cited.map((key) => key.split(".") as [string, string]);
-  const used = [...new Set(sources.map(([n]) => Number(n)))];
-  const which = (n: string) => (used.length > 1 ? `Search ${n}. ` : "");
-  const notes = sources.map(([n, source], i) =>
-    `<li id="${prefix}-${i + 1}">${escape(which(n) + referenceNote(searches[Number(n) - 1]!, source))}</li>`);
-  // The query in our words, not the model's, so a misreading shows.
-  const queries = used.map((n) => `<p>Search ${n}: ${escape(describe(searches[n - 1]!.query))}.</p>`);
-  return `${body}<section class="references" aria-label="References">${queries.join("")}<ol>${notes.join("")}</ol></section>`;
+    .replace(/((?:<p>|[.!?] )<a class="cite"[^>]*>)up to/g, "$1Up to");
 }

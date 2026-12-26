@@ -1,25 +1,32 @@
+import { Query } from "@fbs/contracts";
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { stream } from "hono/streaming";
 import { z } from "zod";
-import { search, Turn, type SearchConfig, type SearchEvent } from "./agent.ts";
+import { run, search, Turn, type SearchConfig, type SearchEvent } from "./agent.ts";
 import type { Limiter } from "./limiter.ts";
 import { page } from "./page.ts";
+import { NewRequest, saveRequest, type RequestStore } from "./requests.ts";
 
-const Ask = z.strictObject({ question: z.string().trim().min(1).max(1_000), history: z.array(Turn).max(10) });
+const history = z.array(Turn).max(10);
+/** For the language model. */
+const Question = z.strictObject({ question: z.string().trim().min(1).max(1_000), history });
+/** To run as it is. */
+const Direct = z.strictObject({ query: Query, history });
 
 export interface SearchAppConfig extends Omit<SearchConfig, "model"> {
   /** Missing until someone sets an API key. The page then says that search is off. */
   model: SearchConfig["model"] | undefined;
   limiter: Limiter;
+  requests: RequestStore;
   /** Who is asking, for the limiter. */
   visitor(request: Request): string;
 }
 
 /** The search page and its one endpoint, which streams a SearchEvent per line. */
-export function createSearchApp({ model, limiter, visitor, ...config }: SearchAppConfig): Hono {
+export function createSearchApp({ model, limiter, visitor, requests, ...config }: SearchAppConfig): Hono {
   const app = new Hono();
-  app.get("/search", secureHeaders({
+  app.on("GET", ["/", "/search"], secureHeaders({
     contentSecurityPolicy: {
       defaultSrc: ["'none'"], connectSrc: ["'self'"], scriptSrc: ["'unsafe-inline'"], baseUri: ["'none'"], frameAncestors: ["'none'"],
       styleSrc: ["'unsafe-inline'", "https://fonts.googleapis.com"], fontSrc: ["https://fonts.gstatic.com"],
@@ -27,14 +34,23 @@ export function createSearchApp({ model, limiter, visitor, ...config }: SearchAp
   }), (c) => c.html(page));
 
   app.post("/api/search", async (c) => {
-    const ask = Ask.safeParse(await c.req.json().catch(() => undefined));
+    const body: unknown = await c.req.json().catch(() => undefined);
+    const ask = (body && typeof body === "object" && "query" in body ? Direct : Question).safeParse(body);
     // A page left open since before the query format changed sends queries we no longer read.
     if (ask.error?.issues.some((i) => i.path[0] === "history")) return c.json({ error: "This conversation is out of date. Please reload the page to start a new search." }, 400);
     if (!ask.success) return c.json({ error: z.prettifyError(ask.error) }, 400);
-    if (!model) return c.json({ error: "Search is not switched on yet." }, 503);
-    const allowed = await limiter.take(visitor(c.req.raw));
-    if (allowed === "slow-down") return c.json({ error: "Too many questions at once. Please wait a minute." }, 429);
-    if (allowed === "day-full") return c.json({ error: "Today's limit for searches is used up. It resets at midnight UTC." }, 429);
+    const { data } = ask;
+    let events: (signal: AbortSignal) => AsyncIterable<SearchEvent>;
+    if ("query" in data) {
+      // Costs nothing beyond what the hub's own public endpoint allows, so the limits below don't apply.
+      events = (signal) => run(config, data.history, data.query, signal);
+    } else {
+      if (!model) return c.json({ error: "Search is not switched on yet." }, 503);
+      const allowed = await limiter.take(visitor(c.req.raw));
+      if (allowed === "slow-down") return c.json({ error: "Too many questions at once. Please wait a minute." }, 429);
+      if (allowed === "day-full") return c.json({ error: "Today's limit for searches is used up. It resets at midnight UTC." }, 429);
+      events = (signal) => search({ ...config, model }, data.history, data.question, signal);
+    }
 
     c.header("content-type", "application/x-ndjson");
     c.header("cache-control", "no-store");
@@ -43,13 +59,24 @@ export function createSearchApp({ model, limiter, visitor, ...config }: SearchAp
       out.onAbort(() => gone.abort());
       const send = (event: SearchEvent) => out.write(`${JSON.stringify(event)}\n`);
       try {
-        for await (const event of search({ ...config, model }, ask.data.history, ask.data.question, gone.signal)) await send(event);
+        for await (const event of events(gone.signal)) await send(event);
       } catch (error) {
         if (gone.signal.aborted) return;
         console.error("search failed", error);
         await send({ type: "error", message: "The search did not finish. Please try again." });
       }
     });
+  });
+
+  app.post("/api/requests", async (c) => {
+    const input = NewRequest.safeParse(await c.req.json().catch(() => undefined));
+    if (!input.success) return c.json({ error: z.prettifyError(input.error) }, 400);
+    const saved = await saveRequest({ ...config, requests }, input.data);
+    return typeof saved === "string" ? c.json({ error: saved }, 400) : c.json(saved, 201);
+  });
+  app.get("/api/requests/:reference", async (c) => {
+    const found = await requests.get(c.req.param("reference"));
+    return found ? c.json(found) : c.json({ error: "no such request" }, 404);
   });
   return app;
 }

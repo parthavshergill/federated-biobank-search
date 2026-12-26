@@ -9,6 +9,7 @@ import { createSearchApp } from "@fbs/search/app";
 import { httpHubClient } from "@fbs/search/hub-client";
 import { limiter, type Limiter } from "@fbs/search/limiter";
 import { claude } from "@fbs/search/model";
+import { d1Requests } from "./d1-requests.ts";
 import { d1Store } from "./d1-store.ts";
 
 // Everything specific to Cloudflare lives in this folder. The hub runs in the
@@ -38,6 +39,7 @@ const search = (env: Env & { ANTHROPIC_API_KEY?: string }) => (searchApp ??= cre
   model: env.ANTHROPIC_API_KEY ? claude({ apiKey: env.ANTHROPIC_API_KEY }) : undefined,
   clock: systemClock,
   limiter: { take: (visitor) => env.SEARCH_LIMIT.getByName("all").take(visitor) },
+  requests: d1Requests(env.DB),
   visitor: (request) => request.headers.get("cf-connecting-ip") ?? "unknown",
 }));
 
@@ -119,8 +121,8 @@ export default {
     if (env.REQUIRE_LOGIN && !ctx.access) return new Response("Turn on Cloudflare Access for this Worker.", { status: 403 });
     // Hospitals use HubGateway. Their endpoints are never public.
     const { pathname } = new URL(request.url);
-    const forSearch = pathname === "/search" || pathname === "/api/search";
-    if (pathname !== "/" && !forSearch && !pathname.startsWith("/api/")) return new Response(null, { status: 404 });
+    const forSearch = ["/", "/search", "/api/search"].includes(pathname) || pathname.startsWith("/api/requests");
+    if (pathname !== "/console" && !forSearch && !pathname.startsWith("/api/")) return new Response(null, { status: 404 });
 
     // Sites sleep when idle and can't be called, so wake them when someone is here. An open
     // console rereads the site list every few seconds, which must not keep them up all day.

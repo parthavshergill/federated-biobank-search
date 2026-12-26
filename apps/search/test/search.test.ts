@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { summarize, type OfferedAddOn, type Query, type SiteResult } from "@fbs/contracts";
+import { Query, summarize, type OfferedAddOn, type SiteManifest, type SiteResult } from "@fbs/contracts";
 import type { SearchEvent } from "../src/agent.ts";
 import { problems, render, type Search } from "../src/answer.ts";
 import { createSearchApp, type SearchAppConfig } from "../src/app.ts";
 import type { HubClient } from "../src/hub-client.ts";
 import { memoryLimiter } from "../src/limiter.ts";
 import type { Model, ModelRequest } from "../src/model.ts";
-import { describe, unknownCodes } from "../src/vocabulary.ts";
+import { breakdownTable, fitting, offer, type Catalogue } from "../src/offer.ts";
+import { memoryRequests, type SpecimenRequest } from "../src/requests.ts";
+import { describe, profile, unknownCodes } from "../src/vocabulary.ts";
 
 const plasma = { system: "SNOMED", code: "119361006" } as const;
 const query: Query = {
@@ -24,15 +26,16 @@ const done: Search = { id, query, result: summarize(id, sites) };
 
 test("figures and citations come from the result, and the model's own markup is text", () => {
   const html = render(
-    "[[1.total.patients]] at [[1.north.name]]: [[1.north.patients]]. <img src=x onerror=alert(1)> [click](javascript:alert(1))\n\n| Hospital | Patients | Available |\n|---|---:|---:|\n| [[1.south.name]] | [[1.south.patients]] | [[1.north.available]] |",
-    [done], "r1");
-  assert.match(html, /<p><a class="cite" href="#r1-1">Up to 1,770<sup>1<\/sup>/);
-  assert.match(html, /href="#r1-2">1,770<sup>2<\/sup>/);
-  assert.match(html, /href="#r1-3">too few to show<sup>3<\/sup>/);
-  assert.match(html, /<li id="r1-2">North &#60;b&#62;General&#60;\/b&#62;: 1,770 patients, 9,000 specimens, available now: too few to show\. Data from 1 Dec 2026\.<\/li>/);
-  assert.match(html, /<p>Search 1: Patients: diagnosed with Malignant neoplasm of breast\. Specimens: Plasma specimen, collected before first measured Distant metastasis present; and/);
-  assert.match(render("There are up to [[1.total.patients]].", [done], "r1"), /are <a[^>]*>up to 1,770/);
-  assert.match(render("Now: [[1.total.available]]", [done], "r1"), /at least 0<sup>/);
+    "[[1.north.patients]] at [[1.north.name]], [[1.south.patients]] at South. <img src=x onerror=alert(1)> [click](javascript:alert(1))", [done]);
+  assert.match(html, /<p><a class="cite" href="#s1-north">1,770<sup>1<\/sup><\/a> at North &#60;b&#62;General/);
+  assert.match(html, /href="#s1-south">too few to show<sup>2<\/sup>/);
+  // Rows are numbered on through the conversation.
+  assert.match(render("[[2.south.patients]]", [done, done]), /href="#s2-south">too few to show<sup>4<\/sup>/);
+  // One hospital's count needs no "up to", because nobody can be in two.
+  assert.match(render("[[1.total.patients]]", [done]), /<a class="cite" href="#s1-total">1,770<\/a>/);
+  const both: Search = { ...done, result: summarize(id, [sites[0]!, { ...sites[0]!, siteId: "south" }]) };
+  assert.match(render("There are up to [[1.total.patients]].", [both]), /are <a[^>]*>up to 3,540/);
+  assert.match(render("Now: [[1.total.available]]", [done]), /at least 0</);
   assert.doesNotMatch(html, /<img|<b>|javascript:/);
 });
 
@@ -44,6 +47,8 @@ test("a draft with typed-out figures or dead references is refused", () => {
   assert.equal(wrong("You asked for 500 patients.", "I need 500 patients"), 0);
   const aged = { ...done, query: { ...query, specimenGroups: [{ types: [plasma], donorAge: { from: 65 } }] } } as Search;
   assert.deepEqual([problems("Aged 65 or over.", [aged], "").length, wrong("Aged 65 or over.")], [0, 1]);
+  const split = { ...done, result: summarize(id, [{ ...sites[0]!, breakdown: [{ value: "60-69", patients: 40 }] } as SiteResult]) };
+  assert.deepEqual([problems("Most are 60 to 69.", [split], "").length, problems("There are 40.", [split], "").length], [0, 1]);
   assert.equal(wrong("[[2.north.patients]]"), 1);
   assert.equal(wrong("[[1.east.patients]]"), 1);
   assert.equal(wrong("[[1.north.mrn]]"), 1);
@@ -53,14 +58,20 @@ test("a draft with typed-out figures or dead references is refused", () => {
 const addOns: OfferedAddOn[] = [{
   id: "wgs", name: "Genome at 30x", description: "d", priceUsd: 1850, per: "specimen", turnaroundDays: 45, siteId: "north", offeredBy: "North",
 }];
-test("an add-on's price comes from its seller, never from the model", () => {
-  assert.match(render("Genome at 30x: [[addon.north.wgs]].", [], "r1", addOns), /Genome at 30x: \$1,850 per specimen, about 45 days\./);
-  const wrong = (markdown: string) => problems(markdown, [], "", addOns).length;
-  assert.deepEqual([wrong("[[addon.north.wgs]]"), wrong("[[addon.south.wgs]]"), wrong("[[addon.platform.wgs]]"), wrong("It costs $1,850.")], [0, 1, 1, 1]);
+const terms: SiteManifest["terms"] = [
+  { specimenTypes: [plasma], priceUsd: 85, per: "specimen", turnaroundDays: 21, permittedUses: ["academic-research", "commercial-research"] },
+  { specimenTypes: [{ system: "SNOMED", code: "441652008" }], priceUsd: 260, per: "specimen", turnaroundDays: 35, permittedUses: ["academic-research"] },
+];
+const published: Catalogue = { addOns, terms: { north: terms }, names: { north: "North" } };
+test("a price comes from its seller, never from the model", () => {
+  assert.match(render("Genome at 30x: [[addon.north.wgs]].", [], published), /Genome at 30x: \$1,850 per specimen, about 45 days\./);
+  const wrong = (markdown: string) => problems(markdown, [], "", published).length;
+  assert.deepEqual([wrong("[[addon.north.wgs]]"), wrong("[[addon.south.wgs]]"), wrong("[[addon.platform.wgs]]"), wrong("It costs $1,850."), wrong("[[terms.south.119361006]]")], [0, 1, 1, 1, 1]);
+  assert.match(render("Plasma is [[terms.north.119361006]].", [], published), /Plasma is \$85 per specimen, about 21 days\./);
 });
 
 test("a query is described in words, every field of it", () => {
-  assert.equal(describe({ version: 2, specimenGroups: [{ types: [plasma] }] }), "Patients: anyone. Specimens: Plasma specimen");
+  assert.equal(describe({ version: 2, specimenGroups: [{ types: [plasma] }] }), "Patients: anyone. Specimens: Plasma");
   const a1c = { system: "LOINC", code: "4548-4" } as const;
   assert.equal(describe({
     version: 2, sex: "female",
@@ -71,10 +82,50 @@ test("a query is described in words, every field of it", () => {
       types: [plasma], bodySites: [{ system: "SNOMED", code: "71854001" }], timing: { when: "after", withinDays: 365 }, donorAge: { from: 18, under: 65 },
       minVolumeMl: 0.5, maxFreezeThawCycles: 1, maxHoursToProcessing: 4, analyses: ["proteomics", "rna-sequencing"],
     }],
-  }), "Patients: female; measured Hemoglobin A1c in blood at least 6.5 and at most 9 %; measured Estrogen receptor in tissue negative; no record of: recorded as Smoker. "
-    + "Specimens: Plasma specimen, from Colon structure, collected within 365 days after first treated with Semaglutide or Metformin, donor aged 18 or over and under 65, "
-    + "at least 0.5 mL, at most 1 freeze-thaw cycles, processed within 4 hours, already analysed by proteomics and RNA sequencing");
-  assert.match(describe({ ...query, specimenGroups: [{ types: [plasma] }] }), /breast; measured Distant metastasis present\. Specimens/);
+  }), "Patients: Is female; Has HbA1c of 6.5 to 9%; Tested negative for estrogen receptor; Has no record of being a smoker. "
+    + "Specimens: Plasma, Comes from colon, Collected within 365 days after the first semaglutide or metformin dose, Donor was 18 or older and under 65, "
+    + "Holds at least 0.5 mL, Thawed at most once, Processed within 4 hours, Already has proteomics and RNA sequencing");
+  assert.match(describe({ ...query, specimenGroups: [{ types: [plasma] }] }), /Has breast cancer; Has distant metastasis\. Specimens/);
+});
+
+test("prices, add-ons and breakdowns follow the query", () => {
+  const block = { system: "SNOMED", code: "441652008" } as const;
+  const both: Query = { version: 2, specimenGroups: [{ types: [plasma] }, { types: [block] }] };
+  assert.deepEqual(offer(both, terms), {
+    prices: [{ priceUsd: 85, per: "specimen" }, { priceUsd: 260, per: "specimen" }], perPatientUsd: 345, turnaroundDays: 35, permittedUses: ["academic-research"],
+  });
+  // Either type would do, and they cost different amounts.
+  assert.equal(offer({ version: 2, specimenGroups: [{ types: [plasma, block] }] }, terms), undefined);
+  assert.equal(offer(both), undefined);
+  const forBlood = { ...addOns[0]!, analysis: "proteomics" as const, specimenTypes: [{ system: "SNOMED" as const, code: "119297000" }] };
+  assert.deepEqual(fitting(both, [forBlood]).map((a) => a.perPatient), [1]);
+  assert.deepEqual(fitting({ version: 2, specimenGroups: [{ types: [plasma], analyses: ["proteomics"] }] }, [forBlood]), []);
+
+  const answered = { ...sites[0]!, name: "North", breakdown: [{ value: "0-9", patients: null }, { value: "10-19", patients: 40 }, { value: "90+", patients: null }] } as SiteResult;
+  assert.deepEqual(breakdownTable({ ...both, breakdown: "donor-age" }, [answered, sites[1]!]), {
+    title: "Donor age", sites: ["North"], groups: [{ name: "10 to 19", patients: [40] }], hidden: 2,
+  });
+  assert.equal(breakdownTable(both, [answered]), undefined);
+});
+
+test("a request is saved with a reference and a cost worked out here, and nothing it can't support", async () => {
+  const { app } = setup(undefined);
+  await (await app.request("/api/search", { method: "POST", body: JSON.stringify({ query, history: [] }) })).text();
+  const save = (change: object = {}) => app.request("/api/requests", {
+    method: "POST", body: JSON.stringify({ queryId: id, query, sites: [{ siteId: "north", patients: 10 }], addOns: [{ siteId: "north", id: "wgs" }], ...change }),
+  });
+  const res = await save();
+  assert.equal(res.status, 201);
+  const saved = (await res.json()) as SpecimenRequest;
+  // Two tubes from each of ten patients, each sequenced.
+  assert.equal(saved.estimateUsd, 10 * 2 * (85 + 1850));
+  assert.match(saved.reference, /^R-[2-9A-HJ-NP-Z]{8}$/);
+  assert.deepEqual(await (await app.request(`/api/requests/${saved.reference}`)).json(), saved);
+  assert.equal((await app.request("/api/requests/R-22222222")).status, 404);
+  for (const change of [
+    { sites: [{ siteId: "south", patients: 1 }], addOns: [] }, { sites: [{ siteId: "north", patients: 1780 }] },
+    { sites: [{ siteId: "north", patients: 1 }, { siteId: "north", patients: 1 }] }, { addOns: [{ siteId: null, id: "wgs" }] }, { email: "a@b.c" },
+  ]) assert.equal((await save(change)).status, 400, JSON.stringify(change));
 });
 
 test("a wrong unit is caught before the hospitals see it", () => {
@@ -95,8 +146,8 @@ function script(...replies: Reply[]): { model: Model; seen: ModelRequest["messag
       seen.push(structuredClone(messages));
       const reply = replies.shift()!;
       return ("text" in reply
-        ? { stop_reason: "end_turn", content: [{ type: "text", text: reply.text }] }
-        : { stop_reason: "tool_use", content: [{ type: "tool_use", id: "t1", name: "search_hospitals", input: reply.call }] }) as never;
+        ? { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ answer: reply.text, next: ["Only plasma"] }) }] }
+        : { stop_reason: "tool_use", content: [{ type: "tool_use", id: "t1", name: "search_hospitals", input: "sql" in (reply.call as object) ? reply.call : { query: reply.call, label: "Plasma", assumed: ["Plasma"] } }] }) as never;
     },
   };
 }
@@ -109,9 +160,10 @@ function setup(model: Model | undefined, limits = { perVisitorPerMinute: 100, pe
   const hub: HubClient = {
     ask: async (q) => { asked.push(q); looks = 0; return id; },
     addOns: async () => addOns,
+    sites: async () => [{ siteId: "north", manifest: { terms } as SiteManifest }, { siteId: "south", manifest: {} as SiteManifest }],
     result: async () => summarize(id, looks++ === 0 ? [sites[0]!, { siteId: "south", name: "South", status: "retrying" }] : sites),
   };
-  const config: SearchAppConfig = { hub, model, clock, limiter: memoryLimiter(clock, limits), visitor: () => "v" };
+  const config: SearchAppConfig = { hub, model, clock, limiter: memoryLimiter(clock, limits), requests: memoryRequests(), visitor: () => "v" };
   const app = createSearchApp(config);
   const post = (question: string, history: unknown[] = []) =>
     app.request("/api/search", { method: "POST", body: JSON.stringify({ question, history }) });
@@ -126,13 +178,20 @@ test("a question becomes a query, then a cited answer, and a follow-up can use i
   const first = await events("Breast cancer plasma around metastasis?");
   assert.deepEqual(asked, [query]);
   assert.deepEqual(first.map((e) => e.type), ["search", "sites", "sites", "answer"]);
-  assert.deepEqual(first[1], { type: "sites", number: 1, sites: [{ name: "North <b>General</b>", status: "answered" }, { name: "South", status: "trying again" }] });
+  const [asking, waiting] = [first[0]!, first[1]!];
+  assert.ok(asking.type === "search" && waiting.type === "sites");
+  assert.deepEqual([asking.label, asking.assumed, asking.profile.specimens.length], ["Plasma", ["Plasma"], 2]);
+  assert.deepEqual(asking.addOns.map((a) => a.id), ["wgs"]);
+  const { offer: price, ...row } = waiting.rows[0]!;
+  assert.equal(price!.perPatientUsd, 170);
+  assert.deepEqual([row, waiting.rows[1]], [{ siteId: "north", number: 1 }, { siteId: "south", number: 2, reason: "Trying again" }]);
   const answer = first.at(-1)!;
   assert.ok(answer.type === "answer");
   assert.match(answer.html, /1,770/);
+  assert.deepEqual(answer.next, ["Only plasma"]);
 
   const second = await events("And now?", [answer.turn]);
-  assert.match((second[0] as { html: string }).html, /href="#r2-1">1,770/);
+  assert.match((second[0] as { html: string }).html, /href="#s1-north">1,770/);
   assert.match(JSON.stringify(seen.at(-1)), /<result>.*1770/);
 });
 
@@ -151,6 +210,31 @@ test("an invented figure is sent back once, and never shown if it stays", async 
   assert.match(JSON.stringify(fixed.seen.at(-1)), /typed out: 1770/);
   const stubborn = await setup(script(...Array.from({ length: 8 }, () => ({ text: "There are 999." }))).model).events("q");
   assert.deepEqual(stubborn.map((e) => e.type), ["error"]);
+});
+
+test("a query runs as it is without the model, and can be asked about afterwards", async () => {
+  const { asked, app } = setup(undefined);
+  const run = async (body: unknown) => app.request("/api/search", { method: "POST", body: JSON.stringify(body) });
+  const seen = (await (await run({ query, history: [] })).text()).trim().split("\n").map((line) => JSON.parse(line) as SearchEvent);
+  assert.deepEqual(asked, [query]);
+  assert.deepEqual(seen.map((e) => e.type), ["search", "sites", "sites", "answer"]);
+  const last = seen.at(-1)!;
+  assert.ok(last.type === "answer" && last.html === "");
+  const { model } = script({ text: "About [[1.north.patients]]." });
+  assert.equal((await setup(model).events("How many?", [last.turn])).at(-1)!.type, "answer");
+  assert.equal((await run({ query: { version: 2 }, history: [] })).status, 400);
+});
+
+test("each condition can be taken away, leaving a query that can still be asked", () => {
+  const full: Query = { ...query, sex: "female", specimenGroups: [{ types: [plasma], timing: { when: "before" }, minVolumeMl: 1 }, { types: [plasma] }] };
+  const { patients, specimens } = profile(full);
+  const conditions = [...patients, ...specimens.flat()];
+  assert.deepEqual(conditions.map((c) => c.text.split(" ")[0]), ["Is", "Has", "Plasma", "Collected", "Holds", "Plasma"]);
+  for (const { without } of conditions) assert.ok(Query.safeParse(without).success);
+  assert.equal(patients[0]!.without!.sex, undefined);
+  assert.deepEqual(specimens[0]![1]!.without!.specimenGroups[0], { types: [plasma], minVolumeMl: 1 });
+  // The last specimen group has to stay.
+  assert.equal(profile({ version: 2, specimenGroups: [{ types: [plasma] }] }).specimens[0]![0]!.without, undefined);
 });
 
 test("one question gets at most four searches", async () => {
@@ -175,7 +259,7 @@ test("limits hold per visitor and per day, and errors keep their detail on the s
   const off = setup(undefined);
   assert.equal((await off.post("q")).status, 503);
   assert.equal((await off.post("")).status, 400);
-  assert.equal((await off.app.request("/search")).status, 200);
+  for (const path of ["/", "/search"]) assert.match(await (await off.app.request(path)).text(), /What specimens do you need/);
   const old = { question: "q", answer: "a", searches: [{ id, query: { version: 1 } }] };
   assert.match(await (await off.post("q", [old])).text(), /reload the page/);
 

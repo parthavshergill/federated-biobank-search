@@ -11,7 +11,7 @@ Patient rows never leave them. All data here is synthetic.
 | `packages/contracts` | The question, answer, manifest and signed task. All that hub and site share |
 | `apps/hub` | Takes questions, holds one mailbox per site, adds up answers, and serves the dev console. State behind a `DataStore` |
 | `apps/site` | Runs in each hospital. `build` is the data pipeline: map, keep permitted specimens, de-identify, check. `serve` answers questions from the result, through the release gate |
-| `apps/search` | The plain-language search page. A client of the hub like any other |
+| `apps/search` | The search page: a goal in, hospital counts and a specimen request out. A client of the hub like any other |
 | `sites/<id>` | A site pack: settings, the SQL mapping from native data to the canonical store, and fake native data |
 | `tools/dev` | Local keys, fake data and a command-line question. Not in any image |
 | `deploy` | Two Dockerfiles and the local compose file |
@@ -24,9 +24,9 @@ Needs Node 22.18+, pnpm and Docker.
 ```sh
 pnpm install
 pnpm dev:up     # keys, fake data, build, start
-                # then open http://localhost:8080, or:
+                # then open http://localhost:8080/console, or:
 pnpm ask        # plasma from breast cancer patients, before and after metastasis
-ANTHROPIC_API_KEY=... pnpm dev:search   # plain-language search on http://localhost:8081/search
+ANTHROPIC_API_KEY=... pnpm dev:search   # plain-language search on http://localhost:8081
 pnpm dev:down   # stop and delete local state
 ```
 
@@ -83,16 +83,16 @@ builds the hospital images and deploys. Each deploy makes new signing keys and s
 tokens, and restarts the containers. Containers sleep when idle, so the first
 question after a quiet spell takes longer.
 
-Search at `/search` needs a Worker secret named `ANTHROPIC_API_KEY`. Set it once, in the
-dashboard or with `wrangler secret put`. Deploys keep it, and without it the page says
-search is off. A visitor gets 5 searches a minute and everyone together 100 a day
+Search is the home page. Its questions need a Worker secret named `ANTHROPIC_API_KEY`. Set it once, in the
+dashboard or with `wrangler secret put`. Deploys keep it, and without it the page
+runs only queries people write themselves. A visitor gets 5 searches a minute and everyone together 100 a day
 (`apps/search/src/limiter.ts`). Also set a spend limit on the key itself.
 
 The site is open to anyone with the link, because all data is synthetic. Before any
 real data goes in, turn on Cloudflare Access for the Worker and set `REQUIRE_LOGIN`
 to `true` in `wrangler.jsonc`. Requests without a login then get a 403.
 
-The dev console at `/` shows each step of a question inside each site. A site sends those
+The dev console at `/console` shows each step of a question inside each site. A site sends those
 timings only while its own `site.json` says `"synthetic": true`. Leave that out for real
 data, and also put `/api/queries/:id/timeline` behind an operator login, since exact answer
 times hint at how large a hidden group is.
@@ -110,6 +110,7 @@ storage, clock, HTTP, audit log and the thing that answers questions.
 | `Noise`, `Ledger` (`apps/site/src/privacy.ts`) | keyed by a site secret, file |
 | `Doorbell` (`apps/hub/src/doorbell.ts`) | one process, Durable Object |
 | `Model`, `HubClient`, `Limiter` (`apps/search/src`) | Claude, HTTP, memory and Durable Object |
+| `RequestStore` (`apps/search/src/requests.ts`) | memory, D1 |
 | `Clock` (`packages/contracts`) | system |
 
 A new `DataStore` has to pass `apps/hub/test/store-contract.ts`, which runs against

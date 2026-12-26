@@ -100,7 +100,7 @@ export const page = String.raw`<!doctype html>
 </style>
 </head>
 <body>
-<header><strong style="font-weight: 600">The Sample Company</strong><h1>Dev console</h1></header>
+<header><strong style="font-weight: 600">The Sample Company</strong><h1>Dev console</h1><a href="/" style="color: inherit">Search</a></header>
 <main>
   <div id="left">
     <section>

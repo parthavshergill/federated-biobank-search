@@ -1,146 +1,343 @@
-import { STATUS_WORDS } from "./answer.ts";
-
 // Look and type sizes follow the shared style for all of our screens.
 const css = `
-  :root { --serif: "STIX Two Text", "Times New Roman", serif; --sans: "Libre Franklin", Arial, sans-serif;
-    --ink: #16161a; --muted: #5a5a63; --rule: #d4d4d8; --blue: #1a4fb4; --red: #b01020; }
-  * { box-sizing: border-box; }
+  :root { --serif: "STIX Two Text", "Times New Roman", serif; --sans: "Libre Franklin", Arial, sans-serif; --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+    --ink: #16161a; --muted: #5a5a63; --rule: #d4d4d8; --fill: #f3f3f5; --blue: #1a4fb4; --red: #b01020; }
+  * { box-sizing: border-box; min-width: 0; }
+  [hidden] { display: none !important; }
   body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: #fff; color: var(--ink); font: 400 16px/1.45 var(--sans); }
-  a { color: var(--blue); } a:hover { color: var(--ink); }
+  a, .link { color: var(--blue); } a:hover, .link:hover { color: var(--ink); }
+  .link { border: 0; background: none; padding: 0; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  .link:disabled { color: var(--muted); text-decoration: none; cursor: default; }
   :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
-  header { padding: 20px 5vw; border-bottom: 1px solid var(--ink); font-size: 15px; font-weight: 600; }
-  main { flex: 1; margin: 0 5vw; max-width: 920px; }
-  main:empty { flex: 0 1 30vh; }
-  article { padding: 36px 0; border-bottom: 1px solid var(--rule); }
+  header { display: flex; justify-content: space-between; padding: 20px 5vw; border-bottom: 1px solid var(--ink); font-size: 15px; }
+  header a { color: var(--ink); text-decoration: none; } header a:hover { text-decoration: underline; } header a:first-child { font-weight: 600; }
+  button.main { min-height: 48px; padding: 0 22px; border: 1px solid var(--ink); border-radius: 0; background: var(--ink); color: #fff; font: 600 16px var(--sans); cursor: pointer; }
+  button.main:disabled { background: #fff; color: var(--muted); border-color: var(--rule); cursor: default; }
+  h1, h2 { margin: 0; font: 500 clamp(27px, 2.6vw, 38px)/1.12 var(--serif); letter-spacing: -.012em; text-wrap: balance; overflow-wrap: anywhere; }
+  h2 { font-size: 26px; }
+
+  form { display: flex; gap: 16px; align-items: flex-end; border-bottom: 1px solid var(--ink); padding-bottom: 8px; }
+  form:focus-within { border-bottom: 2px solid var(--blue); padding-bottom: 7px; }
+  form textarea { flex: 1; min-height: 48px; max-height: 30vh; padding: 9px 0; border: 0; resize: none; field-sizing: content; font: 400 20px/1.5 var(--serif); color: var(--ink); background: #fff; }
+  form textarea:focus-visible { outline: 0; } textarea::placeholder { color: var(--muted); }
+
+  #home { width: 100%; max-width: 760px; margin: 0 auto; padding: 21vh 5vw 40px; }
+  #home h1 { margin-bottom: 28px; }
+  #home ul { margin: 24px 0; padding: 0; list-style: none; }
+  #home li { border-bottom: 1px solid var(--rule); }
+  #home li .link { width: 100%; padding: 9px 0; color: var(--ink); text-decoration: none; } #home li .link:hover { color: var(--blue); }
+  #write { font-size: 14px; }
+
+  main { flex: 1; }
+  article { display: grid; grid-template-columns: minmax(0, 960px) 320px; justify-content: space-between; align-content: start; gap: 32px 64px; margin: 0 5vw; padding: 36px 0; border-bottom: 1px solid var(--rule); }
   article:last-child { border: 0; }
-  h1, h2 { margin: 0 0 24px; font: 500 clamp(29px, 2.8vw, 40px)/1.1 var(--serif); letter-spacing: -.012em; text-wrap: balance; overflow-wrap: anywhere; }
-  h2 { font-size: 26px; line-height: 1.15; }
-  .answer p, .answer li { font: 400 20px/1.5 var(--serif); text-wrap: pretty; }
-  .answer p { margin: 0 0 20px; }
-  .cite { color: inherit; text-decoration: none; font-variant-numeric: tabular-nums; }
+  .body { display: grid; gap: 24px; align-content: start; }
+  .search { display: grid; gap: 24px; }
+  .search h3 { margin: 0; font: 600 16px/1.4 var(--sans); }
+  .search + .search { margin-top: 12px; }
+  .answer p, .answer li { margin: 0; font: 400 20px/1.5 var(--serif); text-wrap: pretty; max-width: 42em; } .answer p + p { margin-top: 12px; }
+  .cite { color: inherit; text-decoration: none; font-variant-numeric: tabular-nums; } .cite:hover { text-decoration: underline; }
   .cite sup { line-height: 0; margin-left: 1px; color: var(--blue); }
-  .cite:hover { text-decoration: underline; }
-  .scroll { overflow-x: auto; margin: 0 0 24px; }
+  .scroll { overflow-x: auto; }
   table { width: 100%; border-collapse: separate; border-spacing: 0; font: 400 15px/1.4 var(--sans); font-variant-numeric: tabular-nums; }
-  th, td { padding: 9px 16px 9px 0; text-align: left; border-bottom: 1px solid var(--rule); }
+  th, td { padding: 9px 20px 9px 0; text-align: left; font-weight: 400; vertical-align: baseline; border-bottom: 1px solid var(--rule); }
   th:last-child, td:last-child { padding-right: 0; }
-  th { font-weight: 600; border-top: 1px solid var(--ink); border-bottom-color: var(--ink); }
-  [align=right] { text-align: right; }
-  .answer .references { padding-top: 12px; border-top: 1px solid var(--ink); }
-  .answer .references p, .answer .references li { margin: 0; font: 400 14px/1.55 var(--sans); }
-  .references ol { margin: 9px 0 0; padding-left: 20px; }
-  .references li:target { background: #f3f3f5; }
-  .progress { font-size: 15px; } .progress p { margin: 0 0 9px; } .progress table { margin-bottom: 24px; }
-  .waiting { color: var(--blue); } .failed { color: var(--red); font-weight: 600; }
-  form { position: sticky; bottom: 0; background: #fff; margin: 0 5vw; max-width: 920px; padding: 12px 0 0; border-top: 1px solid var(--ink); display: flex; gap: 16px; align-items: flex-end; }
-  textarea { flex: 1; min-width: 0; min-height: 48px; max-height: 30vh; padding: 9px 0; border: 0; resize: none; field-sizing: content; font: 400 20px/1.5 var(--serif); color: var(--ink); background: #fff; }
-  textarea:focus-visible { outline: 0; } form:focus-within { border-top: 2px solid var(--blue); padding-top: 11px; }
-  textarea::placeholder { color: var(--muted); }
-  button { min-height: 48px; padding: 0 22px; border: 1px solid var(--ink); border-radius: 0; background: var(--ink); color: #fff; font: 600 16px var(--sans); cursor: pointer; }
-  button:disabled { background: #fff; color: var(--muted); border-color: var(--rule); cursor: default; }
+  thead th { font-weight: 600; border-top: 1px solid var(--ink); border-bottom-color: var(--ink); }
+  tfoot th, tfoot td { font-weight: 600; }
+  .num { text-align: right; } .muted { color: var(--muted); } .small { font-size: 14px; } .run { color: var(--blue); } .failed { color: var(--red); font-weight: 600; }
+  tr:target > * { background: var(--fill); }
+  .profile { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 5px 0; }
+  .profile th, .profile td { border: 0; padding-block: 4px; }
+  .wide th, .wide td { white-space: nowrap; }
+  .profile th { width: 116px; color: var(--muted); font-size: 14px; }
+  .profile td:last-child { width: 70px; text-align: right; font-size: 14px; }
+  .groups { max-width: 640px; } .groups td { white-space: nowrap; }
+  .groups i { display: inline-block; height: 11px; margin-right: 8px; background: var(--ink); }
+  .next { display: grid; gap: 8px; justify-items: start; }
+  details > summary { width: fit-content; color: var(--blue); font-size: 14px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; list-style: none; }
+  details > summary::-webkit-details-marker { display: none; }
+  .raw { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px 48px; margin-top: 16px; }
+  .raw b { display: block; padding-bottom: 9px; border-bottom: 1px solid var(--rule); font-size: 15px; font-weight: 600; }
+  .raw textarea, .raw pre { display: block; width: 100%; margin: 0; padding: 12px 0; border: 0; border-radius: 0; background: #fff; color: var(--ink); font: 400 13px/1.55 var(--mono); white-space: pre; overflow: auto; }
+  .raw pre { max-height: 420px; }
+  .raw textarea { min-height: 120px; max-height: 600px; field-sizing: content; }
+  #write .raw { grid-template-columns: minmax(0, 1fr); }
+  .raw p { margin: 8px 0 0; } .raw .main { margin-top: 12px; }
+
+  aside table + table { margin-top: 12px; } aside p { margin: 0 0 12px; } aside .small { margin: 0; }
+  aside input[type=number] { width: 72px; min-height: 32px; border: 0; border-bottom: 1px solid var(--ink); border-radius: 0; background: #fff; text-align: right; font: 500 16px var(--sans); color: var(--ink); }
+  aside label { display: block; cursor: pointer; } aside label.add { display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: baseline; }
+  aside input[type=checkbox] { accent-color: var(--ink); margin: 0; width: 16px; height: 16px; transform: translateY(2px); }
+  aside select { width: 100%; min-height: 40px; margin-bottom: 12px; border: 0; border-bottom: 1px solid var(--ink); border-radius: 0; background: #fff; color: var(--ink); font: 500 16px var(--sans); }
+  aside .main { width: 100%; margin: 16px 0 10px; }
+
+  #follow { position: sticky; bottom: 0; background: #fff; margin: 0 5vw; border-top: 1px solid var(--ink); border-bottom: 0; padding: 8px 0; }
+  #follow:focus-within { border-top: 2px solid var(--blue); padding: 7px 0 8px; }
+  #end { margin: 24px 5vw; }
   footer { padding: 12px 5vw 20px; font-size: 14px; color: var(--muted); }
-  .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }`;
+  .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  @media (max-width: 1100px) { article { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 600px) { #home { padding-top: 12vh; } .raw { grid-template-columns: minmax(0, 1fr); } .wide { min-width: 680px; } .profile th { width: 96px; } }
+  @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }`;
+
+/** A starting point for people who write their own. */
+const starter = {
+  version: 2,
+  has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
+  specimenGroups: [{ types: [{ system: "SNOMED", code: "119361006" }] }],
+  breakdown: "donor-age",
+};
+const examples = [
+  "I'm developing a blood test to predict who responds to semaglutide in type 2 diabetes",
+  "Colon cancer tissue blocks that already have whole exome sequencing",
+  "Breast cancer patients with plasma from before and after metastasis",
+];
 
 const script = `
-  const form = document.querySelector("form"), box = form.querySelector("textarea"), button = form.querySelector("button");
-  const main = document.querySelector("main"), live = document.querySelector("[role=status]");
-  const bad = new Set(${JSON.stringify([STATUS_WORDS.failed, STATUS_WORDS["no-reply"]])});
-  const open = new Set(${JSON.stringify([STATUS_WORDS.waiting, STATUS_WORDS.retrying])});
-  const history = [];
-  const make = (tag, text, className) => {
-    const el = document.createElement(tag);
-    if (text !== undefined) el.textContent = text;
-    if (className) el.className = className;
-    return el;
-  };
+  const $ = (id) => document.getElementById(id);
+  const main = document.querySelector("main"), live = $("live"), follow = $("follow"), history = [];
+  const MAX_TURNS = 10;
+  const n = (x) => x.toLocaleString("en-US"), usd = (x) => "$" + n(x), capital = (text) => text.slice(0, 1).toUpperCase() + text.slice(1);
+  let busy = false;
 
-  async function ask(question) {
-    const article = make("article"), progress = make("div", undefined, "progress"), tables = new Map();
-    const note = make("p", "Reading the question", "waiting");
-    progress.append(note);
-    article.append(make(main.children.length ? "h2" : "h1", question), progress);
-    main.append(article);
-    article.scrollIntoView();
-    live.textContent = "Searching";
-    const fail = (message) => { progress.remove(); article.append(make("p", message, "failed")); live.textContent = message; };
+  /** make("td", { className: "num" }, "text", node, ...). Text is always set as text, never as HTML. */
+  function make(tag, props, ...children) {
+    const el = Object.assign(document.createElement(tag), props);
+    el.append(...children.filter((c) => c !== undefined && c !== null && c !== false));
+    return el;
+  }
+  const link = (text, onclick) => make("button", { type: "button", className: "link", onclick }, text);
+  const cells = (tag, ...list) => list.map((c) => make(tag, typeof c === "object" && !(c instanceof Node) ? { className: c.c ?? "", colSpan: c.span ?? 1 } : {}, c instanceof Node || typeof c !== "object" ? c : c.t));
+  const table = (className, head, rows, foot) => make("table", { className },
+    head && make("thead", {}, make("tr", {}, ...cells("th", ...head))), make("tbody", {}, ...rows), foot && make("tfoot", {}, make("tr", {}, ...cells("td", ...foot))));
+  const pretty = (value) => JSON.stringify(value, null, 2)
+    .replace(/\\{\\s+("\\w+": [^\\s{\\[,]+),\\s+("\\w+": (?:"[^"]*"|[^\\s{\\[,]+))\\s+\\}/g, "{ $1, $2 }").replace(/\\[\\s+(\\{[^{}]*\\})\\s+\\]/g, "[$1]");
+
+  function profile({ profile, assumed }) {
+    const row = (label, { text, without }) => make("tr", {}, make("th", { scope: "row" }, label), make("td", {}, text),
+      make("td", {}, without && make("button", { type: "button", className: "link", ariaLabel: "Remove: " + text, onclick: () => ask({ query: without }, "Removed: " + text) }, "Remove")));
+    const rows = (label, list) => list.map((c, i) => row(i ? "" : label, c));
+    return table("profile", undefined, [
+      ...rows("Patients", profile.patients.length ? profile.patients : [{ text: "Anyone" }]),
+      ...profile.specimens.flatMap((group, i) => rows(profile.specimens.length > 1 ? "Specimen " + (i + 1) : "Specimens", group)),
+      ...rows("We assumed", assumed.map((text) => ({ text: capital(text) }))),
+    ]);
+  }
+
+  function hospitals(number, { result, rows }) {
+    const waiting = (s) => s.status === "waiting" || s.status === "retrying";
+    const body = result.sites.map((s, i) => {
+      const { number: row, reason, offer } = rows[i];
+      const tr = make("tr", { id: "s" + number + "-" + s.siteId }, make("td", {}, row + ". " + s.name));
+      if (s.status !== "answered") tr.append(...cells("td", { t: waiting(s) ? "Searching" : reason, c: waiting(s) ? "run" : s.status === "failed" || s.status === "no-reply" ? "failed" : "muted", span: 6 }));
+      else tr.append(...cells("td", { t: n(s.patients), c: "num" }, { t: n(s.specimens), c: "num" }, { t: s.availableSpecimens === null ? "Too few" : n(s.availableSpecimens), c: "num" },
+        ...(offer ? [{ t: [...new Set(offer.prices.map((p) => usd(p.priceUsd) + (p.per === "patient" ? " per patient" : "")))].join(", "), c: "num" }, { t: offer.turnaroundDays + " days", c: "num" },
+          offer.permittedUses.length === 3 ? "Any kind" : capital(offer.permittedUses.map((u) => u.replace("-research", "")).join(", ")) || "Ask the hospital"] : [{ t: "Ask the hospital", c: "muted", span: 3 }])));
+      return tr;
+    });
+    const { total } = result, open = result.sites.flatMap((s) => s.status === "answered" ? [s.availableSpecimens] : []);
+    const foot = total.sitesCounted > 1 && result.complete && ["Total", { t: "up to " + n(total.patientsUpTo), c: "num" }, { t: n(total.specimens), c: "num" },
+      { t: (open.includes(null) ? "at least " : "") + n(open.reduce((a, b) => a + (b ?? 0), 0)), c: "num" }, { t: "", span: 3 }];
+    const el = table("wide", ["Hospital", { t: "Patients", c: "num" }, { t: "Specimens", c: "num" }, { t: "Available now", c: "num" }, { t: "Price each", c: "num" }, { t: "Ships in", c: "num" }, "Allows research"], body, foot);
+    if (foot) el.tFoot.rows[0].id = "s" + number + "-total";
+    return make("div", { className: "scroll" }, el);
+  }
+
+  function breakdown({ title, sites, groups, hidden }) {
+    const most = Math.max(1, ...groups.flatMap((g) => g.patients.map((p) => p ?? 0)));
+    const rows = groups.map((g) => make("tr", {}, make("td", {}, g.name), ...g.patients.map((p) => {
+      if (p === null) return make("td", { className: "muted" }, "Too few");
+      const bar = make("i"); bar.style.width = Math.max(1, p / most * 90) + "px";
+      return make("td", {}, bar, n(p));
+    })));
+    const others = hidden > 0 && make("tr", {}, ...cells("td", { t: (groups.length ? hidden + " other " + (hidden === 1 ? "group has" : "groups have") : "Every group has") + " too few patients to show", c: "muted", span: sites.length + 1 }));
+    return make("div", { className: "scroll" }, table("groups", [title, ...sites], others ? [...rows, others] : rows));
+  }
+
+  function raw(query, result) {
+    const box = make("textarea", { value: pretty(query), spellcheck: false, ariaLabel: "Query" }), wrong = make("p", { className: "failed", role: "alert" });
+    const run = make("button", { type: "button", className: "main", onclick: () => {
+      let query;
+      try { query = JSON.parse(box.value); } catch { wrong.textContent = "This query isn't valid JSON."; return; }
+      wrong.textContent = "";
+      ask({ query }, "Your own query", (message) => { wrong.textContent = message; });
+    } }, "Run without AI");
+    return make("div", { className: "raw" }, make("div", {}, make("b", {}, "Query"), box, run, wrong),
+      result && make("div", {}, ...result.sites.flatMap(({ siteId, name, ...said }) => [make("b", {}, name), make("pre", {}, pretty(said))])));
+  }
+
+  /** The request card for one search, or for the one picked when there were several. */
+  function card(searches) {
+    const aside = make("aside", { ariaLabel: "Specimen request" });
+    const usable = searches.filter((s) => s.sites.result.total.sitesCounted > 0);
+    const draw = (s) => {
+      const { result, rows } = s.sites, form = new Map(), adds = new Map();
+      const total = make("span", {}), problem = make("p", { className: "failed small", role: "alert" });
+      const save = make("button", { type: "button", className: "main" }, "Save request");
+      const given = result.sites.flatMap((site, i) => site.status === "answered" ? [{ ...site, offer: rows[i].offer }] : []);
+      const count = (siteId) => { const box = form.get(siteId); return Math.max(0, Math.min(+box.max, Math.floor(+box.value || 0))); };
+      const everyone = () => given.reduce((sum, g) => sum + count(g.siteId), 0);
+      const sum = () => {
+        let usdTotal = 0, known = true;
+        for (const g of given) if (count(g.siteId)) g.offer ? usdTotal += g.offer.perPatientUsd * count(g.siteId) : known = false;
+        for (const [a, box] of adds) {
+          const people = a.siteId ? count(a.siteId) : everyone();
+          box.disabled = people === 0;
+          if (box.checked && people) usdTotal += a.priceUsd * (a.per === "order" ? 1 : a.perPatient * people);
+        }
+        total.textContent = known ? usd(usdTotal) : "Ask the hospital";
+        save.disabled = everyone() === 0;
+      };
+      const people = given.map((g, i) => {
+        const box = make("input", { type: "number", min: 0, max: g.patients, step: 10, value: i ? 0 : Math.min(100, g.patients), ariaLabel: "Patients from " + g.name });
+        form.set(g.siteId, box);
+        return make("tr", {}, make("td", {}, g.name), make("td", { className: "num" }, box));
+      });
+      const offers = s.search.addOns.filter((a) => !a.siteId || form.has(a.siteId)).map((a) => {
+        const box = make("input", { type: "checkbox" });
+        adds.set(a, box);
+        return make("tr", {}, make("td", {}, make("label", { className: "add", title: a.description }, box,
+          make("span", {}, a.name, a.siteId && given.length > 1 && make("span", { className: "muted small" }, make("br"), "From " + a.offeredBy)), make("span", { className: "muted small" }, usd(a.priceUsd) + " per " + a.per))));
+      });
+      const from = s.search.profile.specimens.map((g) => g[0].text);
+      const each = "Each patient gives " + (from.length > 1 ? "one of each specimen" : "one specimen");
+      const pick = usable.length > 1 && make("select", { ariaLabel: "Search", onchange: (e) => draw(usable[e.target.value]) }, ...usable.map((u, i) => make("option", { value: i, selected: u === s }, u.search.label)));
+      aside.replaceChildren(...[pick, make("p", {}, each), table("", ["Hospital", { t: "Patients", c: "num" }], people), offers.length > 0 && table("", ["Add-ons"], offers),
+        table("", undefined, [], ["Total", { t: total, c: "num" }]), save, problem, make("p", { className: "small muted" }, "We won't order or charge anything yet.")].filter(Boolean));
+      const foot = aside.querySelector("tfoot td.num"); foot.replaceChildren(total);
+      aside.oninput = sum;
+      sum();
+      save.onclick = async () => {
+        save.disabled = true; problem.textContent = "";
+        const chosen = [...adds].filter(([, box]) => box.checked && !box.disabled).map(([a]) => a);
+        const res = await fetch("/api/requests", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({
+          queryId: result.id, query: s.search.query, sites: given.filter((g) => count(g.siteId)).map((g) => ({ siteId: g.siteId, patients: count(g.siteId) })),
+          addOns: chosen.map(({ siteId, id }) => ({ siteId, id })) }) }).catch(() => undefined);
+        const saved = await res?.json().catch(() => undefined);
+        if (!res?.ok) { save.disabled = false; problem.textContent = (typeof saved?.error === "string" && res.status !== 500 && saved.error) || "We couldn't save the request. Please try again."; return; }
+        const form0 = [...aside.childNodes];
+        aside.replaceChildren(make("p", {}, "We saved your request as ", make("strong", {}, saved.reference), "."),
+          table("", ["Hospital", { t: "Patients", c: "num" }], given.filter((g) => count(g.siteId)).map((g) => make("tr", {}, ...cells("td", g.name, { t: n(count(g.siteId)), c: "num" })))),
+          ...(chosen.length ? [table("", ["Add-ons"], chosen.map((a) => make("tr", {}, make("td", {}, a.name))))] : []),
+          table("", undefined, [], ["Total", { t: saved.estimateUsd === null ? "Ask the hospital" : usd(saved.estimateUsd), c: "num" }]),
+          make("p", { className: "small muted", style: "margin: 12px 0" }, "We haven't ordered or charged anything."),
+          link("Change and save again", () => { aside.replaceChildren(...form0); sum(); }));
+        live.textContent = "Request saved as " + saved.reference;
+      };
+    };
+    if (usable.length === 0) return undefined;
+    draw(usable[0]);
+    return aside;
+  }
+
+  async function ask(input, title, refuse) {
+    if (busy) return;
+    busy = true;
+    for (const b of document.querySelectorAll("form button, .profile button, .next button, .raw button")) b.disabled = true;
+    const body = make("div", { className: "body" }), article = make("article", {}, body), note = make("p", { className: "run", style: "margin: 0" }, input.query ? "Asking the hospitals" : "Reading your question"), answer = make("div", { className: "answer" });
+    const searches = new Map();
+    body.append(make(main.children.length ? "h2" : "h1", {}, title), note);
+    const fail = (message) => {
+      if (refuse && !searches.size) { article.remove(); if (!main.children.length) $("home").hidden = false; refuse(message); }
+      else note.replaceWith(make("p", { className: "failed", role: "alert", style: "margin: 0" }, message));
+      live.textContent = message;
+    };
     const on = {
-      search({ number, about }) {
-        const table = make("table"), body = table.createTBody();
-        note.before(make("p", about), table);
-        note.textContent = "Asking the hospitals. A sleeping one takes a few seconds to wake.";
-        tables.set(number, body);
+      search(e) {
+        const slot = make("div"), section = make("section", { className: "search" }, profile(e), slot);
+        if (searches.size === 1) { const [first] = searches.values(); first.section.prepend(make("h3", {}, first.search.label)); first.section.before(note); }
+        if (searches.size >= 1) section.prepend(make("h3", {}, e.label));
+        body.append(section);
+        if (searches.size === 0) section.insertBefore(note, slot);
+        searches.set(e.number, { search: e, section, slot });
+        note.textContent = "Asking the hospitals. A sleeping hospital takes a few seconds to wake.";
       },
-      sites({ number, sites }) {
-        tables.get(number).replaceChildren(...sites.map(({ name, status }) => {
-          const row = make("tr");
-          row.append(make("td", name), make("td", status, bad.has(status) ? "failed" : open.has(status) ? "waiting" : ""));
-          row.lastChild.align = "right";
-          return row;
-        }));
-        if (sites.every((s) => !open.has(s.status))) note.textContent = sites.length ? "Writing the answer" : "No hospital is connected yet.";
+      sites(e) {
+        const s = searches.get(e.number);
+        s.sites = e;
+        s.slot.replaceChildren(hospitals(e.number, e));
+        if (!e.result.complete) return;
+        if (!e.result.sites.length) note.textContent = "No hospital is connected yet.";
+        else if (!input.query) note.textContent = "Writing the answer";
+        if (e.breakdown) s.section.append(breakdown(e.breakdown));
+        s.section.append(make("details", {}, make("summary", {}, "Show query and responses"), raw(s.search.query, e.result)));
       },
-      answer({ html, turn }) {
-        progress.remove();
-        const answer = make("div", undefined, "answer");
+      answer({ html, next, turn }) {
         answer.innerHTML = html; // Built by the server, which escapes everything the model wrote.
-        article.append(answer);
+        if (html) note.replaceWith(answer); else note.remove();
+        const aside = card([...searches.values()]);
+        if (aside) article.append(aside);
+        if (next.length) body.append(make("div", { className: "next" }, ...next.map((text) => link(text, () => ask({ question: text }, text)))));
         history.push(turn);
         live.textContent = "Answer ready";
       },
       error: ({ message }) => fail(message),
     };
+    $("home").hidden = true;
+    main.append(article);
+    article.scrollIntoView();
+    live.textContent = "Searching";
     let finished = false;
     try {
-      const res = await fetch("/api/search", {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question, history: history.slice(-10) }),
-      });
-      if (!res.ok) return fail((await res.json().catch(() => ({}))).error ?? "The search did not start. Please try again.");
-      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-      for (let rest = ""; ;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const lines = (rest + value).split("\\n");
-        rest = lines.pop();
-        for (const event of lines.map((line) => JSON.parse(line))) {
-          on[event.type](event);
-          finished ||= event.type === "answer" || event.type === "error";
+      const res = await fetch("/api/search", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...input, history }) });
+      if (!res.ok) { finished = true; fail((await res.json().catch(() => ({}))).error ?? "The search didn't start. Please try again."); }
+      else {
+        const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+        for (let rest = ""; ;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const lines = (rest + value).split("\\n");
+          rest = lines.pop();
+          for (const event of lines.map((line) => JSON.parse(line))) {
+            on[event.type](event);
+            finished ||= event.type === "answer" || event.type === "error";
+          }
         }
       }
-    } catch {}
-    if (!finished) fail("The connection was lost. Please try again.");
+    } catch (error) { console.error(error); }
+    if (!finished) fail("We lost the connection. Please try again.");
+    busy = false;
+    const full = history.length >= MAX_TURNS;
+    for (const b of document.querySelectorAll("form button, .profile button, .next button, .raw button")) b.disabled = full;
+    follow.hidden = full || !main.children.length;
+    $("end").hidden = !full;
   }
 
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    const question = box.value.trim();
-    if (!question || button.disabled) return;
-    box.value = "";
-    button.disabled = true;
-    await ask(question);
-    button.disabled = false;
-    box.placeholder = "Ask a follow-up";
-    box.focus({ preventScroll: true });
-  };
-  box.onkeydown = (event) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); form.requestSubmit(); }
-  };`;
+  for (const form of document.forms) {
+    const box = form.querySelector("textarea");
+    form.onsubmit = (event) => {
+      event.preventDefault();
+      const question = box.value.trim();
+      if (!question || busy) return;
+      box.value = "";
+      ask({ question }, question);
+    };
+    box.onkeydown = (event) => {
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); form.requestSubmit(); }
+    };
+  }
+  $("examples").append(...${JSON.stringify(examples)}.map((text) => make("li", {}, link(text, () => ask({ question: text }, text)))));
+  $("write").append(raw(${JSON.stringify(starter)}));`;
 
 export const page = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Search - The Sample Company</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&family=Libre+Franklin:wght@400;500;600&display=swap">
+<title>The Sample Company</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&family=Libre+Franklin:wght@400;500;600&family=IBM+Plex+Mono&display=swap">
 <style>${css}</style>
-<header>The Sample Company</header>
+<header><a href="/">The Sample Company</a><a href="/console">Console</a></header>
+<section id="home">
+  <h1>What specimens do you need?</h1>
+  <form><textarea id="question" rows="1" maxlength="1000" required autofocus aria-label="Your goal, or the specimens you need" placeholder="Your goal, or the specimens you need"></textarea><button class="main">Search</button></form>
+  <ul id="examples"></ul>
+  <details id="write"><summary>Write a query without AI</summary></details>
+</section>
 <main></main>
-<p class="hidden" role="status"></p>
-<form>
-  <label class="hidden" for="question">Question</label>
-  <textarea id="question" rows="1" maxlength="1000" required autofocus placeholder="Which type 2 diabetes patients have plasma from before and after starting semaglutide?"></textarea>
-  <button>Ask</button>
-</form>
-<footer>All data is synthetic. Questions go to an AI model, so leave out patient details.</footer>
+<p class="hidden" id="live" role="status"></p>
+<form id="follow" hidden><textarea rows="1" maxlength="1000" required aria-label="Ask a follow-up" placeholder="Ask a follow-up"></textarea><button class="main">Ask</button></form>
+<p id="end" hidden>You've reached the end of this search. <a href="/">Start a new one</a>.</p>
+<footer>All data is synthetic. We send your questions to an AI model, so leave out patient details.</footer>
 <script type="module">${script}</script>
 </html>
 `;
