@@ -1,0 +1,22 @@
+{
+  "name": "federated-biobank-search",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"packages/*/test/*.test.ts\" \"apps/*/test/*.test.ts\" \"tools/*/test/*.test.ts\"",
+    "dev:keys": "node tools/dev/keys.ts",
+    "dev:data": "node tools/dev/data.ts",
+    "dev:up": "pnpm dev:keys && pnpm dev:data && docker compose -f deploy/compose.yaml --env-file .env up --build -d --wait",
+    "dev:down": "docker compose -f deploy/compose.yaml --env-file .env down -v",
+    "ask": "node tools/dev/ask.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
+  }
+}

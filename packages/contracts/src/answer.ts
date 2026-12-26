@@ -1,0 +1,58 @@
+import { z } from "zod";
+import { Capability } from "./manifest.ts";
+
+const Count = z.int().nonnegative();
+
+/**
+ * Everything a site may send back. "failed" carries no detail on purpose:
+ * database errors can quote patient values, so the detail stays in the site's log.
+ */
+export const SiteAnswer = z.discriminatedUnion("status", [
+  z.strictObject({
+    status: z.literal("answered"),
+    patients: Count,
+    specimens: Count,
+    /** null means too few to show. */
+    availableSpecimens: Count.nullable(),
+    dataAsOf: z.iso.date(),
+  }),
+  z.strictObject({ status: z.literal("too-few"), dataAsOf: z.iso.date() }),
+  z.strictObject({ status: z.literal("cannot-answer"), missing: z.array(Capability).min(1) }),
+  z.strictObject({ status: z.literal("declined") }),
+  z.strictObject({ status: z.literal("failed") }),
+]);
+export type SiteAnswer = z.infer<typeof SiteAnswer>;
+
+/** One row of the researcher's result. The hub adds the two states a site can't report. */
+export type SiteResult = { siteId: string; name: string } & (
+  | SiteAnswer
+  | { status: "waiting" }
+  | { status: "no-reply" }
+);
+
+export interface QueryResult {
+  id: string;
+  complete: boolean;
+  sites: SiteResult[];
+  /**
+   * Sum of the sites that answered with a count, and nothing else, so a hidden
+   * count can't be worked out from it. Patients seen at two sites count twice,
+   * so show it as "up to".
+   */
+  total: { patientsUpTo: number; specimens: number; sitesCounted: number; sitesAsked: number };
+}
+
+export function summarize(id: string, sites: SiteResult[]): QueryResult {
+  const counted = sites.filter((s) => s.status === "answered");
+  return {
+    id,
+    complete: sites.every((s) => s.status !== "waiting"),
+    sites,
+    total: {
+      patientsUpTo: counted.reduce((n, s) => n + s.patients, 0),
+      specimens: counted.reduce((n, s) => n + s.specimens, 0),
+      sitesCounted: counted.length,
+      sitesAsked: sites.length,
+    },
+  };
+}
