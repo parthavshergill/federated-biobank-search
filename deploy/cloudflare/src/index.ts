@@ -4,6 +4,10 @@ import { systemClock } from "@fbs/contracts";
 import { createApp } from "@fbs/hub/app";
 import { memoryDoorbell, type Doorbell } from "@fbs/hub/doorbell";
 import { parseSites } from "@fbs/hub/hub";
+import { createSearchApp } from "@fbs/search/app";
+import { httpHubClient } from "@fbs/search/hub-client";
+import { limiter, type Limiter } from "@fbs/search/limiter";
+import { claude } from "@fbs/search/model";
 import { d1Store } from "./d1-store.ts";
 
 // Everything specific to Cloudflare lives in this folder. The hub runs in the
@@ -24,6 +28,24 @@ const hub = (env: Env) => (app ??= createApp({
   deadlineSeconds: 20,
   pollSeconds: 25,
 }));
+
+let searchApp: ReturnType<typeof createSearchApp> | undefined;
+const search = (env: Env & { ANTHROPIC_API_KEY?: string }) => (searchApp ??= createSearchApp({
+  hub: httpHubClient((path, init) => hub(env).request(path, init)),
+  // Set by hand in the dashboard, and optional: without it the page says search is off.
+  model: env.ANTHROPIC_API_KEY ? claude({ apiKey: env.ANTHROPIC_API_KEY }) : undefined,
+  clock: systemClock,
+  limiter: { take: (visitor) => env.SEARCH_LIMIT.getByName("all").take(visitor) },
+  visitor: (request) => request.headers.get("cf-connecting-ip") ?? "unknown",
+}));
+
+/** A single one counts every search, so the daily cap holds across all copies of the Worker. */
+export class SearchLimit extends DurableObject<Env> implements Limiter {
+  readonly #limiter = limiter(systemClock, this.ctx.storage.kv);
+  take(visitor: string) {
+    return this.#limiter.take(visitor);
+  }
+}
 
 /**
  * One per site. The question and the waiting site usually reach different copies
@@ -81,11 +103,12 @@ export default {
     if (env.REQUIRE_LOGIN && !ctx.access) return new Response("Turn on Cloudflare Access for this Worker.", { status: 403 });
     // Hospitals use HubGateway. Their endpoints are never public.
     const { pathname } = new URL(request.url);
-    if (pathname !== "/" && !pathname.startsWith("/api/")) return new Response(null, { status: 404 });
+    const forSearch = pathname === "/search" || pathname === "/api/search";
+    if (pathname !== "/" && !forSearch && !pathname.startsWith("/api/")) return new Response(null, { status: 404 });
 
     // Sites sleep when idle and can't be called, so wake them when someone is here.
     ctx.waitUntil(Promise.all(Object.keys(parseSites(env.SITES)).map((id) =>
       env.HOSPITAL.getByName(id).wake().catch((error: Error) => console.error(`${id} did not start: ${error.message}`)))));
-    return hub(env).fetch(request);
+    return (forSearch ? search(env) : hub(env)).fetch(request);
   },
 } satisfies ExportedHandler<Env>;
