@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AddOns } from "./add-on.ts";
 import { eventsIn, EventType, type Query } from "./query.ts";
 
 /** Something a site must record before it can answer a question that needs it. */
@@ -13,6 +14,8 @@ export const SiteManifest = z.strictObject({
   contractVersion: z.literal(2),
   name: z.string().min(1).max(100),
   capabilities: z.array(Capability),
+  /** What the hospital offers at extra cost. */
+  addOns: AddOns,
   dataAsOf: z.iso.date(),
 });
 export type SiteManifest = z.infer<typeof SiteManifest>;

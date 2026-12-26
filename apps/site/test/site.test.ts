@@ -28,6 +28,7 @@ const pack: SitePack = {
   name: "Test",
   capabilities: ["diagnosis", "treatment", "procedure", "measurement", "observation", "sex", "donor-age", "specimen-type", "specimen-date", "body-site", "volume", "freeze-thaw-cycles", "hours-to-processing", "analyses"],
   recordsOnly: {},
+  addOns: [],
   synthetic: false,
   release: { epsilon: 0.5, minCount: 20, maxSpecimensPerPatient: 3, budget: null },
 };

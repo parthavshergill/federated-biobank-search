@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Capability, Code, EventType, SMALLEST_COUNT } from "@fbs/contracts";
+import { AddOns, Capability, Code, EventType, SMALLEST_COUNT } from "@fbs/contracts";
 import { z } from "zod";
 
 /** site.json: the per-hospital settings that sit beside mapping.sql in a site pack. */
@@ -13,6 +13,8 @@ const SitePack = z.strictObject({
    * diagnoses. A question about any other code gets "cannot answer", not a misleading "too few".
    */
   recordsOnly: z.partialRecord(EventType, z.array(Code).min(1)).default({}),
+  /** What the hospital offers with its specimens at extra cost. Published as it stands. */
+  addOns: AddOns.default([]),
   /**
    * True only if every patient in the store is made up. The site then sends the hub
    * a trace of how it worked on each question, which a real hospital must never do.

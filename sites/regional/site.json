@@ -8,6 +8,9 @@
   "recordsOnly": {
     "measurement": [{ "system": "SNOMED", "code": "399409002" }, { "system": "LOINC", "code": "4548-4" }, { "system": "LOINC", "code": "13457-7" }, { "system": "LOINC", "code": "98979-8" }, { "system": "LOINC", "code": "1988-5" }]
   },
+  "addOns": [
+    { "id": "follow-up-1-year", "name": "One year of follow-up records", "description": "De-identified diagnoses, treatments and lab results, refreshed once.", "priceUsd": 90, "per": "patient", "turnaroundDays": 21 }
+  ],
   "synthetic": true,
   "release": { "epsilon": 0.5, "minCount": 20, "maxSpecimensPerPatient": 6, "budget": null }
 }

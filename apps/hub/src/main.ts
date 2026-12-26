@@ -2,6 +2,7 @@ import { createPrivateKey } from "node:crypto";
 import { systemClock } from "@fbs/contracts";
 import { serve } from "@hono/node-server";
 import { Pool } from "pg";
+import { platformAddOns } from "./add-ons.ts";
 import { createApp } from "./app.ts";
 import { memoryDoorbell } from "./doorbell.ts";
 import { parseSites } from "./hub.ts";
@@ -28,6 +29,7 @@ const app = createApp({
   clock: systemClock,
   signingKey: createPrivateKey({ key: Buffer.from(env("HUB_PRIVATE_KEY"), "base64"), format: "der", type: "pkcs8" }),
   sites: parseSites(env("SITES")),
+  addOns: platformAddOns,
   deadlineSeconds: Number(process.env.DEADLINE_SECONDS ?? 20),
   pollSeconds: 25,
 });

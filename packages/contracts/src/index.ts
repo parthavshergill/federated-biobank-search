@@ -1,3 +1,4 @@
+export * from "./add-on.ts";
 export * from "./answer.ts";
 export * from "./clock.ts";
 export * from "./manifest.ts";

@@ -1,10 +1,11 @@
-import type { Query, QueryResult } from "@fbs/contracts";
+import type { OfferedAddOn, Query, QueryResult } from "@fbs/contracts";
 
 /** What search needs from the hub. It is an ordinary client with no special access. */
 export interface HubClient {
   /** Puts the question to every hospital and returns its id. */
   ask(query: Query): Promise<string>;
   result(id: string): Promise<QueryResult | undefined>;
+  addOns(): Promise<OfferedAddOn[]>;
 }
 
 /** `request` takes a path, so it can be a remote hub, one in this process, or a test. */
@@ -25,6 +26,11 @@ export function httpHubClient(request: (path: string, init?: RequestInit) => Res
       if (res.status === 404) return undefined;
       if (!res.ok) throw new Error(`the hub did not return a result: ${res.status}`);
       return (await res.json()) as QueryResult;
+    },
+    async addOns() {
+      const res = await request("/api/add-ons");
+      if (!res.ok) throw new Error(`the hub did not return the add-ons: ${res.status}`);
+      return (await res.json()) as OfferedAddOn[];
     },
   };
 }

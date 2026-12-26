@@ -52,6 +52,9 @@ measurement or observation they have or lack. Specimens: type, body site, before
 age at collection, volume, handling, and analyses already done. To add a disease, drug or test, add it to
 `apps/site/schema/vocabulary.sql` and `apps/search/src/vocabulary.ts`. No code changes.
 
+`GET /api/add-ons` lists what can be ordered at extra cost, such as sequencing or follow-up records: each hospital's
+`addOns` from its `site.json`, and the platform's own from `apps/hub/src/add-ons.ts`. There is no ordering yet.
+
 ## What a hospital protects, and how
 
 - **Consent.** `build` keeps only specimens the mapping marks as permitted, and logs how many it withheld. Run it again

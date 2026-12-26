@@ -25,7 +25,7 @@ async function run(tasks: SignedTask[], answer: Answerer["answer"], traceTimer?:
   const traces: Trace[] = [];
   await runAgent({
     siteId: "a", hubPublicKey: hubKeys.publicKey, clock, traceTimer,
-    answerer: { manifest: { contractVersion: 2, name: "A", capabilities: [], dataAsOf: "2026-12-01" }, answer },
+    answerer: { manifest: { contractVersion: 2, name: "A", capabilities: [], addOns: [], dataAsOf: "2026-12-01" }, answer },
     hub: {
       introduce: async () => {},
       nextTask: async () => tasks.shift() ?? void stop.abort(),

@@ -4,7 +4,8 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { systemClock, type QueryRequest, type QueryResult, type QueryTimeline } from "@fbs/contracts";
+import { systemClock, type OfferedAddOn, type QueryRequest, type QueryResult, type QueryTimeline } from "@fbs/contracts";
+import { platformAddOns } from "@fbs/hub/add-ons";
 import { createApp } from "@fbs/hub/app";
 import { memoryDoorbell } from "@fbs/hub/doorbell";
 import { memoryStore } from "@fbs/hub/stores/memory";
@@ -30,7 +31,7 @@ test("every site pack builds, connects and answers through the real hub and agen
   const siteIds = await readdir(sitesDir);
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
   const app = createApp({
-    store: memoryStore(), doorbell: memoryDoorbell(systemClock), clock: systemClock, signingKey: privateKey, deadlineSeconds: 20, pollSeconds: 1,
+    store: memoryStore(), doorbell: memoryDoorbell(systemClock), clock: systemClock, signingKey: privateKey, addOns: platformAddOns, deadlineSeconds: 20, pollSeconds: 1,
     sites: Object.fromEntries(siteIds.map((id) => [id, `token-${id}`])),
   });
   const stop = new AbortController();
@@ -55,6 +56,8 @@ test("every site pack builds, connects and answers through the real hub and agen
 
   const get = async <T>(path: string) => (await (await app.request(path)).json()) as T;
   while ((await get<unknown[]>("/api/sites")).length < siteIds.length) await systemClock.sleep(20);
+  const offers = await get<OfferedAddOn[]>("/api/add-ons");
+  assert.deepEqual([...new Set(offers.map((a) => a.siteId))], [null, ...siteIds.toSorted()]);
   const asked = await app.request("/api/queries", { method: "POST", body: JSON.stringify(question) });
   const { id } = (await asked.json()) as { id: string };
   let result: QueryResult;

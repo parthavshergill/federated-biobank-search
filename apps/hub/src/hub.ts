@@ -1,7 +1,7 @@
 import { createHash, randomUUID, type KeyObject } from "node:crypto";
 import {
   missingCapabilities, signTask, summarize,
-  type Clock, type QueryRequest, type QueryResult, type QueryTimeline, type SignedTask,
+  type AddOn, type Clock, type OfferedAddOn, type QueryRequest, type QueryResult, type QueryTimeline, type SignedTask,
   type SiteManifest, type SiteReply, type Trace,
 } from "@fbs/contracts";
 import type { Doorbell } from "./doorbell.ts";
@@ -23,6 +23,8 @@ export interface HubConfig {
   signingKey: KeyObject;
   /** The hospitals allowed in, as site id to token. Removing one locks it out. */
   sites: Record<string, string>;
+  /** What the platform offers at extra cost, next to the hospitals' own. */
+  addOns: AddOn[];
   /** How long sites have to answer before they show as "no reply". */
   deadlineSeconds: number;
   /** How long a site's request for work is held open when there is none. */
@@ -74,6 +76,15 @@ export class Hub {
       const lastContactMs = Math.max(0, now - lastSeenAt.getTime());
       return { siteId, manifest, connected: lastContactMs <= pollSeconds * 1000 + SILENCE_MS, lastContactMs };
     });
+  }
+
+  /** Everything on offer at extra cost, the platform's own first. */
+  async listAddOns(): Promise<OfferedAddOn[]> {
+    return [
+      ...this.#config.addOns.map((a) => ({ ...a, siteId: null, offeredBy: "The platform" })),
+      // A manifest saved by an earlier version has no list until its site calls again.
+      ...(await this.listSites()).flatMap(({ siteId, manifest }) => (manifest.addOns ?? []).map((a) => ({ ...a, siteId, offeredBy: manifest.name }))),
+    ];
   }
 
   /** Records the question and leaves one task for every site that has connected. */

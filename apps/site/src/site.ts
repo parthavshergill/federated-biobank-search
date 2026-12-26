@@ -71,8 +71,8 @@ export class Site implements Answerer {
   }
 
   get manifest(): SiteManifest {
-    const { name, capabilities } = this.#pack;
-    return { contractVersion: 2, name, capabilities, dataAsOf: this.#dataAsOf };
+    const { name, capabilities, addOns } = this.#pack;
+    return { contractVersion: 2, name, capabilities, addOns, dataAsOf: this.#dataAsOf };
   }
 
   async answer(query: Query, step?: Step): Promise<SiteAnswer> {
