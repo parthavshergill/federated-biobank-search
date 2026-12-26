@@ -1,7 +1,17 @@
 {
   "siteId": "cancer-center",
   "name": "Medium cancer center",
-  "capabilities": ["diagnosis", "specimen-type", "specimen-date", "distant-metastasis-date"],
+  "capabilities": [
+    "diagnosis", "treatment", "procedure", "measurement", "observation", "sex", "donor-age",
+    "specimen-type", "specimen-date", "body-site", "volume", "freeze-thaw-cycles", "hours-to-processing", "analyses"
+  ],
+  "recordsOnly": {
+    "diagnosis": [{ "system": "SNOMED", "code": "363346000" }],
+    "treatment": [{ "system": "RxNorm", "code": "224905" }, { "system": "RxNorm", "code": "1547545" }],
+    "procedure": [{ "system": "SNOMED", "code": "69031006" }, { "system": "SNOMED", "code": "23968004" }],
+    "measurement": [{ "system": "SNOMED", "code": "399409002" }, { "system": "LOINC", "code": "16112-5" }],
+    "observation": [{ "system": "SNOMED", "code": "102512003" }]
+  },
   "synthetic": true,
   "release": { "epsilon": 0.5, "minCount": 20, "maxSpecimensPerPatient": 6, "budget": null }
 }

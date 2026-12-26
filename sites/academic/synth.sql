@@ -1,55 +1,64 @@
 -- Fake native data for a large academic system: a clinical warehouse and a
 -- separate specimen system that write the same MRN differently.
--- Set the variable patients first. The exports table says which files to write.
--- Hash-based, so the same size always gives the same data.
+-- Starts from the people in tools/dev/patients.sql. The exports table says which files to write.
 
-CREATE MACRO rnd(i, salt) AS (hash(i::VARCHAR || salt) % 1000000) / 1000000.0;
-CREATE MACRO days(n) AS to_days(n::INT);
-
-CREATE TABLE p AS
-  SELECT i,
-         CASE WHEN rnd(i, 'dx') < 0.12 THEN 'C50.' || (rnd(i, 'sub') * 9)::INT || '11'
-              WHEN rnd(i, 'dx') < 0.18 THEN 'C34.90'
-              WHEN rnd(i, 'dx') < 0.24 THEN 'C18.9'
-              ELSE 'I10' END AS icd,
-         (DATE '2012-01-01' + days(rnd(i, 'dxdate') * 4700))::DATE AS dx_date
-  FROM range(1, getvariable('patients')::BIGINT + 1) r(i);
-
-CREATE TABLE mets AS
-  SELECT i, (dx_date + days(CASE WHEN rnd(i, 'mets') < 0.05 THEN 0 ELSE 120 + rnd(i, 'metsdate') * 2000 END))::DATE AS mets_date
-  FROM p WHERE icd LIKE 'C%' AND rnd(i, 'mets') < 0.25;
-
--- Clinical warehouse: MRNs are plain numbers, diagnoses are ICD-10-CM.
-CREATE TABLE warehouse_person AS SELECT 500000 + i AS person_id, i AS mrn FROM p;
+-- Clinical warehouse: MRNs are plain numbers. Diagnoses are ICD-10-CM, procedures CPT,
+-- drugs and lab tests are names.
+CREATE TABLE warehouse_person AS
+  SELECT 500000 + i AS person_id, i AS mrn, CASE WHEN is_female THEN 'F' ELSE 'M' END AS sex, birth_date FROM p;
 CREATE TABLE warehouse_condition AS
-  SELECT 500000 + i AS person_id, icd AS icd10cm, dx_date AS start_date FROM p
+  SELECT 500000 + i AS person_id, icd10cm, on_date AS start_date FROM condition
   UNION ALL
-  SELECT 500000 + i, CASE WHEN rnd(i, 'msite') < 0.5 THEN 'C78.7' ELSE 'C79.51' END, mets_date
-  FROM mets WHERE mets_date < DATE '2026-12-01'
+  SELECT 500000 + i, CASE WHEN rnd(i, 'msite') < 0.5 THEN 'C78.7' ELSE 'C79.51' END, on_date FROM mets
   UNION ALL -- lymph node spread, which is not distant metastasis
-  SELECT 500000 + i, 'C77.3', (dx_date + days(10))::DATE FROM p WHERE icd LIKE 'C%' AND rnd(i, 'node') < 0.3;
+  SELECT 500000 + i, 'C77.3', (dx_date + days(10))::DATE FROM p WHERE is_cancer AND rnd(i, 'node') < 0.3
+  UNION ALL -- smoking is recorded as a diagnosis code here
+  SELECT 500000 + i, 'F17.210', dx_date FROM p WHERE is_smoker;
+CREATE TABLE warehouse_medication AS
+  SELECT 500000 + i AS person_id, upper(drug) || ' INJ/TAB' AS drug_name, on_date AS start_date FROM drug;
+CREATE TABLE warehouse_procedure AS SELECT 500000 + i AS person_id, cpt, on_date AS performed_on FROM procedure;
+CREATE TABLE warehouse_lab AS
+  SELECT 500000 + i AS person_id, n.test_name, value::VARCHAR AS result, on_date AS resulted_on
+  FROM lab JOIN (VALUES ('4548-4', 'HGB A1C'), ('13457-7', 'LDL CALC'), ('98979-8', 'EGFR CKD-EPI'), ('2857-1', 'PSA TOTAL'), ('1988-5', 'CRP')) n(loinc, test_name) USING (loinc)
+  UNION ALL
+  SELECT 500000 + i, 'ER IHC', CASE WHEN rnd(i, 'er') < 0.78 THEN 'Positive' ELSE 'Negative' END, (dx_date + days(7))::DATE FROM p WHERE diagnosis = 'breast-cancer';
 
 -- Specimen system: MRNs are padded text, and 1% were mistyped.
 CREATE TABLE lims_participant AS
   SELECT 'BB' || i AS participant,
          'MRN-' || lpad((CASE WHEN rnd(i, 'typo') < 0.01 THEN i + 90000000 ELSE i END)::VARCHAR, 8, '0') AS mrn,
-         CASE WHEN rnd(i, 'consent') < 0.04 THEN 'Withdrawn' ELSE 'Active' END AS consent
+         CASE WHEN rnd(i, 'consent') < 0.04 THEN 'Withdrawn' ELSE 'Active' END AS consent,
+         CASE WHEN diagnosis = 'healthy-donor' THEN 'Healthy volunteer' ELSE 'Patient' END AS cohort, dx_date AS enrolled_on
   FROM p;
 CREATE TABLE draw AS
   SELECT i, d, (dx_date - days(200) + days(rnd(i, 'draw' || d) * 2400))::DATE AS drawn
-  FROM p, range(1, 7) t(d) WHERE d <= 1 + (rnd(i, 'draws') * 5)::INT;
-CREATE TABLE lims_specimen AS
-  SELECT 'BB' || i || '-' || d AS label, 'BB' || i AS participant, NULL AS parent_label,
-         'Whole Blood' AS specimen_class, drawn AS collected_on, 'Processed' AS storage_status
-  FROM draw WHERE drawn < DATE '2026-12-01'
+  FROM p, range(1, 7) t(d) WHERE d <= 1 + (rnd(i, 'draws') * 5)::INT AND drawn < today();
+CREATE TABLE tube AS
+  SELECT i, d, 0 AS a, NULL AS parent_label, 'Whole Blood' AS specimen_class, NULL AS organ, drawn, 10000 AS volume_ul FROM draw
   UNION ALL
-  SELECT 'BB' || i || '-' || d || '-' || a, 'BB' || i, 'BB' || i || '-' || d,
-         CASE WHEN a <= 3 THEN 'Plasma (EDTA)' ELSE 'Serum' END, drawn,
-         CASE WHEN rnd(i, 'status' || d || '-' || a) < 0.75 THEN 'Stored'
-              WHEN rnd(i, 'status' || d || '-' || a) < 0.9 THEN 'Distributed' ELSE 'Depleted' END
-  FROM draw, range(1, 7) t(a) WHERE drawn < DATE '2026-12-01';
+  SELECT i, d, a, 'BB' || i || '-' || d, CASE WHEN a <= 3 THEN 'Plasma (EDTA)' ELSE 'Serum' END, NULL, drawn,
+         200 + (rnd(i, 'vol' || d || '-' || a) * 16)::INT * 50
+  FROM draw, range(1, 7) t(a)
+  UNION ALL
+  SELECT i, 1, 7, NULL, 'DNA', NULL, drawn, 100 FROM draw WHERE d = 1 AND rnd(i, 'dna') < 0.3
+  UNION ALL -- everything else is collected around the time of diagnosis
+  SELECT i, 1, 8 + row_number() OVER (PARTITION BY i ORDER BY material),
+         NULL, m.class, organ, (dx_date + days(rnd(i, 'extra') * 60))::DATE, CASE WHEN material != 'tissue' THEN 500 + (rnd(i, 'xvol') * 30)::INT * 50 END
+  FROM p JOIN disease_material USING (diagnosis)
+  JOIN (VALUES ('tissue', 'FFPE Block'), ('stool', 'Stool'), ('urine', 'Urine'), ('csf', 'CSF'), ('synovial fluid', 'Synovial Fluid'), ('swab', 'NP Swab')) m(material, class) USING (material)
+  WHERE rnd(i, 'collects' || material) < 0.5 AND dx_date < DATE '2026-09-01';
+CREATE TABLE lims_specimen AS
+  SELECT 'BB' || i || '-' || d || CASE WHEN a > 0 THEN '-' || a ELSE '' END AS label, 'BB' || i AS participant, parent_label,
+         specimen_class, organ, drawn AS collected_on, volume_ul,
+         CASE WHEN volume_ul IS NOT NULL THEN floor(rnd(i, 'thaw' || d || '-' || a) ** 2 * 4)::INT END AS thaw_count,
+         CASE WHEN a = 0 THEN 'Processed' WHEN rnd(i, 'status' || d || '-' || a) < 0.75 THEN 'Stored'
+              WHEN rnd(i, 'status' || d || '-' || a) < 0.9 THEN 'Distributed' ELSE 'Depleted' END AS storage_status
+  FROM tube;
+CREATE TABLE lims_assay AS
+  SELECT label, assay FROM lims_specimen
+  JOIN (VALUES ('DNA', 'WGS 30x', 0.4), ('DNA', 'SNP Array', 0.5), ('FFPE Block', 'RNA-Seq', 0.3), ('Plasma (EDTA)', 'Olink', 0.04)) t(specimen_class, assay, share)
+  USING (specimen_class) WHERE rnd(label, assay) < share;
 
-CREATE TABLE exports AS FROM (VALUES
-  ('warehouse_person', 'warehouse_person.parquet'), ('warehouse_condition', 'warehouse_condition.parquet'),
-  ('lims_participant', 'lims_participant.parquet'), ('lims_specimen', 'lims_specimen.parquet')
-) e(table_name, file_name);
+CREATE TABLE exports AS SELECT t AS table_name, t || '.parquet' AS file_name FROM (VALUES
+  ('warehouse_person'), ('warehouse_condition'), ('warehouse_medication'), ('warehouse_procedure'), ('warehouse_lab'),
+  ('lims_participant'), ('lims_specimen'), ('lims_assay')) e(t);

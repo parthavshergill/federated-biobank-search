@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Capability, SMALLEST_COUNT } from "@fbs/contracts";
+import { Capability, Code, EventType, SMALLEST_COUNT } from "@fbs/contracts";
 import { z } from "zod";
 
 /** site.json: the per-hospital settings that sit beside mapping.sql in a site pack. */
@@ -8,6 +8,11 @@ const SitePack = z.strictObject({
   siteId: z.string().regex(/^[a-z][a-z0-9-]{1,30}$/),
   name: z.string().min(1),
   capabilities: z.array(Capability),
+  /**
+   * For a hospital that records only some of a kind, such as only cancer among
+   * diagnoses. A question about any other code gets "cannot answer", not a misleading "too few".
+   */
+  recordsOnly: z.partialRecord(EventType, z.array(Code).min(1)).default({}),
   /**
    * True only if every patient in the store is made up. The site then sends the hub
    * a trace of how it worked on each question, which a real hospital must never do.

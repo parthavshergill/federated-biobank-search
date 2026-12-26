@@ -12,7 +12,7 @@ export const Trace = z.strictObject({
     name: z.string().regex(/^[a-z][a-z0-9_]{0,40}$/),
     kind: z.enum(["sql", "code"]),
     /** What ran. Built from the question alone, so it holds nothing from the site's data. */
-    text: z.string().max(10_000),
+    text: z.string().max(40_000),
     /** Milliseconds since the site received the task. */
     start: z.number().nonnegative(),
     ms: z.number().nonnegative(),

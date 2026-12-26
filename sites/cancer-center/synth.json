@@ -1,0 +1,4 @@
+{
+  "patients": 25000,
+  "diagnoses": { "breast-cancer": 35, "lung-cancer": 25, "colon-cancer": 24, "prostate-cancer": 10, "healthy-donor": 6 }
+}

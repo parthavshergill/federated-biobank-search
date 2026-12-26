@@ -9,9 +9,25 @@ could be asked to run. Codes are standard SNOMED CT. The cost is that we own the
 
 **OMOP tables for the canonical store.** Many research hospitals already have
 OMOP, and its vocabularies cover code mapping. OMOP's specimen table has no
-aliquot lineage or availability, so `specimen_inventory` adds both. Distant
-metastasis is stored as a `measurement`, OMOP's place for cancer modifiers. Each
-mapping works out its date.
+aliquot lineage, availability or handling, so `specimen_inventory` adds them, and
+`specimen_analysis` lists analyses already done on a specimen.
+
+**One kind of building block for everything that happened to a patient.** A question is made of
+recorded events: a type (one OMOP table each), standard codes, and for measurements a range or a
+result. The same block says what a patient has, lacks, or what "before" and "after" refer to. So a new
+disease, drug or test is a row in the vocabulary, never a change to the format. Distant metastasis is
+one such event, a `measurement`, which is OMOP's place for cancer modifiers.
+
+**A healthy donor is recorded, not inferred.** Having no diagnosis on file doesn't show that someone is
+healthy, so it is an `observation` the hospital made when it enrolled them.
+
+**Hospitals store one unit per test.** Mappings convert, and a question in another unit gets "cannot
+answer". Comparing numbers across units would give a count that looks fine and is wrong.
+
+**Age at collection, not birth dates.** The pipeline works out each donor's age and drops the birth date.
+Ages of 90 and over are one group. Questions use steps of 5 years, plus 18, because free choice of age
+would allow many near-identical questions, which average the noise away. Lab values, volumes and days
+still allow that. Only a budget stops it.
 
 **Vocabulary is a small stand-in.** Concept ids are local (2 billion and up).
 Loading an Athena export replaces `vocabulary.sql`. Questions carry codes, not ids.
@@ -51,13 +67,15 @@ different times by different people, so shared types alone prove nothing. Both
 ends parse every message and reject unknown keys.
 
 **"Cannot answer" is not zero.** A site that doesn't record something, or doesn't
-know a code, says so. Only real counts enter the total.
+know a code, says so. `recordsOnly` in `site.json` covers the case in between: a cancer center has
+diagnoses, but only cancers, so asked about diabetes it can't answer, and asked for patients without
+diabetes it can't either. Only real counts enter the total.
 
 **Failures carry no detail.** Database errors can quote patient values. The
 detail stays in the site's log.
 
-**"Before and after metastasis"** means the same patient has a specimen on each
-side of their first recorded distant metastasis. Same-day collections count as neither.
+**"Before and after"** an event means the same patient has a specimen on each
+side of the first one on record. Same-day collections count as neither.
 
 **The mailbox is a database table.** Expected load is about one question a second
 at most. A message broker would be one more thing to run in every deployment.

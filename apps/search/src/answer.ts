@@ -65,9 +65,9 @@ export function problems(markdown: string, searches: Search[], userText: string)
   }
   const rest = markdown.replace(every(), " ").replace(/^\s*\d+[.)]\s/gm, " ");
   if (rest.includes("[[")) found.push("A reference is malformed. The form is [[search.hospital.field]].");
-  // Names such as HER2 or COVID-19 are fine, and so is a number the researcher used.
+  // Names such as HER2 or COVID-19 are fine, and so is a number the researcher or a query used, such as an age.
   const numbers = (text: string) => (text.match(/(?<![\w.,-])\d[\d,.]*(?![\w-])/g) ?? []).map((n) => n.replace(/[.,]+$/, "").replaceAll(",", ""));
-  const allowed = new Set(numbers(userText));
+  const allowed = new Set(numbers([userText, ...searches.map((s) => describe(s.query))].join("\n")));
   const loose = numbers(rest).filter((n) => !allowed.has(n));
   if (loose.length > 0) {
     found.push(`These numbers are typed out: ${[...new Set(loose)].join(", ")}. Use a reference for a hospital's figure, and leave out anything you worked out yourself.`);
@@ -83,6 +83,7 @@ function referenceNote({ result }: Search, source: string): string {
   const site = result.sites.find((s) => s.siteId === source)!;
   const said = site.status === "answered"
     ? `${siteField(site, "patients")} patients, ${siteField(site, "specimens")} specimens, available now: ${siteField(site, "available")}`
+    : site.status === "cannot-answer" ? `cannot answer, because it doesn't record ${site.missing.map((m) => (m === "code" ? "something the search asks about" : m.replaceAll("-", " "))).join(", ")}`
     : STATUS_WORDS[site.status];
   return `${site.name}: ${said}.${"dataAsOf" in site ? ` Data from ${date(site.dataAsOf)}.` : ""}`;
 }

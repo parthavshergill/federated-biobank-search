@@ -1,7 +1,13 @@
 {
   "siteId": "regional",
   "name": "Medium regional network",
-  "capabilities": ["diagnosis", "specimen-type", "specimen-date", "distant-metastasis-date"],
+  "capabilities": [
+    "diagnosis", "treatment", "procedure", "measurement", "sex", "donor-age", "specimen-type",
+    "specimen-date"
+  ],
+  "recordsOnly": {
+    "measurement": [{ "system": "SNOMED", "code": "399409002" }, { "system": "LOINC", "code": "4548-4" }, { "system": "LOINC", "code": "13457-7" }, { "system": "LOINC", "code": "98979-8" }, { "system": "LOINC", "code": "1988-5" }]
+  },
   "synthetic": true,
   "release": { "epsilon": 0.5, "minCount": 20, "maxSpecimensPerPatient": 6, "budget": null }
 }

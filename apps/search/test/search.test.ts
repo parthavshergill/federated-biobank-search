@@ -7,12 +7,13 @@ import { createSearchApp, type SearchAppConfig } from "../src/app.ts";
 import type { HubClient } from "../src/hub-client.ts";
 import { memoryLimiter } from "../src/limiter.ts";
 import type { Model, ModelRequest } from "../src/model.ts";
-import { describe } from "../src/vocabulary.ts";
+import { describe, unknownCodes } from "../src/vocabulary.ts";
 
 const plasma = { system: "SNOMED", code: "119361006" } as const;
 const query: Query = {
-  version: 1, diagnoses: [{ system: "SNOMED", code: "254837009" }], indexEvent: "distant-metastasis",
-  specimenGroups: [{ types: [plasma], timing: "before-index-event" }, { types: [plasma], timing: "after-index-event" }],
+  version: 2, has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
+  indexEvent: { type: "measurement", codes: [{ system: "SNOMED", code: "399409002" }] },
+  specimenGroups: [{ types: [plasma], timing: { when: "before" } }, { types: [plasma], timing: { when: "after" } }],
 };
 const id = "6f1c2f0e-6a53-4a53-9d0c-0d6c5f1a2b3c";
 const sites: SiteResult[] = [
@@ -29,7 +30,7 @@ test("figures and citations come from the result, and the model's own markup is 
   assert.match(html, /href="#r1-2">1,770<sup>2<\/sup>/);
   assert.match(html, /href="#r1-3">too few to show<sup>3<\/sup>/);
   assert.match(html, /<li id="r1-2">North &#60;b&#62;General&#60;\/b&#62;: 1,770 patients, 9,000 specimens, available now: too few to show\. Data from 1 Dec 2026\.<\/li>/);
-  assert.match(html, /<p>Search 1: Malignant neoplasm of breast; Plasma specimen, collected before/);
+  assert.match(html, /<p>Search 1: Patients: diagnosed with Malignant neoplasm of breast\. Specimens: Plasma specimen, collected before first measured Distant metastasis present; and/);
   assert.match(render("There are up to [[1.total.patients]].", [done], "r1"), /are <a[^>]*>up to 1,770/);
   assert.match(render("Now: [[1.total.available]]", [done], "r1"), /at least 0<sup>/);
   assert.doesNotMatch(html, /<img|<b>|javascript:/);
@@ -41,14 +42,38 @@ test("a draft with typed-out figures or dead references is refused", () => {
   assert.equal(wrong("About 1,770 patients."), 1);
   assert.equal(wrong("About 40% of them."), 1);
   assert.equal(wrong("You asked for 500 patients.", "I need 500 patients"), 0);
+  const aged = { ...done, query: { ...query, specimenGroups: [{ types: [plasma], donorAge: { from: 65 } }] } } as Search;
+  assert.deepEqual([problems("Aged 65 or over.", [aged], "").length, wrong("Aged 65 or over.")], [0, 1]);
   assert.equal(wrong("[[2.north.patients]]"), 1);
   assert.equal(wrong("[[1.east.patients]]"), 1);
   assert.equal(wrong("[[1.north.mrn]]"), 1);
   assert.equal(wrong("[[north]]"), 1);
 });
 
-test("a query is described in words", () => {
-  assert.equal(describe({ ...query, specimenGroups: [{ types: [plasma] }] }), "Malignant neoplasm of breast; with a recorded distant metastasis; Plasma specimen");
+test("a query is described in words, every field of it", () => {
+  assert.equal(describe({ version: 2, specimenGroups: [{ types: [plasma] }] }), "Patients: anyone. Specimens: Plasma specimen");
+  const a1c = { system: "LOINC", code: "4548-4" } as const;
+  assert.equal(describe({
+    version: 2, sex: "female",
+    has: [{ type: "measurement", codes: [a1c], value: { min: 6.5, max: 9, unit: "%" } }, { type: "measurement", codes: [{ system: "LOINC", code: "16112-5" }], result: "negative" }],
+    lacks: [{ type: "observation", codes: [{ system: "SNOMED", code: "77176002" }] }],
+    indexEvent: { type: "treatment", codes: [{ system: "RxNorm", code: "1991302" }, { system: "RxNorm", code: "6809" }] },
+    specimenGroups: [{
+      types: [plasma], bodySites: [{ system: "SNOMED", code: "71854001" }], timing: { when: "after", withinDays: 365 }, donorAge: { from: 18, under: 65 },
+      minVolumeMl: 0.5, maxFreezeThawCycles: 1, maxHoursToProcessing: 4, analyses: ["proteomics", "rna-sequencing"],
+    }],
+  }), "Patients: female; measured Hemoglobin A1c in blood at least 6.5 and at most 9 %; measured Estrogen receptor in tissue negative; no record of: recorded as Smoker. "
+    + "Specimens: Plasma specimen, from Colon structure, collected within 365 days after first treated with Semaglutide or Metformin, donor aged 18 or over and under 65, "
+    + "at least 0.5 mL, at most 1 freeze-thaw cycles, processed within 4 hours, already analysed by proteomics and RNA sequencing");
+  assert.match(describe({ ...query, specimenGroups: [{ types: [plasma] }] }), /breast; measured Distant metastasis present\. Specimens/);
+});
+
+test("a wrong unit is caught before the hospitals see it", () => {
+  const wrong = (value: { min: number; unit: string }, code: string) =>
+    unknownCodes({ version: 2, has: [{ type: "measurement", codes: [{ system: "LOINC", code }], value }], specimenGroups: [{ types: [plasma] }] });
+  assert.deepEqual(wrong({ min: 6.5, unit: "%" }, "4548-4"), []);
+  assert.deepEqual(wrong({ min: 48, unit: "mmol/mol" }, "4548-4"), ["Hemoglobin A1c in blood is measured in %"]);
+  assert.deepEqual(wrong({ min: 1, unit: "%" }, "16112-5"), ["Estrogen receptor in tissue has no numeric value"]);
 });
 
 type Reply = { text: string } | { call: unknown };
@@ -103,11 +128,11 @@ test("a question becomes a query, then a cited answer, and a follow-up can use i
 
 test("a bad query or an unlisted code goes back to the model, not to the hospitals", async () => {
   const { model, seen } = script(
-    { call: { sql: "select 1" } }, { call: { ...query, diagnoses: [{ system: "SNOMED", code: "73211009" }] } }, { text: "Which disease do you mean?" });
+    { call: { sql: "select 1" } }, { call: { ...query, has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "13645006" }] }] } }, { text: "Which disease do you mean?" });
   const { events, asked } = setup(model);
-  assert.deepEqual((await events("Diabetes?")).map((e) => e.type), ["answer"]);
+  assert.deepEqual((await events("Something rare?")).map((e) => e.type), ["answer"]);
   assert.equal(asked.length, 0);
-  assert.match(JSON.stringify(seen.at(-1)), /Not in the list of codes: 73211009/);
+  assert.match(JSON.stringify(seen.at(-1)), /SNOMED 13645006 is not a listed diagnosis/);
 });
 
 test("an invented figure is sent back once, and never shown if it stays", async () => {
@@ -141,6 +166,8 @@ test("limits hold per visitor and per day, and errors keep their detail on the s
   assert.equal((await off.post("q")).status, 503);
   assert.equal((await off.post("")).status, 400);
   assert.equal((await off.app.request("/search")).status, 200);
+  const old = { question: "q", answer: "a", searches: [{ id, query: { version: 1 } }] };
+  assert.match(await (await off.post("q", [old])).text(), /reload the page/);
 
   t.mock.method(console, "error", () => {});
   const broken = await setup(async () => { throw new Error("key sk-123 rejected"); }).events("q");

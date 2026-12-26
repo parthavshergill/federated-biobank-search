@@ -7,12 +7,12 @@ const request: QueryRequest = {
   requester: "dev@localhost",
   purpose: "local check",
   query: {
-    version: 1,
-    diagnoses: [{ system: "SNOMED", code: "254837009" }], // breast cancer
-    indexEvent: "distant-metastasis",
+    version: 2,
+    has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }], // breast cancer
+    indexEvent: { type: "measurement", codes: [{ system: "SNOMED", code: "399409002" }] }, // distant metastasis
     specimenGroups: [
-      { types: [plasma], timing: "before-index-event" },
-      { types: [plasma], timing: "after-index-event" },
+      { types: [plasma], timing: { when: "before" } },
+      { types: [plasma], timing: { when: "after" } },
     ],
   },
 };

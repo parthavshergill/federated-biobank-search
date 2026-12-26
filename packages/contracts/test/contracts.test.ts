@@ -5,12 +5,12 @@ import { missingCapabilities, openTask, Query, signTask, SiteAnswer, summarize, 
 
 const plasma = { system: "SNOMED", code: "119361006" } as const;
 const query: Query = {
-  version: 1,
-  diagnoses: [{ system: "SNOMED", code: "254837009" }],
-  indexEvent: "distant-metastasis",
+  version: 2,
+  has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
+  indexEvent: { type: "treatment", codes: [{ system: "RxNorm", code: "224905" }] },
   specimenGroups: [
-    { types: [plasma], timing: "before-index-event" },
-    { types: [plasma], timing: "after-index-event" },
+    { types: [plasma], timing: { when: "before" } },
+    { types: [plasma], timing: { when: "after", withinDays: 90 } },
   ],
 };
 const task: Task = {
@@ -24,6 +24,17 @@ test("a question rejects unknown keys and timing without an index event", () => 
   assert.ok(Query.safeParse(query).success);
   assert.ok(!Query.safeParse({ ...query, sql: "select 1" }).success);
   assert.ok(!Query.safeParse({ ...query, indexEvent: undefined }).success);
+  assert.ok(Query.safeParse({ version: 2, specimenGroups: [{ types: [plasma] }] }).success, "anyone, healthy donors included");
+});
+
+test("values belong to measurements, and ages come in steps", () => {
+  const has = (event: object) => Query.safeParse({ ...query, has: [event] }).success;
+  const a1c = { system: "LOINC", code: "4548-4" };
+  assert.ok(has({ type: "measurement", codes: [a1c], value: { min: 6.5, unit: "%" } }));
+  assert.ok(!has({ type: "measurement", codes: [a1c], value: { unit: "%" } }));
+  assert.ok(!has({ type: "diagnosis", codes: [plasma], result: "positive" }));
+  const aged = (donorAge: object) => Query.safeParse({ version: 2, specimenGroups: [{ types: [plasma], donorAge }] }).success;
+  assert.deepEqual([aged({ from: 18, under: 65 }), aged({ from: 47 }), aged({ under: 95 })], [true, false, false]);
 });
 
 test("an answer cannot carry anything beyond counts", () => {
@@ -34,9 +45,10 @@ test("an answer cannot carry anything beyond counts", () => {
 });
 
 test("missing capabilities depend on what the question needs", () => {
-  assert.deepEqual(missingCapabilities(query, ["diagnosis", "specimen-type", "specimen-date"]), ["distant-metastasis-date"]);
-  const untimed: Query = { version: 1, diagnoses: query.diagnoses, specimenGroups: [{ types: [plasma] }] };
-  assert.deepEqual(missingCapabilities(untimed, ["diagnosis", "specimen-type"]), []);
+  assert.deepEqual(missingCapabilities(query, ["diagnosis", "specimen-type", "specimen-date"]), ["treatment"]);
+  assert.deepEqual(missingCapabilities({ version: 2, specimenGroups: [{ types: [plasma] }] }, ["specimen-type"]), []);
+  const handled: Query = { version: 2, sex: "male", specimenGroups: [{ types: [plasma], minVolumeMl: 1, maxFreezeThawCycles: 0, analyses: ["proteomics"] }] };
+  assert.deepEqual(missingCapabilities(handled, ["specimen-type", "volume"]), ["sex", "freeze-thaw-cycles", "analyses"]);
 });
 
 test("a task opens only if signed by the hub, for this site, before it expires", () => {

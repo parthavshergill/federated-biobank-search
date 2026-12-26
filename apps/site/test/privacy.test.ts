@@ -50,10 +50,15 @@ test("the noise has the geometric distribution that differential privacy needs",
 
 test("the same question gets the same noise however it is written, and another hospital's differs", () => {
   const code = (c: string) => ({ system: "SNOMED" as const, code: c });
-  const a: Query = { version: 1, diagnoses: [code("254837009"), code("363406005")], specimenGroups: [{ types: [code("119361006")] }, { types: [code("119364003")] }] };
-  const b: Query = { version: 1, diagnoses: [code("363406005"), code("254837009"), code("254837009")], specimenGroups: [a.specimenGroups[1]!, a.specimenGroups[0]!, a.specimenGroups[1]!] };
+  const diagnosis = (...codes: string[]) => ({ type: "diagnosis" as const, codes: codes.map(code) });
+  const a: Query = { version: 2, has: [diagnosis("254837009", "363406005"), diagnosis("38341003")], specimenGroups: [{ types: [code("119361006")] }, { types: [code("119364003")] }] };
+  const b: Query = {
+    specimenGroups: [a.specimenGroups[1]!, { bodySites: undefined, types: [code("119361006")] }, a.specimenGroups[1]!],
+    has: [diagnosis("38341003"), diagnosis("363406005", "254837009", "254837009")], version: 2,
+  };
   assert.equal(normalize(a), normalize(b));
-  assert.notEqual(normalize(a), normalize({ ...a, diagnoses: [code("254837009")] }));
+  assert.notEqual(normalize(a), normalize({ ...a, lacks: a.has }));
+  assert.notEqual(normalize(a), normalize({ ...a, specimenGroups: [{ ...a.specimenGroups[0]!, minVolumeMl: 1 }, a.specimenGroups[1]!] }));
   assert.equal(keyedNoise("s1")("q"), keyedNoise("s1")("q"));
   assert.notEqual(keyedNoise("s1")("q"), keyedNoise("s2")("q"));
 });

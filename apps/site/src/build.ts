@@ -1,6 +1,7 @@
 import { readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
+import { Analysis } from "@fbs/contracts";
 
 const schemaDir = join(import.meta.dirname, "../schema");
 
@@ -9,19 +10,39 @@ const checks: Record<string, string> = {
   "store has a release date": "SELECT (count(*) != 1)::INT FROM cdm_source",
   "person ids are unique": "SELECT count(*) - count(DISTINCT person_id) FROM person",
   "specimen ids are unique": "SELECT count(*) - count(DISTINCT specimen_id) FROM specimen",
-  "conditions belong to a person": "SELECT count(*) FROM condition_occurrence ANTI JOIN person USING (person_id)",
-  "measurements belong to a person": "SELECT count(*) FROM measurement ANTI JOIN person USING (person_id)",
+  "events belong to a person": `
+    SELECT count(*) FROM (
+      SELECT person_id FROM condition_occurrence
+      UNION ALL SELECT person_id FROM drug_exposure
+      UNION ALL SELECT person_id FROM procedure_occurrence
+      UNION ALL SELECT person_id FROM measurement
+      UNION ALL SELECT person_id FROM observation
+    ) ANTI JOIN person USING (person_id)`,
   "specimens belong to a person": "SELECT count(*) FROM specimen ANTI JOIN person USING (person_id)",
   "specimens have an inventory row": "SELECT count(*) FROM specimen ANTI JOIN specimen_inventory USING (specimen_id)",
   "inventory rows are unique": "SELECT count(*) - count(DISTINCT specimen_id) FROM specimen_inventory",
   "aliquot parents exist":
     "SELECT count(*) FROM specimen_inventory i ANTI JOIN specimen s ON s.specimen_id = i.parent_specimen_id WHERE i.parent_specimen_id IS NOT NULL",
+  "analyses belong to a specimen": "SELECT count(*) FROM specimen_analysis ANTI JOIN specimen USING (specimen_id)",
+  "analyses are ones a question can ask for":
+    `SELECT count(*) FROM specimen_analysis WHERE analysis NOT IN (${Analysis.options.map((a) => `'${a}'`).join(", ")})`,
+  // A concept of the wrong kind would never match a question.
   "concepts are in the vocabulary": `
     SELECT count(*) FROM (
-      SELECT condition_concept_id AS concept_id FROM condition_occurrence
-      UNION ALL SELECT measurement_concept_id FROM measurement
-      UNION ALL SELECT specimen_concept_id FROM specimen
-    ) ANTI JOIN concept USING (concept_id)`,
+      SELECT condition_concept_id AS concept_id, 'Condition' AS domain_id FROM condition_occurrence
+      UNION ALL SELECT drug_concept_id, 'Drug' FROM drug_exposure
+      UNION ALL SELECT procedure_concept_id, 'Procedure' FROM procedure_occurrence
+      UNION ALL SELECT measurement_concept_id, 'Measurement' FROM measurement
+      UNION ALL SELECT observation_concept_id, 'Observation' FROM observation
+      UNION ALL SELECT specimen_concept_id, 'Specimen' FROM specimen
+      UNION ALL SELECT anatomic_site_concept_id, 'Spec Anatomic Site' FROM specimen WHERE anatomic_site_concept_id IS NOT NULL
+      UNION ALL SELECT value_as_concept_id, 'Meas Value' FROM measurement WHERE value_as_concept_id IS NOT NULL
+    ) ANTI JOIN concept USING (concept_id, domain_id)`,
+  "sex is a known concept":
+    "SELECT count(*) FROM person ANTI JOIN (SELECT concept_id FROM concept WHERE domain_id = 'Gender' OR concept_id = 0) c ON c.concept_id = gender_concept_id",
+  "numeric results have a unit":
+    "SELECT count(*) FROM measurement ANTI JOIN measurement_unit USING (measurement_concept_id) WHERE value_as_number IS NOT NULL",
+  "ages are possible": "SELECT count(*) FROM specimen_inventory WHERE donor_age NOT BETWEEN 0 AND 90",
 };
 
 /** What a mapping has to get right for de-identification. */

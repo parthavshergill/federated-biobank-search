@@ -1,7 +1,10 @@
 {
   "siteId": "academic",
   "name": "Large academic system",
-  "capabilities": ["diagnosis", "specimen-type", "specimen-date", "distant-metastasis-date"],
+  "capabilities": [
+    "diagnosis", "treatment", "procedure", "measurement", "observation", "sex", "donor-age",
+    "specimen-type", "specimen-date", "body-site", "volume", "freeze-thaw-cycles", "analyses"
+  ],
   "synthetic": true,
   "release": { "epsilon": 0.5, "minCount": 20, "maxSpecimensPerPatient": 20, "budget": null }
 }

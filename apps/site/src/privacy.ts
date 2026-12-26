@@ -26,15 +26,19 @@ export function geometricNoise(noise: Noise, label: string, epsilon: number, sen
   return draw("up") - draw("down");
 }
 
-/** The question with everything that can't change its answer removed: order and repeats. */
+/**
+ * The question with everything that can't change its answer removed: order and
+ * repeats, because every list in a question is a set. It covers every field there
+ * is, so two different questions can never share their noise.
+ */
 export function normalize(query: Query): string {
-  const unique = (items: string[]) => [...new Set(items)].sort();
-  const codes = (list: { system: string; code: string }[]) => unique(list.map((c) => `${c.system}:${c.code}`));
-  return JSON.stringify([
-    codes(query.diagnoses),
-    query.indexEvent ?? null,
-    unique(query.specimenGroups.map((g) => JSON.stringify([codes(g.types), g.timing ?? null]))),
-  ]);
+  const canonical = (value: unknown): string => {
+    if (Array.isArray(value)) return `[${[...new Set(value.map(canonical))].sort().join()}]`;
+    if (typeof value !== "object" || value === null) return JSON.stringify(value);
+    const fields = Object.entries(value).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1));
+    return `{${fields.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join()}}`;
+  };
+  return canonical(query);
 }
 
 /**

@@ -157,13 +157,13 @@ export const page = String.raw`<!doctype html>
   // ---- The question ----
   const plasma = { system: "SNOMED", code: "119361006" };
   const query = {
-    version: 1,
-    diagnoses: [{ system: "SNOMED", code: "254837009" }],
-    indexEvent: "distant-metastasis",
-    specimenGroups: [{ types: [plasma], timing: "before-index-event" }, { types: [plasma], timing: "after-index-event" }],
+    version: 2,
+    has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
+    indexEvent: { type: "measurement", codes: [{ system: "SNOMED", code: "399409002" }] },
+    specimenGroups: [{ types: [plasma], timing: { when: "before" } }, { types: [plasma], timing: { when: "after" } }],
   };
   // Keep each code on one line.
-  $("ir").textContent = JSON.stringify(query, null, 2).replace(/\{\s+("system": "\w+"),\s+("code": "\d+")\s+\}/g, "{ $1, $2 }");
+  $("ir").textContent = JSON.stringify(query, null, 2).replace(/\{\s+("system": "\w+"),\s+("code": "[\d-]+")\s+\}/g, "{ $1, $2 }");
 
   // ---- The steps of a site's work: name, x, y, width ----
   const STEPS = [
