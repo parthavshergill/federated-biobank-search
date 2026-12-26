@@ -1,7 +1,7 @@
 import { eventsIn, type OfferedAddOn, type Query, type QueryResult, type SiteResult, type Terms } from "@fbs/contracts";
 import { Marked } from "marked";
 import type { Catalogue } from "./offer.ts";
-import { describe, eventName } from "./vocabulary.ts";
+import { codeName, describe, eventName } from "./vocabulary.ts";
 
 /** One question put to the hospitals. Its place in the conversation, from 1, is its number. */
 export interface Search {
@@ -98,13 +98,21 @@ export function reason(site: SiteResult, query: Query): string | undefined {
   if (site.status === "answered") return undefined;
   if (site.status === "too-few") return "Fewer than about 20 patients, possibly none";
   if (site.status === "cannot-answer") {
-    const WORDS: Partial<Record<(typeof site.missing)[number], string>> = {
-      // Which one isn't said, so it can be named only if there was no other.
+    const { missing, codes = [] } = site;
+    const WORDS: Partial<Record<(typeof missing)[number], string>> = {
+      // Results from before hospitals named the codes: it can be named only if there was no other.
       code: eventsIn(query).length === 1 ? eventName(eventsIn(query)[0]!) : "a diagnosis, drug or test in this search", "donor-age": "donor age", "specimen-type": "specimen type", "specimen-date": "collection dates",
       "body-site": "where tissue came from", "freeze-thaw-cycles": "how often specimens thawed", "hours-to-processing": "time to processing",
       analyses: "past analyses", observation: "observations", diagnosis: "diagnoses", treatment: "treatments", procedure: "procedures", measurement: "lab results",
     };
-    return `Doesn't record ${new Intl.ListFormat("en").format(site.missing.map((m) => WORDS[m] ?? m))}`;
+    const named = (why: (typeof codes)[number]["why"]) => codes.filter((c) => c.why === why).map(codeName);
+    const list = (items: string[], type: "conjunction" | "disjunction") => new Intl.ListFormat("en", { type }).format(items);
+    const absent = missing.flatMap((m) => (m === "code" && codes.length > 0 ? named("not-recorded") : [WORDS[m] ?? m]));
+    const units = named("other-unit");
+    return [
+      ...(absent.length > 0 ? [`Doesn't record ${list(absent, "disjunction")}`] : []),
+      ...(units.length > 0 ? [`${absent.length > 0 ? "records" : "Records"} ${list(units, "conjunction")} in another unit`] : []),
+    ].join(", and ");
   }
   const words = STATUS_WORDS[site.status];
   return words[0]!.toUpperCase() + words.slice(1);

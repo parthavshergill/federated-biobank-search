@@ -135,6 +135,8 @@ export interface Profile { patients: Condition[]; /** Per specimen group, the ty
 
 const names = (codes: Code[], entries: Entry[]) => codes.map((c) => { const e = find(entries, c); return e ? plain(e) : c.code; }).join(" or ");
 
+/** The everyday name of any listed code. */
+export const codeName = (code: Code) => names([code], [...Object.values(EVENTS).flat(), ...SPECIMEN_TYPES, ...BODY_SITES]);
 export const eventName = ({ type, codes }: RecordedEvent) => names(codes, EVENTS[type]);
 
 /** What a patient has or did, as in "Has breast cancer". */
