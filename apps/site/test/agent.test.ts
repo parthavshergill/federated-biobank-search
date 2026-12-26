@@ -12,7 +12,7 @@ const task = (overrides: Partial<Task> = {}): Task => ({
   id: randomUUID(), siteId: "a", expiresAt: "2026-12-26T12:00:20.000Z",
   request: {
     requester: "r", purpose: "p",
-    query: { version: 1, diagnoses: [{ system: "SNOMED", code: "254837009" }], specimenGroups: [{ types: [{ system: "SNOMED", code: "119361006" }] }] },
+    query: { version: 2, has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }], specimenGroups: [{ types: [{ system: "SNOMED", code: "119361006" }] }] },
   },
   ...overrides,
 });
@@ -25,7 +25,7 @@ async function run(tasks: SignedTask[], answer: Answerer["answer"], traceTimer?:
   const traces: Trace[] = [];
   await runAgent({
     siteId: "a", hubPublicKey: hubKeys.publicKey, clock, traceTimer,
-    answerer: { manifest: { contractVersion: 1, name: "A", capabilities: [], dataAsOf: "2026-12-01" }, answer },
+    answerer: { manifest: { contractVersion: 2, name: "A", capabilities: [], dataAsOf: "2026-12-01" }, answer },
     hub: {
       introduce: async () => {},
       nextTask: async () => tasks.shift() ?? void stop.abort(),

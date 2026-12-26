@@ -1,0 +1,8 @@
+{
+  "patients": 100000,
+  "diagnoses": {
+    "breast-cancer": 3, "ductal-breast-cancer": 2, "lung-cancer": 2, "colon-cancer": 2, "prostate-cancer": 2,
+    "type-1-diabetes": 1, "type-2-diabetes": 22, "hypertension": 32, "heart-failure": 6, "chronic-kidney-disease": 6,
+    "rheumatoid-arthritis": 2, "asthma": 7, "copd": 6, "covid-19": 7
+  }
+}

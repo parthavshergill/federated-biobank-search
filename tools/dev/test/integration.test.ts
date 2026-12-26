@@ -21,7 +21,7 @@ const sitesDir = join(import.meta.dirname, "../../../sites");
 const plasma = { system: "SNOMED", code: "119361006" } as const;
 const question: QueryRequest = {
   requester: "test", purpose: "test",
-  query: { version: 1, diagnoses: [{ system: "SNOMED", code: "254837009" }], specimenGroups: [{ types: [plasma] }] },
+  query: { version: 2, has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }], specimenGroups: [{ types: [plasma] }] },
 };
 
 test("every site pack builds, connects and answers through the real hub and agent, with no network or database", async (t) => {
@@ -40,7 +40,7 @@ test("every site pack builds, connects and answers through the real hub and agen
     const packDir = join(sitesDir, siteId);
     const nativeDir = join(dir, siteId);
     const storePath = join(dir, `${siteId}.duckdb`);
-    await generate(siteId, 2_000, nativeDir);
+    await generate(siteId, nativeDir, 3_000);
     await buildStore({ packDir, nativeDir, storePath, linkPath: join(dir, `${siteId}.link`) });
     const pack = await loadPack(packDir);
     assert.equal(pack.siteId, siteId);

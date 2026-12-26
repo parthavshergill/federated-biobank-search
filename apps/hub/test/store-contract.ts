@@ -8,14 +8,14 @@ const request: QueryRequest = {
   requester: "r@example.org",
   purpose: "feasibility",
   query: {
-    version: 1,
-    diagnoses: [{ system: "SNOMED", code: "254837009" }],
+    version: 2,
+    has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
     specimenGroups: [{ types: [{ system: "SNOMED", code: "119361006" }] }],
   },
 };
 const answer: SiteAnswer = { status: "answered", patients: 40, specimens: 90, availableSpecimens: null, dataAsOf: "2026-12-01" };
 const trace: Trace = { steps: [{ name: "cohort", kind: "sql", text: "SELECT 1", start: 0.5, ms: 12.25 }] };
-const manifest = (name: string): SiteManifest => ({ contractVersion: 1, name, dataAsOf: "2026-12-01", capabilities: ["diagnosis"] });
+const manifest = (name: string): SiteManifest => ({ contractVersion: 2, name, dataAsOf: "2026-12-01", capabilities: ["diagnosis"] });
 
 const start = Date.UTC(2026, 0, 1);
 const at = (seconds: number) => new Date(start + seconds * 1000);

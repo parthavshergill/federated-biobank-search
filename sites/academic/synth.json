@@ -1,0 +1,10 @@
+{
+  "patients": 60000,
+  "diagnoses": {
+    "breast-cancer": 12, "lung-cancer": 6, "colon-cancer": 6, "prostate-cancer": 4,
+    "type-1-diabetes": 2, "type-2-diabetes": 11, "hypertension": 14, "heart-failure": 5, "chronic-kidney-disease": 5,
+    "alzheimers-disease": 4, "parkinsons-disease": 3, "multiple-sclerosis": 2,
+    "rheumatoid-arthritis": 4, "lupus": 1.5, "crohns-disease": 2.5, "ulcerative-colitis": 2.5,
+    "asthma": 4, "copd": 3, "covid-19": 4.5, "healthy-donor": 4
+  }
+}

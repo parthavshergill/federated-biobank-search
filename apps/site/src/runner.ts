@@ -1,5 +1,6 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import type { Code, Query } from "@fbs/contracts";
+import { eventsIn, type Code, type EventType, type Query, type RecordedEvent } from "@fbs/contracts";
+import type { SitePack } from "./pack.ts";
 import type { Step } from "./tracer.ts";
 
 /** Exact, so for the release gate only. */
@@ -9,13 +10,27 @@ export interface RawCounts {
   availableSpecimens: number;
 }
 
+type Param = string | number;
+
 interface Compiled {
   /** The named subqueries, in the order they can run. */
   parts: { name: string; sql: string }[];
   /** Counts what the last part found. */
   count: string;
-  params: string[];
+  params: Param[];
 }
+
+/** LOINC answer codes. */
+const RESULT_CODES = { positive: "LA6576-8", negative: "LA6577-6" };
+
+/** Where each kind of event is stored, and the domain its codes belong to. */
+const EVENTS: Record<EventType, { table: string; concept: string; date: string; domain: string }> = {
+  diagnosis: { table: "condition_occurrence", concept: "condition_concept_id", date: "condition_start_date", domain: "Condition" },
+  treatment: { table: "drug_exposure", concept: "drug_concept_id", date: "drug_exposure_start_date", domain: "Drug" },
+  procedure: { table: "procedure_occurrence", concept: "procedure_concept_id", date: "procedure_date", domain: "Procedure" },
+  measurement: { table: "measurement", concept: "measurement_concept_id", date: "measurement_date", domain: "Measurement" },
+  observation: { table: "observation", concept: "observation_concept_id", date: "observation_date", domain: "Observation" },
+};
 
 /**
  * Turns a question into parameterised SQL over the store. One patient adds at
@@ -23,43 +38,68 @@ interface Compiled {
  * patient has to be as large as the most they can add.
  */
 function compile(query: Query, maxPerPatient: number): Compiled {
-  const params: string[] = [];
-  const bind = (value: string) => `$${params.push(value)}`;
+  const params: Param[] = [];
+  const bind = (value: Param) => `$${params.push(value)}`;
 
   // Concepts for the given codes and everything narrower.
   const conceptsFor = (codes: Code[]) => `
     SELECT a.descendant_concept_id FROM concept_ancestor a
     JOIN concept c ON c.concept_id = a.ancestor_concept_id
-    WHERE ${codes.map((c) => `(c.vocabulary_id = ${bind(c.system)} AND c.concept_code = ${bind(c.code)})`).join(" OR ")}`;
+    WHERE (c.vocabulary_id, c.concept_code) IN (${codes.map((c) => `(${bind(c.system)}, ${bind(c.code)})`).join(", ")})`;
 
-  const parts = [
-    { name: "cohort", sql: `
-      SELECT DISTINCT person_id FROM condition_occurrence
-      WHERE condition_concept_id IN (${conceptsFor(query.diagnoses)})` },
-  ];
+  const eventRows = ({ type, codes, value, result }: RecordedEvent) => {
+    const { table, concept } = EVENTS[type];
+    const tests = [`${concept} IN (${conceptsFor(codes)})`];
+    if (value?.min !== undefined) tests.push(`value_as_number >= ${bind(value.min)}`);
+    if (value?.max !== undefined) tests.push(`value_as_number <= ${bind(value.max)}`);
+    if (result) tests.push(`value_as_concept_id = (SELECT concept_id FROM concept WHERE vocabulary_id = 'LOINC' AND concept_code = ${bind(RESULT_CODES[result])})`);
+    return `FROM ${table}
+      WHERE ${tests.join("\n        AND ")}`;
+  };
+  const people = (event: RecordedEvent) => `SELECT DISTINCT person_id ${eventRows(event)}`;
+
+  const must = (query.has ?? []).map(people);
+  if (query.sex) {
+    must.push(`SELECT person_id FROM person
+      WHERE gender_concept_id = (SELECT concept_id FROM concept WHERE vocabulary_id = 'Gender' AND concept_code = ${bind(query.sex === "female" ? "F" : "M")})`);
+  }
+  if (must.length === 0) must.push("SELECT person_id FROM person");
+  const mustNot = (query.lacks ?? []).map((event) => `\nEXCEPT\n${people(event)}`);
+  const parts = [{ name: "cohort", sql: `
+      ${must.length > 1 ? `(${must.join("\nINTERSECT\n")})` : must[0]}${mustNot.join("")}` }];
+
   if (query.indexEvent) {
     parts.push({ name: "index_event", sql: `
-      SELECT m.person_id, min(m.measurement_date) AS index_date
-      FROM measurement m JOIN concept c ON c.concept_id = m.measurement_concept_id
-      WHERE c.vocabulary_id = 'FBS' AND c.concept_code = ${bind(query.indexEvent)}
-      GROUP BY m.person_id` });
+      SELECT person_id, min(${EVENTS[query.indexEvent.type].date}) AS index_date
+      ${eventRows(query.indexEvent)}
+      GROUP BY person_id` });
   }
   const eventJoin = query.indexEvent ? "JOIN index_event USING (person_id)" : "";
 
   const groups = query.specimenGroups.map((group, i) => {
-    const timing =
-      group.timing === "before-index-event" ? "AND s.specimen_date < index_date"
-      : group.timing === "after-index-event" ? "AND s.specimen_date > index_date"
-      : "";
+    const { timing, donorAge, analyses } = group;
+    const tests = [`s.specimen_concept_id IN (${conceptsFor(group.types)})`];
+    if (group.bodySites) tests.push(`s.anatomic_site_concept_id IN (${conceptsFor(group.bodySites)})`);
+    if (timing) {
+      const before = timing.when === "before";
+      tests.push(`s.specimen_date ${before ? "<" : ">"} index_date`);
+      if (timing.withinDays) tests.push(`s.specimen_date ${before ? ">= index_date -" : "<= index_date +"} ${bind(timing.withinDays)}::INT`);
+    }
+    if (donorAge?.from !== undefined) tests.push(`inv.donor_age >= ${bind(donorAge.from)}`);
+    if (donorAge?.under !== undefined) tests.push(`inv.donor_age < ${bind(donorAge.under)}`);
+    if (group.minVolumeMl !== undefined) tests.push(`inv.volume_ml >= ${bind(group.minVolumeMl)}`);
+    if (group.maxFreezeThawCycles !== undefined) tests.push(`inv.freeze_thaw_cycles <= ${bind(group.maxFreezeThawCycles)}`);
+    if (group.maxHoursToProcessing !== undefined) tests.push(`inv.hours_to_processing <= ${bind(group.maxHoursToProcessing)}`);
+    for (const analysis of analyses ?? []) tests.push(`s.specimen_id IN (SELECT specimen_id FROM specimen_analysis WHERE analysis = ${bind(analysis)})`);
     // A tube that was split is history; only its aliquots can still be requested.
+    tests.push(`s.specimen_id NOT IN (
+          SELECT parent_specimen_id FROM specimen_inventory WHERE parent_specimen_id IS NOT NULL)`);
     parts.push({ name: `group_${i}`, sql: `
       SELECT s.person_id, s.specimen_id, inv.is_available
       FROM specimen s
       JOIN cohort USING (person_id) ${eventJoin}
       JOIN specimen_inventory inv USING (specimen_id)
-      WHERE s.specimen_concept_id IN (${conceptsFor(group.types)}) ${timing}
-        AND s.specimen_id NOT IN (
-          SELECT parent_specimen_id FROM specimen_inventory WHERE parent_specimen_id IS NOT NULL)` });
+      WHERE ${tests.join("\n        AND ")}` });
     return `group_${i}`;
   });
   parts.push({ name: "matched", sql: groups.map((g) => `SELECT DISTINCT person_id FROM ${g}`).join("\nINTERSECT\n") });
@@ -79,7 +119,7 @@ function compile(query: Query, maxPerPatient: number): Compiled {
   return { parts, count, params };
 }
 
-const counts = async (db: DuckDBConnection, sql: string, params: string[]) =>
+const counts = async (db: DuckDBConnection, sql: string, params: Param[]) =>
   (await db.runAndReadAll(sql, params)).getRowObjectsJS()[0] as unknown as RawCounts;
 
 /** The whole question as one statement. */
@@ -96,7 +136,7 @@ export async function runQueryInSteps(db: DuckDBConnection, query: Query, maxPer
   const { parts, count, params } = compile(query, maxPerPatient);
   const last = parts.pop()!;
   const save = ({ name, sql }: Compiled["parts"][number]) => {
-    const own: string[] = [];
+    const own: Param[] = [];
     const renumbered = sql.replaceAll(/\$(\d+)/g, (_, n) => `$${own.push(params[Number(n) - 1]!)}`);
     return db.run(`CREATE OR REPLACE TEMP TABLE ${name} AS ${renumbered}`, own);
   };
@@ -112,21 +152,38 @@ export async function runQueryInSteps(db: DuckDBConnection, query: Query, maxPer
 }
 
 /** For people: the question's codes in place, and indented by bracket depth. */
-function readable(sql: string, params: string[]): string {
+function readable(sql: string, params: Param[]): string {
   let depth = 0;
-  return sql.replaceAll(/\$(\d+)/g, (_, n) => `'${params[Number(n) - 1]}'`).split("\n").map((l) => l.trim()).filter(Boolean).map((line) => {
+  return sql.replaceAll(/\$(\d+)/g, (_, n) => { const p = params[Number(n) - 1]; return typeof p === "number" ? String(p) : `'${p}'`; }).split("\n").map((l) => l.trim()).filter(Boolean).map((line) => {
     const indented = "  ".repeat(depth) + line;
     depth += line.split("(").length - line.split(")").length;
     return indented;
   }).join("\n");
 }
 
-export const KNOWN_CODE_SQL = "SELECT 1 FROM concept WHERE vocabulary_id = $1 AND concept_code = $2";
+/** One row if the code exists as this kind of thing, saying how it is measured and whether it falls under any of the given codes. */
+export const CODE_CHECK_SQL = `
+SELECT (SELECT unit FROM measurement_unit WHERE measurement_concept_id = c.concept_id) AS unit,
+  EXISTS (
+    FROM concept_ancestor a JOIN concept p ON p.concept_id = a.ancestor_concept_id
+    WHERE a.descendant_concept_id = c.concept_id AND list_contains(string_split($4, ' '), p.vocabulary_id || ':' || p.concept_code)) AS listed
+FROM concept c WHERE c.domain_id = $1 AND c.vocabulary_id = $2 AND c.concept_code = $3`.trim();
 
-export async function hasUnknownCode(db: DuckDBConnection, query: Query): Promise<boolean> {
-  for (const { system, code } of [...query.diagnoses, ...query.specimenGroups.flatMap((g) => g.types)]) {
-    const found = await db.runAndReadAll(KNOWN_CODE_SQL, [system, code]);
-    if (found.currentRowCount === 0) return true;
+/** True if the site can't speak for some code: not in its vocabulary, not something it records, or in another unit. */
+export async function hasUnansweredCode(db: DuckDBConnection, query: Query, recordsOnly: SitePack["recordsOnly"]): Promise<boolean> {
+  const check = async (domain: string, { system, code }: Code, only: Code[] = []) =>
+    (await db.runAndReadAll(CODE_CHECK_SQL, [domain, system, code, only.map((c) => `${c.system}:${c.code}`).join(" ")]))
+      .getRowObjectsJS()[0] as { unit: string | null; listed: boolean } | undefined;
+
+  for (const { type, codes, value } of eventsIn(query)) {
+    for (const code of codes) {
+      const known = await check(EVENTS[type].domain, code, recordsOnly[type]);
+      if (!known || (recordsOnly[type] && !known.listed) || (value && value.unit !== known.unit)) return true;
+    }
+  }
+  for (const { types, bodySites } of query.specimenGroups) {
+    for (const code of types) if (!(await check("Specimen", code))) return true;
+    for (const code of bodySites ?? []) if (!(await check("Spec Anatomic Site", code))) return true;
   }
   return false;
 }

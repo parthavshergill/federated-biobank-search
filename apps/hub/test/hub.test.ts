@@ -12,15 +12,15 @@ const request: QueryRequest = {
   requester: "r@example.org",
   purpose: "feasibility",
   query: {
-    version: 1,
-    diagnoses: [{ system: "SNOMED", code: "254837009" }],
-    indexEvent: "distant-metastasis",
-    specimenGroups: [{ types: [plasma], timing: "before-index-event" }],
+    version: 2,
+    has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
+    indexEvent: { type: "measurement", codes: [{ system: "SNOMED", code: "399409002" }] },
+    specimenGroups: [{ types: [plasma], timing: { when: "before" } }],
   },
 };
 const manifest = (name: string, dated: boolean): SiteManifest => ({
-  contractVersion: 1, name, dataAsOf: "2026-12-01",
-  capabilities: ["diagnosis", "specimen-type", "specimen-date", ...(dated ? ["distant-metastasis-date" as const] : [])],
+  contractVersion: 2, name, dataAsOf: "2026-12-01",
+  capabilities: ["diagnosis", "specimen-type", "specimen-date", ...(dated ? ["measurement" as const] : [])],
 });
 const answered = { status: "answered", patients: 40, specimens: 90, availableSpecimens: 50, dataAsOf: "2026-12-01" };
 

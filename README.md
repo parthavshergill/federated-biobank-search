@@ -35,11 +35,22 @@ database in `TEST_DATABASE_URL` and are skipped without it. CI runs everything.
 
 ## The three hospitals
 
-| Site | Patients | Specimens in the native data | Native data |
-| --- | --- | --- | --- |
-| `academic` | 60,000 | 1.33M | OMOP-like warehouse and a lab system export, Parquet |
-| `regional` | 100,000 | 227,000 | FHIR NDJSON and an inventory CSV |
-| `cancer-center` | 25,000 | 108,500 | Tumor registry CSV and a freezer inventory |
+| Site | Patients | Specimens in the native data | Native data | Doesn't record |
+| --- | --- | --- | --- | --- |
+| `academic` | 60,000 | 1.34M | OMOP-like warehouse and a lab system export, Parquet | Hours to processing |
+| `regional` | 100,000 | 238,000 | FHIR NDJSON and an inventory CSV | Healthy donors, smoking, body site, volume, handling, analyses done, some lab tests |
+| `cancer-center` | 25,000 | 107,000 | Tumor registry CSV and a freezer inventory | Anything but cancer and its treatment, and healthy donors |
+
+Between them they cover 19 diseases and healthy donors. `tools/dev/patients.sql` makes the people,
+`sites/<id>/synth.json` says how many and with what, and `sites/<id>/synth.sql` writes them out the
+way that hospital's systems would.
+
+## What a question can ask
+
+`packages/contracts/src/query.ts` defines it. Patients: sex, and any diagnosis, treatment, procedure,
+measurement or observation they have or lack. Specimens: type, body site, before or after any such event,
+age at collection, volume, handling, and analyses already done. To add a disease, drug or test, add it to
+`apps/site/schema/vocabulary.sql` and `apps/search/src/vocabulary.ts`. No code changes.
 
 ## What a hospital protects, and how
 
@@ -116,7 +127,7 @@ code ever names a hospital.
 - Researcher sign-in in the hub itself. The Cloudflare deployment can use Cloudflare Access, off for now. Anywhere else, put a login in front.
 - A privacy budget per researcher, which needs a login first. The demo hospitals have no budget at all, so someone who asks hundreds of overlapping questions can still average the noise away.
 - Checking a question's stated purpose against each patient's consent. Consent is yes or no today.
-- Charts in answers, and anything a hospital could say beyond counts: volume, handling, terms, price.
+- Charts in answers, and anything a hospital could say beyond three counts: breakdowns, terms, prices of add-ons.
 - Matching the same patient across hospitals. Totals say "up to" for that reason.
 
 Why things are the way they are: [docs/decisions.md](docs/decisions.md).

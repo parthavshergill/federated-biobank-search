@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { DIAGNOSES, SPECIMEN_TYPES } from "@fbs/search/vocabulary";
+import { BODY_SITES, EVENTS, SPECIMEN_TYPES } from "@fbs/search/vocabulary";
 
 const root = join(import.meta.dirname, "../../..");
 const text = (path: string) => readFileSync(join(root, path), "utf8");
@@ -28,7 +28,20 @@ test("platform code never names a hospital", () => {
   }
 });
 
-test("search offers exactly the codes that sites know", () => {
-  const known = [...text("apps/site/schema/vocabulary.sql").matchAll(/\(\d+, '([^']+)',\s+'SNOMED', '(\d+)'\)/g)].map(([, name, code]) => [code, name]);
-  assert.deepEqual({ ...DIAGNOSES, ...SPECIMEN_TYPES }, Object.fromEntries(known));
+test("search offers exactly the codes that sites know, as the same kind of thing", () => {
+  const known = [...text("apps/site/schema/vocabulary.sql").matchAll(/\(\d+,\s+'((?:[^']|'')+)',\s+'([^']+)',\s+'(\w+)',\s+'([\d-]+)'\)/g)]
+    .map(([, name, domain, system, code]) => `${domain} ${system} ${code} ${name!.replaceAll("''", "'")}`);
+  const domains = { diagnosis: "Condition", treatment: "Drug", procedure: "Procedure", measurement: "Measurement", observation: "Observation" };
+  const offered = [
+    ...Object.entries(EVENTS).map(([type, list]) => [domains[type as keyof typeof domains], list] as const),
+    ["Specimen", SPECIMEN_TYPES] as const, ["Spec Anatomic Site", BODY_SITES] as const,
+  ].flatMap(([domain, list]) => list.map((e) => `${domain} ${e.system} ${e.code} ${e.name}`));
+  assert.deepEqual(offered.toSorted(), known.toSorted());
+});
+
+test("search states the units that sites store", () => {
+  const sql = text("apps/site/schema/vocabulary.sql");
+  const units = sql.slice(sql.indexOf("INSERT INTO measurement_unit")).match(/^[^;]+/)![0];
+  const stored = [...units.matchAll(/\((\d+), '([^']+)'\)/g)].map(([, id, unit]) => `${sql.match(new RegExp(`\\(${id},.*'([\\d-]+)'\\)`))![1]} ${unit}`);
+  assert.deepEqual(EVENTS.measurement.flatMap((e) => (e.unit ? [`${e.code} ${e.unit}`] : [])).toSorted(), stored.toSorted());
 });

@@ -29,30 +29,49 @@ CREATE TEMP TABLE new_specimen AS
 
 INSERT INTO store.concept FROM concept;
 INSERT INTO store.concept_ancestor FROM concept_ancestor;
+INSERT INTO store.measurement_unit FROM measurement_unit;
 INSERT INTO store.cdm_source FROM cdm_source;
 
 -- Sorted by the random ids, so row order says nothing either. One offset per
 -- person keeps before, after and the days between.
-INSERT INTO store.person SELECT person_id FROM new_person ORDER BY 1;
-CREATE TEMP TABLE new_condition AS
-  SELECT c.condition_occurrence_id AS old_id, row_number() OVER (ORDER BY n.person_id, c.condition_start_date, c.condition_concept_id) AS id,
-         n.person_id, c.condition_concept_id, c.condition_start_date - n.days_back AS condition_start_date
-  FROM condition_occurrence c JOIN new_person n ON n.old_id = c.person_id;
-INSERT INTO store.condition_occurrence SELECT * EXCLUDE (old_id) FROM new_condition ORDER BY id;
+INSERT INTO store.person
+  SELECT n.person_id, p.gender_concept_id FROM person p JOIN new_person n ON n.old_id = p.person_id ORDER BY 1;
+INSERT INTO store.condition_occurrence
+  SELECT row_number() OVER (), * FROM (
+    SELECT n.person_id, c.condition_concept_id, c.condition_start_date - n.days_back
+    FROM condition_occurrence c JOIN new_person n ON n.old_id = c.person_id ORDER BY ALL);
+INSERT INTO store.drug_exposure
+  SELECT row_number() OVER (), * FROM (
+    SELECT n.person_id, d.drug_concept_id, d.drug_exposure_start_date - n.days_back
+    FROM drug_exposure d JOIN new_person n ON n.old_id = d.person_id ORDER BY ALL);
+INSERT INTO store.procedure_occurrence
+  SELECT row_number() OVER (), * FROM (
+    SELECT n.person_id, p.procedure_concept_id, p.procedure_date - n.days_back
+    FROM procedure_occurrence p JOIN new_person n ON n.old_id = p.person_id ORDER BY ALL);
 INSERT INTO store.measurement
-  SELECT row_number() OVER (ORDER BY n.person_id, m.measurement_date, m.measurement_concept_id), n.person_id, m.measurement_concept_id,
-         m.measurement_date - n.days_back, c.id
-  FROM measurement m JOIN new_person n ON n.old_id = m.person_id
-  LEFT JOIN new_condition c ON c.old_id = m.modifier_of_event_id;
+  SELECT row_number() OVER (), * FROM (
+    SELECT n.person_id, m.measurement_concept_id, m.measurement_date - n.days_back, m.value_as_number, m.value_as_concept_id
+    FROM measurement m JOIN new_person n ON n.old_id = m.person_id ORDER BY ALL);
+INSERT INTO store.observation
+  SELECT row_number() OVER (), * FROM (
+    SELECT n.person_id, o.observation_concept_id, o.observation_date - n.days_back
+    FROM observation o JOIN new_person n ON n.old_id = o.person_id ORDER BY ALL);
 INSERT INTO store.specimen
-  SELECT ns.specimen_id, np.person_id, s.specimen_concept_id, s.specimen_date - np.days_back
+  SELECT ns.specimen_id, np.person_id, s.specimen_concept_id, s.specimen_date - np.days_back, s.anatomic_site_concept_id
   FROM specimen s JOIN new_specimen ns ON ns.old_id = s.specimen_id JOIN new_person np ON np.old_id = s.person_id
   ORDER BY 1;
+-- Birth dates stop here. Ages of 90 and over are grouped, because they are rare enough to identify someone.
 INSERT INTO store.specimen_inventory
-  SELECT ns.specimen_id, parent.specimen_id, i.is_available
+  SELECT ns.specimen_id, parent.specimen_id, i.is_available, least(date_sub('year', p.birth_date, s.specimen_date), 90),
+         i.volume_ml, i.freeze_thaw_cycles, i.hours_to_processing
   FROM specimen_inventory i JOIN new_specimen ns ON ns.old_id = i.specimen_id
+  JOIN specimen s ON s.specimen_id = i.specimen_id JOIN person p USING (person_id)
   LEFT JOIN new_specimen parent ON parent.old_id = i.parent_specimen_id
   ORDER BY 1;
+INSERT INTO store.specimen_analysis
+  SELECT ns.specimen_id, a.analysis
+  FROM specimen_analysis a JOIN new_specimen ns ON ns.old_id = a.specimen_id
+  ORDER BY ALL;
 INSERT INTO store.specimen_consent
   SELECT ns.specimen_id, c.basis, c.checked_on
   FROM specimen_consent c JOIN new_specimen ns ON ns.old_id = c.specimen_id

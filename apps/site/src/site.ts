@@ -5,7 +5,7 @@ import { TemporaryError, type Answerer } from "./agent.ts";
 import { COUNTS_PER_ANSWER, release } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
 import { normalize, type Ledger, type Noise } from "./privacy.ts";
-import { hasUnknownCode, KNOWN_CODE_SQL, runQuery, runQueryInSteps } from "./runner.ts";
+import { CODE_CHECK_SQL, hasUnansweredCode, runQuery, runQueryInSteps } from "./runner.ts";
 import { untraced, type Step } from "./tracer.ts";
 
 /** DuckDB problems that can pass: a busy machine, or a store file being replaced. */
@@ -72,7 +72,7 @@ export class Site implements Answerer {
 
   get manifest(): SiteManifest {
     const { name, capabilities } = this.#pack;
-    return { contractVersion: 1, name, capabilities, dataAsOf: this.#dataAsOf };
+    return { contractVersion: 2, name, capabilities, dataAsOf: this.#dataAsOf };
   }
 
   async answer(query: Query, step?: Step): Promise<SiteAnswer> {
@@ -88,7 +88,7 @@ export class Site implements Answerer {
     const missing = missingCapabilities(query, this.#pack.capabilities);
     if (missing.length > 0) return { status: "cannot-answer", missing };
     const trace = step ?? untraced;
-    if (await trace("codes", "sql", KNOWN_CODE_SQL, () => hasUnknownCode(this.#db, query))) return { status: "cannot-answer", missing: ["code"] };
+    if (await trace("codes", "sql", CODE_CHECK_SQL, () => hasUnansweredCode(this.#db, query, this.#pack.recordsOnly))) return { status: "cannot-answer", missing: ["code"] };
     const rules = this.#pack.release;
     const { epsilon, minCount, maxSpecimensPerPatient } = rules;
     const question = `${this.#buildId} ${normalize(query)}`;

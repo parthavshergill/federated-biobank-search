@@ -28,6 +28,8 @@ export function createSearchApp({ model, limiter, visitor, ...config }: SearchAp
 
   app.post("/api/search", async (c) => {
     const ask = Ask.safeParse(await c.req.json().catch(() => undefined));
+    // A page left open since before the query format changed sends queries we no longer read.
+    if (ask.error?.issues.some((i) => i.path[0] === "history")) return c.json({ error: "This conversation is out of date. Please reload the page to start a new search." }, 400);
     if (!ask.success) return c.json({ error: z.prettifyError(ask.error) }, 400);
     if (!model) return c.json({ error: "Search is not switched on yet." }, 503);
     const allowed = await limiter.take(visitor(c.req.raw));

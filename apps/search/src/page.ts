@@ -137,7 +137,7 @@ export const page = `<!doctype html>
 <p class="hidden" role="status"></p>
 <form>
   <label class="hidden" for="question">Question</label>
-  <textarea id="question" rows="1" maxlength="1000" required autofocus placeholder="Which breast cancer patients have plasma from before and after metastasis?"></textarea>
+  <textarea id="question" rows="1" maxlength="1000" required autofocus placeholder="Which type 2 diabetes patients have plasma from before and after starting semaglutide?"></textarea>
   <button>Ask</button>
 </form>
 <footer>All data is synthetic. Questions go to an AI model, so leave out patient details.</footer>
