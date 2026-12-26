@@ -17,7 +17,11 @@ export const SiteAnswer = z.discriminatedUnion("status", [
     dataAsOf: z.iso.date(),
   }),
   z.strictObject({ status: z.literal("too-few"), dataAsOf: z.iso.date() }),
-  z.strictObject({ status: z.literal("cannot-answer"), missing: z.array(Capability).min(1) }),
+  z.strictObject({
+    status: z.literal("cannot-answer"),
+    /** "code" means the site's vocabulary has no such code, so a zero would mislead. */
+    missing: z.array(z.enum([...Capability.options, "code"])).min(1),
+  }),
   z.strictObject({ status: z.literal("declined") }),
   z.strictObject({ status: z.literal("failed") }),
 ]);

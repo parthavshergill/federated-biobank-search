@@ -1,0 +1,6 @@
+{
+  "siteId": "academic",
+  "name": "Large academic system",
+  "capabilities": ["diagnosis", "specimen-type", "specimen-date", "distant-metastasis-date"],
+  "release": { "minCount": 10 }
+}

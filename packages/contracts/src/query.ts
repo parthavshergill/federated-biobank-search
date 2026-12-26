@@ -1,9 +1,13 @@
 import { z } from "zod";
 
-/** A standard medical code. Local hospital codes never appear in a question. */
+/**
+ * A standard medical code. Local hospital codes never appear in a question.
+ * SNOMED covers diagnoses and specimen types; add LOINC with biomarkers and
+ * RxNorm with treatments.
+ */
 export const Code = z.strictObject({
-  system: z.enum(["SNOMED", "LOINC", "ICD10CM", "RxNorm"]),
-  code: z.string().regex(/^[A-Za-z0-9.-]{1,20}$/),
+  system: z.enum(["SNOMED"]),
+  code: z.string().regex(/^[0-9]{6,18}$/),
 });
 export type Code = z.infer<typeof Code>;
 
