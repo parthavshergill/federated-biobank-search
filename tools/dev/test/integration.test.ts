@@ -13,6 +13,7 @@ import type { AuditEntry } from "@fbs/site/audit";
 import { buildStore } from "@fbs/site/build";
 import { httpHubClient } from "@fbs/site/hub-client";
 import { loadPack } from "@fbs/site/pack";
+import { keyedNoise, noLedger } from "@fbs/site/privacy";
 import { Site } from "@fbs/site/site";
 import { generate } from "../data.ts";
 
@@ -40,14 +41,14 @@ test("every site pack builds, connects and answers through the real hub and agen
     const nativeDir = join(dir, siteId);
     const storePath = join(dir, `${siteId}.duckdb`);
     await generate(siteId, 2_000, nativeDir);
-    await buildStore({ packDir, nativeDir, storePath });
+    await buildStore({ packDir, nativeDir, storePath, linkPath: join(dir, `${siteId}.link`) });
     const pack = await loadPack(packDir);
     assert.equal(pack.siteId, siteId);
     return {
       siteId, hubPublicKey: publicKey, clock: systemClock, traceTimer: () => performance.now(),
-      answerer: await Site.openFile(storePath, pack),
+      answerer: await Site.openFile(storePath, pack, { noise: keyedNoise(siteId), ledger: noLedger }),
       hub: httpHubClient({ url: "http://hub", token: `token-${siteId}`, stop: stop.signal, fetch: (url, init) => app.request(url, init) }),
-      audit: { append: async (entry: AuditEntry) => void audited.push(`${siteId} ${"reply" in entry ? entry.reply.status : "trace" in entry ? "trace" : entry.refused}`) },
+      audit: { append: async (entry: AuditEntry) => void audited.push(`${siteId} ${"reply" in entry ? entry.reply.status : "trace" in entry ? "trace" : "other"}`) },
     };
   }));
   const running = agents.map((agent) => runAgent(agent, stop.signal));

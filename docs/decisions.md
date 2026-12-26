@@ -18,6 +18,34 @@ Loading an Athena export replaces `vocabulary.sql`. Questions carry codes, not i
 
 **Mapping is SQL.** Hospital data teams can read and review it.
 
+**Consent and de-identification happen before the store exists.** The pipeline maps native data in
+memory, drops specimens without permission, then writes a store with random ids and shifted dates.
+Questions can only reach that store. One shift per patient keeps the time between their events
+exact, so "before" and "after" still work. The key back to the hospital's ids is a separate file
+that the question-answering process never reads. Keeping it means ids stay the same after a refresh.
+
+**Counts are differentially private.** A minimum count alone fails: asking two overlapping questions
+and subtracting gave us 21 of 29 hidden counts. Now each count gets two-sided geometric noise, sized so
+that one patient's presence hardly changes the odds of any answer, and is then rounded. Hiding small groups
+looks only at the noisy count, so a true zero also reads as "too few". One patient adds at most
+`maxSpecimensPerPatient` to a specimen count, because the noise must cover the most they could add.
+At `epsilon` 0.5, 95 in 100 patient counts are within 6 before rounding.
+
+- *Same question, same noise.* The noise is keyed by a site secret, the question and the build of the
+  data, so repeating or reordering a question gives nothing new.
+- *An answer is three counts*, so it costs three times `epsilon`: 1.5 at the demo setting.
+- *The guarantee holds up to a total.* `budget` caps what one build of the data can give away, over all
+  questioners. Without it, noise only slows an attacker: averaging many overlapping questions
+  recovered a hidden count 7% of the time with 2 questions, 23% with 20 and 78% with 400. Guessing gets 10%.
+- *The demo hospitals have no budget*, because the site is public and any visitor could use it up. Their
+  patients are made up. A site without `"synthetic": true` refuses to start without one.
+- *Not covered:* a patient seen at two hospitals is protected at each one, not across them. Traces and
+  answer times aren't noisy, which is why only synthetic sites send traces. A refresh makes new noise and
+  charges the budget again.
+- *A small sampler of our own, not a library.* We found no maintained one for TypeScript. In a side-by-side
+  sample ours matched OpenDP's distribution, but it uses ordinary floating point and nobody has audited it.
+  Replace or audit it before real data.
+
 **TypeScript everywhere, checked at runtime.** Hub and site are deployed at
 different times by different people, so shared types alone prove nothing. Both
 ends parse every message and reject unknown keys.
@@ -67,6 +95,10 @@ sites no internet access. In compose, Docker networks do the same job.
 **Cloudflare site images carry their data.** Containers there have no volumes and
 lose their disk on restart, so the synthetic store is built into the image. Real
 hospitals mount theirs.
+
+**Audit logs on Cloudflare go to R2.** For the same reason, a file would vanish when a container sleeps.
+Each entry is its own object under the hospital's name, written before the reply leaves. The container
+reaches only its own hospital's log, through the Worker, and holds no R2 key. Elsewhere it is a file on a volume.
 
 **The model never writes a figure.** It writes a reference such as `[[1.academic.patients]]`,
 and our code puts in the hospital's number and its citation. A draft with a typed-out number

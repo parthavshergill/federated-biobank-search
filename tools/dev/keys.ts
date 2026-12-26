@@ -19,6 +19,9 @@ if (!has("HUB_PRIVATE_KEY")) {
 for (const id of readdirSync(join(root, "sites"))) {
   const name = `${id.toUpperCase().replaceAll("-", "_")}_TOKEN`;
   if (!has(name)) lines.push(`${name}=${randomBytes(24).toString("hex")}`);
+  // Seeds the hospital's privacy noise. Only that hospital may know it.
+  const noise = name.replace(/TOKEN$/, "NOISE_SECRET");
+  if (!has(noise)) lines.push(`${noise}=${randomBytes(32).toString("hex")}`);
 }
 // The hub takes every token in one setting.
 const tokens = readdirSync(join(root, "sites")).map((id) => {

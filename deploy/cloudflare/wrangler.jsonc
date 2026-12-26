@@ -11,6 +11,9 @@
   "vars": { "REQUIRE_LOGIN": false },
   "secrets": { "required": ["HUB_PRIVATE_KEY", "HUB_PUBLIC_KEY", "SITES"] },
   "d1_databases": [{ "binding": "DB", "database_name": "federated-biobank-search" }],
+  // Each hospital's audit log, under its site id. Container disks don't last. Before
+  // real data goes in, give every hospital its own bucket, with a lock on deletes.
+  "r2_buckets": [{ "binding": "AUDIT", "bucket_name": "federated-biobank-search-audit" }],
   // One image per hospital, named by its site id. A new hospital is one more image.
   "containers": [
     {

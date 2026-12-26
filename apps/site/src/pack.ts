@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { Capability } from "@fbs/contracts";
+import { Capability, SMALLEST_COUNT } from "@fbs/contracts";
 import { z } from "zod";
 
 /** site.json: the per-hospital settings that sit beside mapping.sql in a site pack. */
@@ -14,9 +14,21 @@ const SitePack = z.strictObject({
    */
   synthetic: z.boolean().default(false),
   release: z.strictObject({
-    /** Counts from 1 up to one below this are reported as "too few". */
-    minCount: z.int().min(1),
+    /** Privacy per count: smaller means more noise. At 0.5, 95 in 100 patient counts are within 6. */
+    epsilon: z.number().positive().max(1),
+    /** A noisy patient count below this is reported as "too few". */
+    minCount: z.int().min(SMALLEST_COUNT),
+    /** Specimens beyond this many from one patient are not counted. Noise grows with it. */
+    maxSpecimensPerPatient: z.int().min(1),
+    /** Total epsilon this hospital will ever spend. null means no limit, for synthetic data only. */
+    budget: z.number().positive().nullable(),
+  }).refine(({ epsilon, minCount }) => Math.exp(-epsilon * (minCount - 10)) / (1 + Math.exp(-epsilon)) <= 0.01, {
+    message: "minCount is too low for this epsilon: a group of 10 would be shown more than 1 time in 100",
+    path: ["minCount"],
   }),
+}).refine(({ synthetic, release }) => synthetic || release.budget !== null, {
+  message: "real data needs a privacy budget",
+  path: ["release", "budget"],
 });
 export type SitePack = z.infer<typeof SitePack>;
 

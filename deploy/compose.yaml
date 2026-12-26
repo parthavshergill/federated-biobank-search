@@ -6,11 +6,13 @@ x-site: &site
   image: fbs-site
   build: { context: .., dockerfile: deploy/site.Dockerfile }
 
-# Runs a hospital's mapping once: native data in, canonical store out.
+# The hospital's data pipeline: native data in, de-identified store out. Only this
+# container sees native data and the link back to it. Run it again to refresh, e.g.
+# docker compose run --rm academic-build. The site worker picks up the new store.
 x-build: &build
   <<: *site
   command: [node, apps/site/src/main.ts, build]
-  environment: { PACK_DIR: /pack, NATIVE_DIR: /native, STORE_PATH: /store/store.duckdb }
+  environment: { PACK_DIR: /pack, NATIVE_DIR: /native, STORE_PATH: /store/store.duckdb, LINK_PATH: /link/link.duckdb, AUDIT_PATH: /store/audit.jsonl }
   network_mode: none
 
 x-serve-env: &serve-env
@@ -47,10 +49,10 @@ services:
 
   academic-build:
     <<: *build
-    volumes: [../sites/academic:/pack:ro, ../data/academic/native:/native:ro, academic-store:/store]
+    volumes: [../sites/academic:/pack:ro, ../data/academic/native:/native:ro, academic-store:/store, academic-link:/link]
   academic:
     <<: *site
-    environment: { <<: *serve-env, SITE_TOKEN: "${ACADEMIC_TOKEN}" }
+    environment: { <<: *serve-env, SITE_TOKEN: "${ACADEMIC_TOKEN}", NOISE_SECRET: "${ACADEMIC_NOISE_SECRET}" }
     volumes: [../sites/academic:/pack:ro, academic-store:/store]
     networks: [academic]
     depends_on:
@@ -59,10 +61,10 @@ services:
 
   regional-build:
     <<: *build
-    volumes: [../sites/regional:/pack:ro, ../data/regional/native:/native:ro, regional-store:/store]
+    volumes: [../sites/regional:/pack:ro, ../data/regional/native:/native:ro, regional-store:/store, regional-link:/link]
   regional:
     <<: *site
-    environment: { <<: *serve-env, SITE_TOKEN: "${REGIONAL_TOKEN}" }
+    environment: { <<: *serve-env, SITE_TOKEN: "${REGIONAL_TOKEN}", NOISE_SECRET: "${REGIONAL_NOISE_SECRET}" }
     volumes: [../sites/regional:/pack:ro, regional-store:/store]
     networks: [regional]
     depends_on:
@@ -71,10 +73,10 @@ services:
 
   cancer-center-build:
     <<: *build
-    volumes: [../sites/cancer-center:/pack:ro, ../data/cancer-center/native:/native:ro, cancer-center-store:/store]
+    volumes: [../sites/cancer-center:/pack:ro, ../data/cancer-center/native:/native:ro, cancer-center-store:/store, cancer-center-link:/link]
   cancer-center:
     <<: *site
-    environment: { <<: *serve-env, SITE_TOKEN: "${CANCER_CENTER_TOKEN}" }
+    environment: { <<: *serve-env, SITE_TOKEN: "${CANCER_CENTER_TOKEN}", NOISE_SECRET: "${CANCER_CENTER_NOISE_SECRET}" }
     volumes: [../sites/cancer-center:/pack:ro, cancer-center-store:/store]
     networks: [cancer-center]
     depends_on:
@@ -83,8 +85,11 @@ services:
 
 volumes:
   academic-store:
+  academic-link:
   regional-store:
+  regional-link:
   cancer-center-store:
+  cancer-center-link:
 
 networks:
   central:

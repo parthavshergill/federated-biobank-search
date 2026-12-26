@@ -1,7 +1,7 @@
 # Federated biobank search
 
 Ask one question across hospital biobanks and see how many matching patients and
-specimens each one holds. Hospitals collect questions and send back counts.
+specimens each one holds. Hospitals collect questions and send back approximate counts.
 Patient rows never leave them. All data here is synthetic.
 
 ## Layout
@@ -10,7 +10,7 @@ Patient rows never leave them. All data here is synthetic.
 | --- | --- |
 | `packages/contracts` | The question, answer, manifest and signed task. All that hub and site share |
 | `apps/hub` | Takes questions, holds one mailbox per site, adds up answers, and serves the dev console. State behind a `DataStore` |
-| `apps/site` | Runs in each hospital: collects questions, runs them on a local DuckDB file, applies the release gate |
+| `apps/site` | Runs in each hospital. `build` is the data pipeline: map, keep permitted specimens, de-identify, check. `serve` answers questions from the result, through the release gate |
 | `apps/search` | The plain-language search page. A client of the hub like any other |
 | `sites/<id>` | A site pack: settings, the SQL mapping from native data to the canonical store, and fake native data |
 | `tools/dev` | Local keys, fake data and a command-line question. Not in any image |
@@ -35,23 +35,34 @@ database in `TEST_DATABASE_URL` and are skipped without it. CI runs everything.
 
 ## The three hospitals
 
-| Site | Patients | Specimens | Native data |
+| Site | Patients | Specimens in the native data | Native data |
 | --- | --- | --- | --- |
 | `academic` | 60,000 | 1.33M | OMOP-like warehouse and a lab system export, Parquet |
 | `regional` | 100,000 | 227,000 | FHIR NDJSON and an inventory CSV |
 | `cancer-center` | 25,000 | 108,500 | Tumor registry CSV and a freezer inventory |
 
+## What a hospital protects, and how
+
+- **Consent.** `build` keeps only specimens the mapping marks as permitted, and logs how many it withheld. Run it again
+  to pick up withdrawals. A running site moves to the new store at its next question.
+- **De-identification.** The store has random patient and specimen ids, and each patient's dates are moved back by the
+  same 1 to 365 days. The key back to the hospital's own ids goes to `LINK_PATH`, which `serve` never reads.
+- **Noise.** Every count gets differentially private noise, then is rounded to 10. Settings are under `release` in `site.json`.
+- **Audit.** Each site logs every question, reply, refusal and data load.
+
+The noise has limits. Read "Counts are differentially private" in [docs/decisions.md](docs/decisions.md) before using real data.
+
 ## Deploy to Cloudflare
 
 Needs a Workers Paid account and Docker. The token needs edit rights for Workers
-Scripts, Containers and D1.
+Scripts, Containers, D1 and R2.
 
 ```sh
 export CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=...
 pnpm deploy:cloudflare              # add --dry-run to build without deploying
 ```
 
-This creates the D1 database if it is missing, applies `deploy/cloudflare/migrations`,
+This creates the D1 database and the R2 bucket for hospital audit logs if they are missing, applies `deploy/cloudflare/migrations`,
 builds the hospital images and deploys. Each deploy makes new signing keys and site
 tokens, and restarts the containers. Containers sleep when idle, so the first
 question after a quiet spell takes longer.
@@ -78,7 +89,9 @@ storage, clock, HTTP, audit log and the thing that answers questions.
 | Interface | Implementations |
 | --- | --- |
 | `DataStore` (`apps/hub/src/store.ts`) | memory, Postgres, D1 |
-| `HubClient`, `AuditLog`, `Answerer` (`apps/site/src`) | HTTP, file, DuckDB |
+| `HubClient`, `Answerer` (`apps/site/src`) | HTTP, DuckDB |
+| `AuditLog` (`apps/site/src/audit.ts`) | file, HTTP (R2 on Cloudflare) |
+| `Noise`, `Ledger` (`apps/site/src/privacy.ts`) | keyed by a site secret, file |
 | `Doorbell` (`apps/hub/src/doorbell.ts`) | one process, Durable Object |
 | `Model`, `HubClient`, `Limiter` (`apps/search/src`) | Claude, HTTP, memory and Durable Object |
 | `Clock` (`packages/contracts`) | system |
@@ -101,7 +114,8 @@ code ever names a hospital.
 ## Not built yet
 
 - Researcher sign-in in the hub itself. The Cloudflare deployment can use Cloudflare Access, off for now. Anywhere else, put a login in front.
-- Privacy rules beyond a minimum count. Repeated, slightly different questions can still reveal a small group.
+- A privacy budget per researcher, which needs a login first. The demo hospitals have no budget at all, so someone who asks hundreds of overlapping questions can still average the noise away.
+- Checking a question's stated purpose against each patient's consent. Consent is yes or no today.
 - Charts in answers, and anything a hospital could say beyond counts: volume, handling, terms, price.
 - Matching the same patient across hospitals. Totals say "up to" for that reason.
 

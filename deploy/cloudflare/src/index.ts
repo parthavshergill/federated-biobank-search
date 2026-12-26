@@ -1,5 +1,5 @@
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
-import { createPrivateKey } from "node:crypto";
+import { createPrivateKey, randomBytes, randomUUID } from "node:crypto";
 import { systemClock } from "@fbs/contracts";
 import { createApp } from "@fbs/hub/app";
 import { memoryDoorbell, type Doorbell } from "@fbs/hub/doorbell";
@@ -70,6 +70,16 @@ export class HubGateway extends WorkerEntrypoint<Env> {
   }
 }
 
+/** The other host a container can reach: its own hospital's audit log. Entries can be added, not read or changed. */
+export class HospitalAudit extends WorkerEntrypoint<Env, { siteId: string }> {
+  override async fetch(request: Request): Promise<Response> {
+    if (request.method !== "POST") return new Response(null, { status: 405 });
+    const key = `${this.ctx.props.siteId}/${new Date().toISOString()}-${randomUUID()}.json`;
+    await this.env.AUDIT.put(key, await request.text(), { httpMetadata: { contentType: "application/json" } });
+    return new Response(null, { status: 204 });
+  }
+}
+
 /** One hospital's container. The object's name is the site id. */
 export class Hospital extends DurableObject<Env> {
   async wake(): Promise<void> {
@@ -83,11 +93,15 @@ export class Hospital extends DurableObject<Env> {
       if (container.running && storage.kv.get("version") !== this.env.VERSION.id) await container.destroy();
       if (!container.running) {
         await container.interceptOutboundHttp("hub", this.ctx.exports.HubGateway);
+        await container.interceptOutboundHttp("audit", this.ctx.exports.HospitalAudit({ props: { siteId: id.name! } }));
+        // Kept for good: a new secret would mean new noise, and two noisy answers say more than one.
+        let noiseSecret = storage.kv.get<string>("noiseSecret");
+        if (!noiseSecret) storage.kv.put("noiseSecret", noiseSecret = randomBytes(32).toString("hex"));
         container.start({
           image,
           instance: "basic",
           enableInternet: false,
-          env: { HUB_URL: "http://hub", HUB_PUBLIC_KEY: this.env.HUB_PUBLIC_KEY, SITE_TOKEN: token },
+          env: { HUB_URL: "http://hub", HUB_PUBLIC_KEY: this.env.HUB_PUBLIC_KEY, SITE_TOKEN: token, NOISE_SECRET: noiseSecret },
         });
         storage.kv.put("version", this.env.VERSION.id);
       }
