@@ -72,8 +72,8 @@ three groups (one for sex). Noise three times as strong on every group then cove
 single `epsilon`. So an answer with a breakdown costs four instead of three.
 
 - *Groups are a fixed list in code*, and every one comes back. Which groups exist would otherwise be a fact about patients.
-- *The three groups are those where the patient has the most specimens*, judged from that patient alone. So groups
-  read low for patients with many samples, and they don't add up to the patient count.
+- *A patient in more than three is counted in three picked by hash*, which depends on nobody else. So groups read
+  low where patients have many samples, evenly rather than favoring some groups, and they don't add up to the patient count.
 - *Small groups need a higher bar*: about 40 patients instead of 20, because stronger noise lifts more small groups past it.
 - *The main counts ignore the breakdown.* Their noise and charge are the same with any breakdown or none. Otherwise
   each breakdown would be another noisy look at the same count.

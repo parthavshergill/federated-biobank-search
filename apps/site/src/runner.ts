@@ -132,21 +132,22 @@ const SPLITS: Record<Breakdown, string> = {
 };
 
 /**
- * Patients per group. A patient in too many groups stays in those where they have
- * the most specimens. That choice looks at nobody else, or the noise wouldn't cover it.
+ * Patients per group. A patient in too many groups stays in a few picked by
+ * hash, so that no group reads low more than another. The pick looks at nobody else,
+ * or the noise wouldn't cover it.
  */
 export function breakdownSql(by: Breakdown, dataAsOf: string): string {
   const groups = breakdownGroups(by, dataAsOf);
   return `
     SELECT value, count(*)::INT AS patients
     FROM (
-      SELECT m.person_id, CASE WHEN ${SPLITS[by]} IN (${groups.map((g) => `'${g}'`).join(", ")}) THEN ${SPLITS[by]} ELSE '${groups.at(-1)}' END AS value, count(*) AS n
+      SELECT m.person_id, CASE WHEN ${SPLITS[by]} IN (${groups.map((g) => `'${g}'`).join(", ")}) THEN ${SPLITS[by]} ELSE '${groups.at(-1)}' END AS value
       FROM matched_specimens m
       JOIN specimen s USING (specimen_id)
       JOIN specimen_inventory inv USING (specimen_id)
       JOIN person p ON p.person_id = m.person_id
       GROUP BY 1, 2
-      QUALIFY row_number() OVER (PARTITION BY m.person_id ORDER BY n DESC, value) <= ${GROUPS_PER_PATIENT[by]})
+      QUALIFY row_number() OVER (PARTITION BY m.person_id ORDER BY hash(m.person_id, value)) <= ${GROUPS_PER_PATIENT[by]})
     GROUP BY value`;
 }
 const groupCounts = async (db: DuckDBConnection, sql: string, params: Param[]) =>

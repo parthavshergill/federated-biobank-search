@@ -183,14 +183,17 @@ test("one patient adds only so many specimens", async () => {
 
 test("a breakdown counts patients per group, each in only so many", async () => {
   const { db } = await openSite([
-    // Five years. The three with the most specimens stay, and earlier years win a tie.
+    // Five years, of which three count.
     ...["2016", "2017", "2018", "2019", "2020", "2020"].map((year, i) => ({ id: i + 1, person: 1, on: `${year}-05-01`, age: 40 + i })),
     { id: 10, person: 3, on: "2020-01-01", age: 90 },
     { id: 11, person: 5, on: "1999-01-01" },
     { id: 12, person: 5, on: "1998-01-01", type: serum.code },
   ]);
   const split = async (by: Breakdown, query = ask({ types: [snomed("123038009")] })) => Object.fromEntries([...await runBreakdown(db, query, by, "2026-12-01")].sort());
-  assert.deepEqual(await split("collection-year"), { 2016: 1, 2017: 1, 2020: 2, earlier: 1 });
+  const mine = await split("collection-year", ask({}, { has: [breast] }));
+  assert.equal(Object.keys(mine).length, 3);
+  assert.deepEqual(await split("collection-year", ask({}, { has: [breast] })), mine);
+  assert.deepEqual(await split("collection-year", ask({}, { has: [event("observation", snomed("102512003"))] })), { earlier: 1 });
   assert.deepEqual(await split("donor-age"), { "40-49": 1, "90+": 1, "not recorded": 1 });
   assert.deepEqual(await split("sex"), { female: 1, male: 1, "not recorded": 1 });
   assert.deepEqual(await split("specimen-type"), { [plasma.code]: 3, [serum.code]: 1 });
