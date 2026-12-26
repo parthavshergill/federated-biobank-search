@@ -12,6 +12,10 @@
     "measurement": [{ "system": "SNOMED", "code": "399409002" }, { "system": "LOINC", "code": "16112-5" }],
     "observation": [{ "system": "SNOMED", "code": "102512003" }]
   },
+  "addOns": [
+    { "id": "wes", "name": "Whole exome sequencing", "description": "Tumor exome at 200x, with variant calls.", "analysis": "whole-exome-sequencing", "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }], "priceUsd": 390, "per": "specimen", "turnaroundDays": 30 },
+    { "id": "pathology-review", "name": "Pathology review", "description": "A pathologist confirms the diagnosis and estimates tumor content.", "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }], "priceUsd": 60, "per": "specimen", "turnaroundDays": 10 }
+  ],
   "synthetic": true,
   "release": { "epsilon": 0.5, "minCount": 20, "maxSpecimensPerPatient": 6, "budget": null }
 }

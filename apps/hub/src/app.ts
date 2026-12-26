@@ -14,6 +14,8 @@ export function createApp(config: HubConfig): Hono {
   app.get("/healthz", (c) => c.text("ok"));
   app.get("/api/sites", async (c) => c.json(await hub.listSites()));
 
+  app.get("/api/add-ons", async (c) => c.json(await hub.listAddOns()));
+
   app.post("/api/queries", async (c) => {
     const request = QueryRequest.safeParse(await c.req.json().catch(() => undefined));
     if (!request.success) return c.json({ error: z.prettifyError(request.error) }, 400);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { summarize, type Query, type SiteResult } from "@fbs/contracts";
+import { summarize, type OfferedAddOn, type Query, type SiteResult } from "@fbs/contracts";
 import type { SearchEvent } from "../src/agent.ts";
 import { problems, render, type Search } from "../src/answer.ts";
 import { createSearchApp, type SearchAppConfig } from "../src/app.ts";
@@ -48,6 +48,15 @@ test("a draft with typed-out figures or dead references is refused", () => {
   assert.equal(wrong("[[1.east.patients]]"), 1);
   assert.equal(wrong("[[1.north.mrn]]"), 1);
   assert.equal(wrong("[[north]]"), 1);
+});
+
+const addOns: OfferedAddOn[] = [{
+  id: "wgs", name: "Genome at 30x", description: "d", priceUsd: 1850, per: "specimen", turnaroundDays: 45, siteId: "north", offeredBy: "North",
+}];
+test("an add-on's price comes from its seller, never from the model", () => {
+  assert.match(render("Genome at 30x: [[addon.north.wgs]].", [], "r1", addOns), /Genome at 30x: \$1,850 per specimen, about 45 days\./);
+  const wrong = (markdown: string) => problems(markdown, [], "", addOns).length;
+  assert.deepEqual([wrong("[[addon.north.wgs]]"), wrong("[[addon.south.wgs]]"), wrong("[[addon.platform.wgs]]"), wrong("It costs $1,850.")], [0, 1, 1, 1]);
 });
 
 test("a query is described in words, every field of it", () => {
@@ -99,6 +108,7 @@ function setup(model: Model | undefined, limits = { perVisitorPerMinute: 100, pe
   let looks = 0;
   const hub: HubClient = {
     ask: async (q) => { asked.push(q); looks = 0; return id; },
+    addOns: async () => addOns,
     result: async () => summarize(id, looks++ === 0 ? [sites[0]!, { siteId: "south", name: "South", status: "retrying" }] : sites),
   };
   const config: SearchAppConfig = { hub, model, clock, limiter: memoryLimiter(clock, limits), visitor: () => "v" };

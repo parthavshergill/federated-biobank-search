@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { before, test } from "node:test";
 import { openTask, type QueryRequest, type QueryResult, type QueryTimeline, type SiteManifest } from "@fbs/contracts";
+import { platformAddOns } from "../src/add-ons.ts";
 import { createApp } from "../src/app.ts";
 import type { SiteStatus } from "../src/hub.ts";
 import { memoryDoorbell } from "../src/doorbell.ts";
@@ -19,7 +20,7 @@ const request: QueryRequest = {
   },
 };
 const manifest = (name: string, dated: boolean): SiteManifest => ({
-  contractVersion: 2, name, dataAsOf: "2026-12-01",
+  contractVersion: 2, name, dataAsOf: "2026-12-01", addOns: [],
   capabilities: ["diagnosis", "specimen-type", "specimen-date", ...(dated ? ["measurement" as const] : [])],
 });
 const answered = { status: "answered", patients: 40, specimens: 90, availableSpecimens: 50, dataAsOf: "2026-12-01" };
@@ -30,7 +31,7 @@ test("hub", async (t) => {
   const clock = { now: () => new Date(now), sleep: async (ms: number) => void (now += ms) };
   const store = memoryStore();
   const sites = { a: "token-a", b: "token-b", c: "token-c", "never-connected": "token-d" };
-  const config = { store, clock, doorbell: memoryDoorbell(clock), signingKey: hub.privateKey, sites, deadlineSeconds: 20, pollSeconds: 0 };
+  const config = { store, clock, doorbell: memoryDoorbell(clock), signingKey: hub.privateKey, sites, addOns: platformAddOns, deadlineSeconds: 20, pollSeconds: 0 };
   const app = createApp(config);
   const call = (method: string, path: string, token?: string, body?: unknown) =>
     app.request(path, {

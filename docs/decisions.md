@@ -21,6 +21,10 @@ one such event, a `measurement`, which is OMOP's place for cancer modifiers.
 **A healthy donor is recorded, not inferred.** Having no diagnosis on file doesn't show that someone is
 healthy, so it is an `observation` the hospital made when it enrolled them.
 
+**What can be ordered is not what is on record.** "Already sequenced" is a fact about a specimen and part of a
+question. "Can be sequenced for a price" is an add-on: a price list entry that a hospital publishes in its
+`site.json`, or the platform in `apps/hub/src/add-ons.ts`. It holds no patient data, so it skips the release gate.
+
 **Hospitals store one unit per test.** Mappings convert, and a question in another unit gets "cannot
 answer". Comparing numbers across units would give a count that looks fine and is wrong.
 

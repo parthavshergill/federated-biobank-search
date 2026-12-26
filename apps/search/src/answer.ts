@@ -1,4 +1,4 @@
-import type { Query, QueryResult, SiteResult } from "@fbs/contracts";
+import type { OfferedAddOn, Query, QueryResult, SiteResult } from "@fbs/contracts";
 import { Marked, Renderer, type Tokens } from "marked";
 import { describe } from "./vocabulary.ts";
 
@@ -18,6 +18,17 @@ export interface Search {
 
 const REFERENCE = /\[\[(\d+)\.([\w-]+)\.([a-z]+)\]\]/;
 const every = () => new RegExp(REFERENCE, "g");
+
+/** An add-on's price and turnaround, as [[addon.academic.wgs-30x]] or [[addon.platform.wgs-30x]]. */
+const ADD_ON = /\[\[addon\.([\w-]+)\.([\w-]+)\]\]/;
+const everyAddOn = () => new RegExp(ADD_ON, "g");
+
+/** Who offers it, as written in a reference. */
+export const sellerId = (addOn: OfferedAddOn) => addOn.siteId ?? "platform";
+function terms(addOns: OfferedAddOn[], seller: string, id: string): string | undefined {
+  const found = addOns.find((a) => sellerId(a) === seller && a.id === id);
+  return found && `$${count(found.priceUsd)} per ${found.per}, about ${found.turnaroundDays} days`;
+}
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const count = (n: number) => n.toLocaleString("en-US");
@@ -58,16 +69,19 @@ function resolve(searches: Search[], n: string, source: string, field: string): 
 }
 
 /** What is wrong with a draft, in words the model can act on. Empty when it may be shown. */
-export function problems(markdown: string, searches: Search[], userText: string): string[] {
+export function problems(markdown: string, searches: Search[], userText: string, addOns: OfferedAddOn[] = []): string[] {
   const found: string[] = [];
   for (const [text, n, source, field] of markdown.matchAll(every())) {
     if (resolve(searches, n!, source!, field!) === undefined) found.push(`${text} does not point at a result.`);
   }
-  const rest = markdown.replace(every(), " ").replace(/^\s*\d+[.)]\s/gm, " ");
-  if (rest.includes("[[")) found.push("A reference is malformed. The form is [[search.hospital.field]].");
+  for (const [text, seller, id] of markdown.matchAll(everyAddOn())) {
+    if (terms(addOns, seller!, id!) === undefined) found.push(`${text} is not an add-on on offer.`);
+  }
+  const rest = markdown.replace(every(), " ").replace(everyAddOn(), " ").replace(/^\s*\d+[.)]\s/gm, " ");
+  if (rest.includes("[[")) found.push("A reference is malformed. The forms are [[search.hospital.field]] and [[addon.seller.id]].");
   // Names such as HER2 or COVID-19 are fine, and so is a number the researcher or a query used, such as an age.
   const numbers = (text: string) => (text.match(/(?<![\w.,-])\d[\d,.]*(?![\w-])/g) ?? []).map((n) => n.replace(/[.,]+$/, "").replaceAll(",", ""));
-  const allowed = new Set(numbers([userText, ...searches.map((s) => describe(s.query))].join("\n")));
+  const allowed = new Set(numbers([userText, ...searches.map((s) => describe(s.query)), ...addOns.map((a) => `${a.name} ${a.description}`)].join("\n")));
   const loose = numbers(rest).filter((n) => !allowed.has(n));
   if (loose.length > 0) {
     found.push(`These numbers are typed out: ${[...new Set(loose)].join(", ")}. Use a reference for a hospital's figure, and leave out anything you worked out yourself.`);
@@ -92,7 +106,7 @@ function referenceNote({ result }: Search, source: string): string {
  * Turns a checked draft into safe HTML. The model's own HTML, links and images
  * come out as plain text. `prefix` keeps ids apart when a page holds several answers.
  */
-export function render(markdown: string, searches: Search[], prefix: string): string {
+export function render(markdown: string, searches: Search[], prefix: string, addOns: OfferedAddOn[] = []): string {
   const cited: string[] = [];
   const cite = (n: string, source: string) => {
     const key = `${n}.${source}`;
@@ -101,6 +115,14 @@ export function render(markdown: string, searches: Search[], prefix: string): st
   };
   const marked = new Marked({
     extensions: [{
+      name: "addOn", level: "inline",
+      start: (src) => src.indexOf("[[addon"),
+      tokenizer(src) {
+        const match = new RegExp(`^${ADD_ON.source}`).exec(src);
+        return match ? { type: "addOn", raw: match[0], seller: match[1], id: match[2] } : undefined;
+      },
+      renderer: ({ seller, id }) => escape(terms(addOns, seller, id) ?? ""),
+    }, {
       name: "figure", level: "inline",
       start: (src) => src.indexOf("[["),
       tokenizer(src) {

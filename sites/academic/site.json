@@ -5,6 +5,11 @@
     "diagnosis", "treatment", "procedure", "measurement", "observation", "sex", "donor-age",
     "specimen-type", "specimen-date", "body-site", "volume", "freeze-thaw-cycles", "analyses"
   ],
+  "addOns": [
+    { "id": "wgs-30x", "name": "Whole genome sequencing", "description": "30x coverage, delivered as aligned reads and variant calls.", "analysis": "whole-genome-sequencing", "specimenTypes": [{ "system": "SNOMED", "code": "258566005" }, { "system": "SNOMED", "code": "119297000" }], "priceUsd": 850, "per": "specimen", "turnaroundDays": 45 },
+    { "id": "rna-seq", "name": "RNA sequencing", "description": "Bulk RNA sequencing of one tissue block.", "analysis": "rna-sequencing", "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }], "priceUsd": 420, "per": "specimen", "turnaroundDays": 40 },
+    { "id": "follow-up-5-years", "name": "Five years of follow-up records", "description": "De-identified diagnoses, treatments and outcomes, refreshed once a year.", "priceUsd": 175, "per": "patient", "turnaroundDays": 30 }
+  ],
   "synthetic": true,
   "release": { "epsilon": 0.5, "minCount": 20, "maxSpecimensPerPatient": 20, "budget": null }
 }

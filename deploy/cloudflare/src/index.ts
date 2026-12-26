@@ -1,6 +1,7 @@
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { createPrivateKey, randomBytes, randomUUID } from "node:crypto";
 import { systemClock } from "@fbs/contracts";
+import { platformAddOns } from "@fbs/hub/add-ons";
 import { createApp } from "@fbs/hub/app";
 import { memoryDoorbell, type Doorbell } from "@fbs/hub/doorbell";
 import { parseSites } from "@fbs/hub/hub";
@@ -25,6 +26,7 @@ const hub = (env: Env) => (app ??= createApp({
   clock: systemClock,
   signingKey: createPrivateKey({ key: Buffer.from(env.HUB_PRIVATE_KEY, "base64"), format: "der", type: "pkcs8" }),
   sites: parseSites(env.SITES),
+  addOns: platformAddOns,
   deadlineSeconds: 20,
   pollSeconds: 25,
 }));
