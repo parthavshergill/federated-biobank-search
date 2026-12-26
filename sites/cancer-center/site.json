@@ -2,5 +2,6 @@
   "siteId": "cancer-center",
   "name": "Medium cancer center",
   "capabilities": ["diagnosis", "specimen-type", "specimen-date", "distant-metastasis-date"],
+  "synthetic": true,
   "release": { "minCount": 10 }
 }

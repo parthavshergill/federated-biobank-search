@@ -1,10 +1,11 @@
 import { createHash, randomUUID, type KeyObject } from "node:crypto";
 import {
   missingCapabilities, signTask, summarize,
-  type Clock, type QueryRequest, type QueryResult, type SignedTask, type SiteManifest, type SiteReply,
+  type Clock, type QueryRequest, type QueryResult, type QueryTimeline, type SignedTask,
+  type SiteManifest, type SiteReply, type Trace,
 } from "@fbs/contracts";
 import type { Doorbell } from "./doorbell.ts";
-import type { ConnectedSite, DataStore } from "./store.ts";
+import type { DataStore } from "./store.ts";
 
 /** A task handed to a site that then goes quiet is offered again after this long. */
 const CLAIM_MS = 10_000;
@@ -12,6 +13,8 @@ const CLAIM_MS = 10_000;
 const RETRY_MS = 5_000;
 /** How often to look in the mailbox without a ring, for returned tasks and missed rings. */
 const RECHECK_MS = 5_000;
+/** A connected site calls again as soon as its held request ends, so a longer silence than this means it is gone. */
+const SILENCE_MS = 10_000;
 
 export interface HubConfig {
   store: DataStore;
@@ -24,6 +27,14 @@ export interface HubConfig {
   deadlineSeconds: number;
   /** How long a site's request for work is held open when there is none. */
   pollSeconds: number;
+}
+
+export interface SiteStatus {
+  siteId: string;
+  manifest: SiteManifest;
+  connected: boolean;
+  /** Milliseconds since the site last called, so readers need no clock of their own. */
+  lastContactMs: number;
 }
 
 /** Reads "id:token,id:token", the form both the Node and the Cloudflare hub are configured in. */
@@ -53,11 +64,16 @@ export class Hub {
   }
 
   async connect(siteId: string, manifest: SiteManifest): Promise<void> {
-    await this.#config.store.saveManifest(siteId, manifest);
+    await this.#config.store.saveManifest(siteId, manifest, this.#config.clock.now());
   }
 
-  async listSites(): Promise<ConnectedSite[]> {
-    return (await this.#config.store.listSites()).filter((s) => Object.hasOwn(this.#config.sites, s.siteId));
+  async listSites(): Promise<SiteStatus[]> {
+    const { store, clock, sites, pollSeconds } = this.#config;
+    const now = clock.now().getTime();
+    return (await store.listSites()).filter((s) => Object.hasOwn(sites, s.siteId)).map(({ siteId, manifest, lastSeenAt }) => {
+      const lastContactMs = Math.max(0, now - lastSeenAt.getTime());
+      return { siteId, manifest, connected: lastContactMs <= pollSeconds * 1000 + SILENCE_MS, lastContactMs };
+    });
   }
 
   /** Records the question and leaves one task for every site that has connected. */
@@ -68,7 +84,8 @@ export class Hub {
     const tasks = (await this.listSites()).map(({ siteId, manifest }) => {
       // The manifest already settles some answers; don't bother the site for those.
       const missing = missingCapabilities(request.query, manifest.capabilities);
-      return { id: randomUUID(), siteId, retries: 0, answer: missing.length > 0 ? { status: "cannot-answer" as const, missing } : null };
+      const answer = missing.length > 0 ? { status: "cannot-answer" as const, missing } : null;
+      return { id: randomUUID(), siteId, retries: 0, answer, answeredAt: answer && createdAt, claimedAt: null, trace: null, tracedAt: null };
     });
     await store.saveQuery({ id, request, createdAt, expiresAt: new Date(createdAt.getTime() + deadlineSeconds * 1000), tasks });
     // The question is safely stored, so a bell that fails only delays the sites.
@@ -90,10 +107,22 @@ export class Hub {
     })));
   }
 
+  async timeline(queryId: string): Promise<QueryTimeline | undefined> {
+    const query = await this.#config.store.getQuery(queryId);
+    const iso = (at: Date | null) => at && at.toISOString();
+    return query && {
+      askedAt: query.createdAt.toISOString(),
+      sites: query.tasks.map(({ siteId, claimedAt, answeredAt, trace, tracedAt }) => ({
+        siteId, claimedAt: iso(claimedAt), answeredAt: iso(answeredAt), trace, tracedAt: iso(tracedAt),
+      })),
+    };
+  }
+
   /** Waits a while for work for this site, then gives up. */
   async nextTask(siteId: string, signal: AbortSignal): Promise<SignedTask | undefined> {
     const { store, doorbell, clock, signingKey, pollSeconds } = this.#config;
     const until = clock.now().getTime() + pollSeconds * 1000;
+    await store.seeSite(siteId, clock.now());
     while (!signal.aborted) {
       const now = clock.now();
       const task = await store.claimTask(siteId, now, new Date(now.getTime() + CLAIM_MS));
@@ -114,5 +143,9 @@ export class Hub {
     return reply.status === "try-again"
       ? store.releaseTask(siteId, taskId, now, new Date(now.getTime() + RETRY_MS))
       : store.saveAnswer(siteId, taskId, reply, now);
+  }
+
+  async trace(siteId: string, taskId: string, trace: Trace): Promise<boolean> {
+    return this.#config.store.saveTrace(siteId, taskId, trace, this.#config.clock.now());
   }
 }

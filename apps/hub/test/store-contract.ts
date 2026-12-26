@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test, type TestContext } from "node:test";
-import type { QueryRequest, SiteAnswer, SiteManifest } from "@fbs/contracts";
+import type { QueryRequest, SiteAnswer, SiteManifest, Trace } from "@fbs/contracts";
 import type { DataStore, StoredQuery } from "../src/store.ts";
 
 const request: QueryRequest = {
@@ -14,25 +14,32 @@ const request: QueryRequest = {
   },
 };
 const answer: SiteAnswer = { status: "answered", patients: 40, specimens: 90, availableSpecimens: null, dataAsOf: "2026-12-01" };
+const trace: Trace = { steps: [{ name: "cohort", kind: "sql", text: "SELECT 1", start: 0.5, ms: 12.25 }] };
 const manifest = (name: string): SiteManifest => ({ contractVersion: 1, name, dataAsOf: "2026-12-01", capabilities: ["diagnosis"] });
 
 const start = Date.UTC(2026, 0, 1);
 const at = (seconds: number) => new Date(start + seconds * 1000);
 const question = (expiresIn: number, answers: Record<string, SiteAnswer | null>): StoredQuery => ({
   id: randomUUID(), request, createdAt: at(0), expiresAt: at(expiresIn),
-  tasks: Object.entries(answers).map(([siteId, answer]) => ({ id: randomUUID(), siteId, answer, retries: 0 })),
+  tasks: Object.entries(answers).map(([siteId, answer]) => ({
+    id: randomUUID(), siteId, answer, retries: 0, claimedAt: null, answeredAt: answer && at(0), trace: null, tracedAt: null,
+  })),
 });
 
 /** What every DataStore must do. `open` returns an empty store. */
 export function testStore(name: string, open: (t: TestContext) => Promise<DataStore>, options: { skip?: string | false } = {}): void {
   test(`${name} store`, options, async (t) => {
     const store = await open(t);
-    for (const id of ["b", "a", "c"]) await store.saveManifest(id, manifest("old"));
+    for (const id of ["b", "a", "c"]) await store.saveManifest(id, manifest("old"), at(0));
 
-    await t.test("keeps the latest manifest of each site", async () => {
-      await store.saveManifest("a", manifest("new"));
+    await t.test("keeps the latest manifest of each site and when it last called", async () => {
+      await store.saveManifest("a", manifest("new"), at(1));
+      await store.seeSite("b", at(2));
+      await store.seeSite("unknown", at(2));
       assert.deepEqual(await store.listSites(), [
-        { siteId: "a", manifest: manifest("new") }, { siteId: "b", manifest: manifest("old") }, { siteId: "c", manifest: manifest("old") },
+        { siteId: "a", manifest: manifest("new"), lastSeenAt: at(1) },
+        { siteId: "b", manifest: manifest("old"), lastSeenAt: at(2) },
+        { siteId: "c", manifest: manifest("old"), lastSeenAt: at(0) },
       ]);
     });
 
@@ -72,6 +79,20 @@ export function testStore(name: string, open: (t: TestContext) => Promise<DataSt
       assert.equal(await store.saveAnswer("a", a, { status: "declined" }, at(1)), false);
       assert.equal(await store.saveAnswer("b", b, answer, at(20)), false);
       assert.deepEqual((await store.getQuery(query.id))!.tasks.map((t) => t.answer), [answer, null]);
+    });
+
+    await t.test("keeps when a task was last handed out and answered, and one trace of an answered task", async () => {
+      const query = question(20, { a: null });
+      await store.saveQuery(query);
+      const task = query.tasks[0]!;
+      assert.equal((await store.claimTask("a", at(1), at(5)))?.id, task.id);
+      assert.equal((await store.claimTask("a", at(5), at(9)))?.id, task.id);
+      assert.equal(await store.saveTrace("a", task.id, trace, at(6)), false); // not answered yet
+      assert.equal(await store.saveAnswer("a", task.id, answer, at(7)), true);
+      assert.equal(await store.saveTrace("b", task.id, trace, at(8)), false);
+      assert.equal(await store.saveTrace("a", task.id, trace, at(8)), true);
+      assert.equal(await store.saveTrace("a", task.id, trace, at(9)), false);
+      assert.deepEqual((await store.getQuery(query.id))!.tasks, [{ ...task, answer, claimedAt: at(5), answeredAt: at(7), trace, tracedAt: at(8) }]);
     });
 
     await t.test("counts retries and holds the task back until the pause is over", async () => {

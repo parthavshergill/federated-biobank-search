@@ -9,7 +9,7 @@ Patient rows never leave them. All data here is synthetic.
 | Path | What it is |
 | --- | --- |
 | `packages/contracts` | The question, answer, manifest and signed task. All that hub and site share |
-| `apps/hub` | Takes questions, holds one mailbox per site, adds up answers. State behind a `DataStore` |
+| `apps/hub` | Takes questions, holds one mailbox per site, adds up answers, and serves the dev console. State behind a `DataStore` |
 | `apps/site` | Runs in each hospital: collects questions, runs them on a local DuckDB file, applies the release gate |
 | `apps/search` | The plain-language search page. A client of the hub like any other |
 | `sites/<id>` | A site pack: settings, the SQL mapping from native data to the canonical store, and fake native data |
@@ -64,6 +64,11 @@ search is off. A visitor gets 5 searches a minute and everyone together 100 a da
 The site is open to anyone with the link, because all data is synthetic. Before any
 real data goes in, turn on Cloudflare Access for the Worker and set `REQUIRE_LOGIN`
 to `true` in `wrangler.jsonc`. Requests without a login then get a 403.
+
+The dev console at `/` shows each step of a question inside each site. A site sends those
+timings only while its own `site.json` says `"synthetic": true`. Leave that out for real
+data, and also put `/api/queries/:id/timeline` behind an operator login, since exact answer
+times hint at how large a hidden group is.
 
 ## Swap a provider
 

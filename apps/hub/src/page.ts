@@ -1,81 +1,481 @@
-/** Stand-in for the search screen. Asks the one example question. */
-export const page = `<!doctype html>
+/**
+ * The dev console: asks the example question and shows how it travels. Plain
+ * HTML and one script, so there is nothing to build. The script reads the same
+ * API anyone else can. Colours, type and rules follow the shared UI style.
+ */
+export const page = String.raw`<!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Federated biobank search</title>
+<title>Dev console</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text&family=Libre+Franklin:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
-  body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 3rem auto; padding: 0 1rem; color: #1c2733; }
-  button { font: inherit; padding: .5rem 1rem; cursor: pointer; }
-  table { width: 100%; border-collapse: collapse; margin-top: 1.5rem; }
-  th, td { text-align: right; padding: .5rem; border-bottom: 1px solid #d8dee4; }
-  th:first-child, td:first-child { text-align: left; }
-  tfoot td { font-weight: 600; }
-  .note { color: #57636f; }
+  :root {
+    --serif: "STIX Two Text", "Times New Roman", serif;
+    --sans: "Libre Franklin", Arial, sans-serif;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+    --ink: #16161a; --muted: #5a5a63; --rule: #d4d4d8; --pending: #b9b9c1; --fill: #f3f3f5; --blue: #1a4fb4; --red: #b01020;
+  }
+  * { box-sizing: border-box; min-width: 0; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: #fff; color: var(--ink); font: 13px/20px var(--sans); }
+  :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  header { display: flex; justify-content: space-between; padding: 20px; border-bottom: 1px solid var(--ink); font-size: 15px; line-height: 21px; }
+  h1, h2 { margin: 0; font: inherit; }
+  h2 { color: var(--muted); }
+  button { border-radius: 0; background: #fff; color: var(--ink); cursor: pointer; }
+  .action { height: 32px; padding: 0 14px; border: 1px solid var(--ink); font: 600 13px var(--sans); }
+  .action:disabled { border-color: var(--pending); color: var(--muted); cursor: default; }
+  .mono, pre { font: 12px/18px var(--mono); }
+  pre { margin: 0; }
+  .scroll { overflow-x: auto; }
+  .bar { display: flex; justify-content: space-between; align-items: center; min-height: 32px; gap: 14px; }
+  main { display: flex; flex-wrap: wrap; }
+  section { padding: 16px 20px 20px; border-bottom: 1px solid var(--rule); }
+  #left { flex: 1 1 410px; border-right: 1px solid var(--rule); }
+  #right { flex: 999 1 720px; }
+  #left section:last-child, #right section:last-child { border-bottom: 0; }
+  #question { margin: 8px 0 0; font: 18px/1.4 var(--serif); }
+  #note { color: var(--red); }
+  #execution { flex: 1 1 100%; border-top: 1px solid var(--rule); border-bottom: 0; }
+
+  .waiting { color: var(--muted); } .running { color: var(--blue); } .failed { color: var(--red); }
+
+  table { width: 100%; min-width: 820px; border-collapse: separate; border-spacing: 0; text-align: left; font-variant-numeric: tabular-nums; }
+  th, td { padding: 5px 0; border-bottom: 1px solid var(--rule); font-weight: 400; }
+  thead th { font-weight: 600; border-top: 1px solid var(--ink); border-bottom-color: var(--ink); }
+  tbody th { font: 500 12px/20px var(--mono); }
+  tfoot th, tfoot td { font-weight: 600; border-bottom: 0; }
+  th:nth-child(n+6), td:nth-child(n+6) { text-align: right; }
+
+  #sequence { display: grid; grid-template-columns: 72px minmax(400px, 1fr) 424px; min-width: 896px; }
+  #sequence .row { height: 28px; line-height: 28px; white-space: nowrap; }
+  #times { padding-top: 32px; color: var(--muted); }
+  #calls { padding: 32px 0 0 20px; font-variant-numeric: tabular-nums; }
+  #calls .row { display: flex; }
+  #calls .mono { flex: 0 0 208px; line-height: 28px; }
+  #lanes { position: relative; }
+  #lanes > * { position: absolute; }
+  .lane { top: 0; text-align: center; font: 500 12px/20px var(--mono); white-space: nowrap; }
+  .life { top: 26px; bottom: 0; width: 1px; background: var(--pending); }
+  .edge { top: 0; bottom: 0; border-left: 1px dashed var(--muted); }
+  .busy { width: 7px; margin-left: -3px; background: currentColor; }
+  .arrow { height: 0; border-top: 1px solid currentColor; }
+  .arrow.reply { border-top-style: dashed; }
+  .arrow::after { content: ""; position: absolute; top: -4.5px; width: 7px; height: 8px; background: currentColor; }
+  .arrow.right::after { right: 0; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+  .arrow.left::after { left: 1px; clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+
+  #clock { display: flex; align-items: center; gap: 14px; }
+  #lanesByTime { display: grid; grid-template-columns: 120px minmax(0, 1fr); }
+  #lanesByTime .id { font: 500 12px/24px var(--mono); }
+  #scrub { display: block; width: calc(100% + 16px); height: 28px; margin: 0 -8px; accent-color: var(--ink); cursor: pointer; }
+  #tracks { position: relative; }
+  .track { position: relative; height: 24px; border-bottom: 1px solid var(--rule); }
+  .seg { position: absolute; top: 6px; height: 11px; min-width: 2px; padding: 0; border: 0; border-right: 1px solid #fff; background: var(--pending); }
+  .seg[aria-pressed=true] { top: 1px; height: 21px; }
+  .seg.running { background: var(--blue); } .seg.done { background: var(--ink); }
+  #head { position: absolute; top: 20px; bottom: 0; width: 1px; background: var(--blue); pointer-events: none; }
+
+  #graphs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 432px), 1fr)); gap: 24px 20px; margin-top: 24px; }
+  .graph { position: relative; width: 432px; height: 284px; margin-top: 8px; }
+  .graph svg { position: absolute; inset: 4px 0 0; overflow: visible; }
+  .graph path { stroke: var(--pending); fill: none; } .graph path.tip { fill: var(--pending); stroke: none; }
+  .graph .done path { stroke: var(--ink); } .graph .done path.tip { fill: var(--ink); stroke: none; }
+  .graph .running path { stroke: var(--blue); } .graph .running path.tip { fill: var(--blue); stroke: none; }
+  .step { position: absolute; height: 24px; padding: 0; border: 1px solid var(--pending); color: var(--muted); font: 12px/18px var(--mono); }
+  .step.done { border-color: var(--ink); color: var(--ink); }
+  .step[aria-pressed=true] { background: var(--fill); box-shadow: 0 0 0 1px var(--pending); }
+  .step.done[aria-pressed=true] { box-shadow: 0 0 0 1px var(--ink); }
+  .step.running { border-color: var(--blue); background: var(--blue); color: #fff; }
+  .table { position: absolute; height: 30px; padding-top: 8px; text-align: center; font: 12px/18px var(--mono); }
+  .table::before { content: ""; position: absolute; inset: 4px 0 0; border: 1px solid var(--ink); border-top: 0; border-radius: 0 0 50% 50% / 0 0 4px 4px; }
+  .table::after { content: ""; position: absolute; inset: 0 0 auto; height: 8px; border: 1px solid var(--ink); border-radius: 50%; }
+
+  #detail { display: flex; flex-wrap: wrap; gap: 12px 40px; margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--rule); }
+  #detail > :first-child { flex: 0 0 240px; }
+  #detail > :last-child { flex: 1 1 480px; min-height: 240px; }
+  #durations div { display: flex; justify-content: space-between; }
 </style>
-<h1>Federated biobank search</h1>
-<p>Which breast cancer patients have plasma from both before and after their first distant metastasis?</p>
-<button>Ask every hospital</button>
-<table hidden>
-  <thead><tr><th>Hospital<th>Patients<th>Specimens<th>Available now</thead>
-  <tbody></tbody>
-  <tfoot></tfoot>
-</table>
-<p class="note" role="status"></p>
-<p class="note">All data is synthetic. This page is a placeholder for the search screen.</p>
+</head>
+<body>
+<header><strong style="font-weight: 600">The Sample Company</strong><h1>Dev console</h1></header>
+<main>
+  <div id="left">
+    <section>
+      <div class="bar"><h2>query</h2><button class="action" id="run">Run</button></div>
+      <p id="question">Which breast cancer patients have plasma from both before and after their first distant metastasis?</p>
+      <div id="note" role="status"></div>
+    </section>
+    <section>
+      <div class="bar"><h2>query IR</h2></div>
+      <div class="scroll"><pre id="ir"></pre></div>
+    </section>
+  </div>
+  <div id="right">
+    <section>
+      <div class="bar"><h2>sites</h2></div>
+      <div class="scroll"><table>
+        <thead><tr>
+          <th scope="col" style="width: 14%">site<th scope="col" style="width: 22%">name<th scope="col" style="width: 12%">connection
+          <th scope="col" style="width: 11%">last contact<th scope="col" style="width: 11%">query<th scope="col" style="width: 10%">patients
+          <th scope="col" style="width: 10%">specimens<th scope="col" style="width: 10%">available
+        </tr></thead>
+        <tbody id="sites"></tbody>
+        <tfoot id="total"></tfoot>
+      </table></div>
+    </section>
+    <section>
+      <div class="bar"><h2>sequence</h2></div>
+      <div class="scroll"><div id="sequence"><div id="times" class="mono"></div><div id="lanes"></div><div id="calls"></div></div></div>
+    </section>
+  </div>
+  <section id="execution">
+    <div class="bar"><h2>execution</h2><div id="clock"><span class="mono" id="now"></span><button class="action" id="replay" disabled>Replay</button></div></div>
+    <div id="lanesByTime"><div id="ids" style="padding-top: 28px"></div><div id="tracks">
+      <input type="range" id="scrub" aria-label="time" min="0" max="1000" value="1000" step="1" disabled>
+      <div id="segments"></div><div id="head" hidden></div>
+    </div></div>
+    <div id="graphs"></div>
+    <div id="detail">
+      <div><div class="mono" id="stepName" style="font-weight: 500"></div><div class="mono" id="durations"></div></div>
+      <div class="scroll"><h2 id="stepKind"></h2><pre id="stepText"></pre></div>
+    </div>
+  </section>
+</main>
 <script type="module">
-  const $ = (s) => document.querySelector(s);
+  const $ = (id) => document.getElementById(id);
+  const make = (tag, props = {}, ...children) => {
+    const node = Object.assign(document.createElement(tag), props);
+    if (props.style) node.style.cssText = props.style;
+    node.append(...children);
+    return node;
+  };
+  const number = (n) => n.toLocaleString("en-US");
+
+  // ---- The question ----
   const plasma = { system: "SNOMED", code: "119361006" };
-  const request = {
-    requester: "placeholder page", purpose: "demo",
-    query: {
-      version: 1,
-      diagnoses: [{ system: "SNOMED", code: "254837009" }],
-      indexEvent: "distant-metastasis",
-      specimenGroups: [{ types: [plasma], timing: "before-index-event" }, { types: [plasma], timing: "after-index-event" }],
-    },
+  const query = {
+    version: 1,
+    diagnoses: [{ system: "SNOMED", code: "254837009" }],
+    indexEvent: "distant-metastasis",
+    specimenGroups: [{ types: [plasma], timing: "before-index-event" }, { types: [plasma], timing: "after-index-event" }],
   };
-  const words = {
-    waiting: "Waiting for an answer", retrying: "Trying again", "no-reply": "No reply", "too-few": "Too few to show",
-    "cannot-answer": "Cannot answer", declined: "Declined", failed: "Failed",
+  // Keep each code on one line.
+  $("ir").textContent = JSON.stringify(query, null, 2).replace(/\{\s+("system": "\w+"),\s+("code": "\d+")\s+\}/g, "{ $1, $2 }");
+
+  // ---- The steps of a site's work: name, x, y, width ----
+  const STEPS = [
+    ["verify", 0, 0, 92], ["codes", 168, 0, 92], ["cohort", 0, 88, 152], ["index_event", 168, 88, 92],
+    ["group_0", 40, 160, 150], ["group_1", 220, 160, 176], ["matched", 40, 208, 150], ["matched_specimens", 220, 208, 176],
+    ["audit", 40, 252, 150], ["release", 220, 252, 176],
+  ];
+  const TABLES = [["concept", 276, -3, 92], ["condition_occurrence", 0, 38, 152], ["measurement", 168, 38, 92], ["specimen", 276, 38, 92], ["specimen_inventory", 292, 82, 140]];
+  // Lines, each belonging to the step it feeds.
+  const LINES = {
+    codes: ["92 12 168 12", "276 12 260 12"],
+    cohort: ["76 68 76 88"],
+    index_event: ["214 68 214 88"],
+    group_0: ["76 112 76 160", "200 112 200 132 150 132 150 160", "284 68 284 142 172 142 172 160", "320 112 320 142 172 142 172 160"],
+    group_1: ["100 112 100 122 232 122 232 160", "250 112 250 160", "284 68 284 160", "360 112 360 160"],
+    matched: ["100 184 100 208", "240 184 240 200 160 200 160 208"],
+    matched_specimens: ["176 184 176 192 270 192 270 208", "340 184 340 208", "190 220 220 220"],
+    release: ["308 232 308 252"],
+    audit: ["220 264 190 264"],
   };
-  const row = (cells) => {
-    const tr = document.createElement("tr");
-    for (const cell of cells) tr.insertCell().textContent = typeof cell === "number" ? cell.toLocaleString("en-US") : cell;
-    return tr;
+  const svg = (tag, attributes, ...children) => {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+    node.append(...children);
+    return node;
   };
+  const arrowhead = (points) => {
+    const [ax, ay, x, y] = points.slice(-4), dx = Math.sign(x - ax), dy = Math.sign(y - ay);
+    return "M" + [x, y, x - dx * 6 - dy * 3, y - dy * 6 - dx * 3, x - dx * 6 + dy * 3, y - dy * 6 + dx * 3].join(" ") + "Z";
+  };
+
+  // ---- What we know ----
+  let sites = [];          // GET /api/sites
+  let run = null;          // the current question: { events, work, result, axis, live }
+  let at = Infinity;       // the moment shown, in ms after the question was asked. Infinity while live
+  let selected = "cohort";
+  let playing = 0;
+  const graphs = new Map(); // site id to its drawn steps
+
   const call = async (path, init) => {
     const res = await fetch(path, init);
     if (!res.ok) throw new Error("The hub answered " + res.status + ".");
     return res.json();
   };
-  const show = ({ sites, total, complete }) => {
-    $("table").hidden = sites.length === 0;
-    $("tbody").replaceChildren(...sites.map((s) => row(s.status === "answered"
-      ? [s.name, s.patients, s.specimens, s.availableSpecimens ?? "Too few to show"]
-      : [s.name, words[s.status], "", ""])));
-    $("tfoot").replaceChildren(row(["Total from " + total.sitesCounted + " of " + total.sitesAsked, "up to " + total.patientsUpTo.toLocaleString("en-US"), total.specimens, ""]));
-    $("[role=status]").textContent = complete ? "" : "Waiting for hospitals. A sleeping one takes a few seconds to wake.";
-  };
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  $("button").onclick = async () => {
-    $("button").disabled = true;
-    try {
-      // Hospitals connect on their own; give them a moment after a cold start.
-      for (let i = 0; i < 20 && (await call("/api/sites")).length === 0; i++) {
-        $("[role=status]").textContent = "Waiting for hospitals to connect.";
-        await wait(1000);
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const loadSites = async () => { sites = await call("/api/sites"); draw(); };
+
+  const said = (s) => s.status === "answered"
+    ? "answered " + [s.patients, s.specimens, s.availableSpecimens].map((n) => n === null ? "too few" : number(n)).join(" / ")
+    : s.status.replaceAll("-", " ");
+
+  /** Turns what the hub reports into things that happened at a time. */
+  function understand(result, timeline, before, sent, live) {
+    const asked = Date.parse(timeline.askedAt), since = (iso) => Date.parse(iso) - asked;
+    const events = [
+      { t: 0, from: "console", to: "hub", call: "POST /api/queries", body: "query, requester, purpose" },
+      { t: sent.replied, from: "hub", to: "console", reply: true, call: "202", body: "id " + result.id.slice(0, 8) },
+    ];
+    const work = new Map();
+    for (const { siteId, claimedAt, answeredAt, trace, tracedAt } of timeline.sites) {
+      const known = result.sites.find((s) => s.siteId === siteId);
+      const claimed = claimedAt && since(claimedAt), answered = answeredAt && since(answeredAt);
+      const site = { claimed, answered, result: known, steps: [] };
+      work.set(siteId, site);
+      // A site that was asleep makes its first call just before it gets the task.
+      const waiting = before.find((s) => s.siteId === siteId && s.connected);
+      if (waiting) events.push({ t: -waiting.lastContactMs, from: siteId, to: "hub", call: "GET /site/tasks/next", body: "held open" });
+      else if (claimedAt) events.push({ t: claimed - 0.1, from: siteId, to: "hub", call: "GET /site/tasks/next", body: "" });
+      if (claimedAt) events.push({ t: claimed, from: "hub", to: siteId, claim: true, reply: true, call: "200", body: "SignedTask" });
+      if (claimedAt && answeredAt) events.push({ t: answered, from: siteId, to: "hub", answer: true, call: "POST /site/tasks/:id/answer", body: said(known) });
+      if (trace) {
+        events.push({ t: since(tracedAt), from: siteId, to: "hub", call: "POST /site/tasks/:id/trace", body: "step, text, start, duration" });
+        // The two clocks differ, so centre the site's work between handing out the task and getting the answer.
+        const last = trace.steps.at(-1), spare = Math.max(0, answered - claimed - last.start - last.ms) / 2;
+        site.steps = trace.steps.map((s) => ({ ...s, from: claimed + spare + s.start, to: claimed + spare + s.start + s.ms }));
       }
-      const { id } = await call("/api/queries", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(request) });
-      let result;
-      do { await wait(300); show(result = await call("/api/queries/" + id)); } while (!result.complete);
-      if (result.sites.length === 0) $("[role=status]").textContent = "No hospital is connected yet.";
-    } catch (error) {
-      $("[role=status]").textContent = error.message;
-    } finally {
-      $("button").disabled = false;
     }
+    events.sort((a, b) => a.t - b.t);
+    const busy = events.filter((e) => e.t > 0).map((e) => e.t);
+    const firstClaim = Math.min(...[...work.values()].map((w) => w.claimed ?? Infinity));
+    // Skip the wait for sleeping sites, which would squeeze the work into a corner.
+    const from = firstClaim > 1000 && firstClaim < Infinity ? firstClaim - 200 : 0;
+    const to = Math.max(...busy) + 20;
+    if (result.complete) {
+      const { sitesCounted, sitesAsked } = result.total;
+      events.push({ t: sent.completed, end: true, from: "hub", to: "console", reply: true, call: "200 /api/queries/:id", body: "complete, " + sitesCounted + " of " + sitesAsked });
+    }
+    return { result, events, work, live, axis: { from, to } };
+  }
+
+  // ---- Drawing ----
+  /** Replaces children only when their content changed, so nothing under the pointer is swapped mid-click. */
+  const drawn = new WeakMap();
+  const fill = (node, key, children) => {
+    const text = JSON.stringify(key);
+    if (drawn.get(node) === text) return;
+    drawn.set(node, text);
+    node.replaceChildren(...children());
   };
+  const ago = (ms) => ms < 60e3 ? Math.round(ms / 1000) + " s ago" : ms < 3600e3 ? Math.round(ms / 60e3) + " min ago"
+    : ms < 172800e3 ? Math.round(ms / 3600e3) + " h ago" : Math.round(ms / 86400e3) + " days ago";
+  const FAILED = ["failed", "no-reply", "declined"];
+  const looks = (status) => status === "waiting" ? "waiting" : status === "running" || status === "retrying" ? "running" : FAILED.includes(status) ? "failed" : "";
+
+  function draw() {
+    const ended = run && (run.live ? run.result.complete : at >= run.axis.to);
+    const seen = run ? run.events.filter((e) => e.t <= at || (e.end && ended)) : [];
+    const rows = sites.map(({ siteId, manifest, connected, lastContactMs }) => {
+      const work = run?.work.get(siteId);
+      let status = "", result;
+      if (work) {
+        const over = ended || (work.answered !== null && work.answered <= at);
+        if (over || work.result.status === "retrying") status = work.result.status;
+        else status = work.claimed !== null && work.claimed <= at ? "running" : "waiting";
+        if (over) result = work.result;
+      }
+      return { siteId, name: manifest.name, connected, contact: ago(lastContactMs), status, result };
+    });
+    drawSites(rows);
+    drawSequence(seen, ended);
+    drawExecution(rows);
+  }
+
+  function drawSites(rows) {
+    fill($("sites"), rows, () => rows.map((r) => {
+      const counted = r.result?.status === "answered" && r.result;
+      return make("tr", {},
+        make("th", { scope: "row" }, r.siteId), make("td", {}, r.name),
+        make("td", { className: r.connected ? "" : "failed" }, r.connected ? "connected" : "disconnected"), make("td", {}, r.contact),
+        make("td", { className: looks(r.status) }, r.status.replaceAll("-", " ")),
+        make("td", {}, counted ? number(counted.patients) : ""), make("td", {}, counted ? number(counted.specimens) : ""),
+        make("td", {}, counted ? (counted.availableSpecimens === null ? "too few" : number(counted.availableSpecimens)) : ""));
+    }));
+    const counted = rows.map((r) => r.result).filter((r) => r?.status === "answered");
+    const sum = (key) => number(counted.reduce((n, r) => n + r[key], 0));
+    const total = ["total", "", "", "", run ? counted.length + " of " + run.work.size : "", counted.length ? "up to " + sum("patients") : "", counted.length ? sum("specimens") : "", ""];
+    fill($("total"), total, () => [make("tr", {}, ...total.map((text, i) => make(i ? "td" : "th", {}, text)))]);
+  }
+
+  function drawSequence(seen, ended) {
+    const names = ["console", "hub", ...sites.map((s) => s.siteId)], share = 100 / names.length;
+    const mid = (name) => names.indexOf(name) * share + share / 2;
+    const y = (i) => 32 + i * 28 + 14;
+    const rows = seen.filter((e) => names.includes(e.from) && names.includes(e.to));
+    // Room for every call of a full run, so the page doesn't grow while it runs.
+    $("sequence").style.height = 40 + 28 * Math.max(rows.length, 3 + 4 * sites.length) + "px";
+    const colour = (i) => i === rows.length - 1 && !ended ? "running" : "";
+    fill($("times"), rows.map((e) => e.t), () => rows.map((e) => make("div", { className: "row" }, (e.t < 0 ? "\u2212" : "") + (Math.abs(e.t) / 1000).toFixed(3))));
+    fill($("calls"), [rows, ended], () => rows.map((e, i) => make("div", { className: "row " + colour(i) }, make("div", { className: "mono" }, e.call), make("div", {}, e.body))));
+    fill($("lanes"), [names, rows, ended], () => {
+      const nodes = names.flatMap((name) => [
+        make("div", { className: "lane", style: "left:" + (mid(name) - share / 2) + "%;width:" + share + "%" }, name),
+        make("div", { className: "life", style: "left:" + mid(name) + "%" }),
+      ]);
+      nodes.push(make("div", { className: "edge", style: "left:" + 2 * share + "%" }));
+      for (const { siteId } of sites) {
+        const from = rows.findIndex((e) => e.claim && e.to === siteId), to = rows.findIndex((e) => e.answer && e.from === siteId);
+        if (from < 0) continue;
+        const bottom = to < 0 ? y(rows.length - 1) + 14 : y(to);
+        nodes.push(make("div", { className: "busy " + (to < 0 && !ended ? "running" : ""), style: "left:" + mid(siteId) + "%;top:" + y(from) + "px;height:" + (bottom - y(from)) + "px" }));
+      }
+      rows.forEach((e, i) => {
+        const a = mid(e.from), b = mid(e.to);
+        nodes.push(make("div", {
+          className: "arrow " + (b > a ? "right " : "left ") + (e.reply ? "reply " : "") + colour(i),
+          style: "top:" + y(i) + "px;left:" + Math.min(a, b) + "%;width:" + Math.abs(a - b) + "%",
+        }));
+      });
+      return nodes;
+    });
+  }
+
+  const pick = (name) => () => { selected = name; draw(); };
+  const phase = (step) => !step || at < step.from ? "pending" : at < step.to ? "running" : "done";
+
+  function drawGraph(siteId) {
+    const steps = new Map(), lines = new Map();
+    const picture = svg("svg", { width: 432, height: 280, "aria-hidden": "true" });
+    for (const [name, paths] of Object.entries(LINES)) {
+      const group = svg("g", {}, ...paths.flatMap((path) => {
+        const points = path.split(" ").map(Number);
+        return [svg("path", { d: "M" + path }), svg("path", { d: arrowhead(points), class: "tip" })];
+      }));
+      lines.set(name, group);
+      picture.append(group);
+    }
+    const box = (x, y, w) => "left:" + x + "px;top:" + (y + 4) + "px;width:" + w + "px";
+    for (const [name, x, y, w] of STEPS) steps.set(name, make("button", { className: "step", style: box(x, y, w), onclick: pick(name) }, name));
+    const tables = TABLES.map(([name, x, y, w]) => make("div", { className: "table", style: box(x, y, w) }, name));
+    const status = make("span");
+    const node = make("div", { className: "scroll" },
+      make("div", { className: "mono" }, make("span", { style: "font-weight:500;margin-right:16px" }, siteId), status),
+      make("div", { className: "graph" }, picture, ...tables, ...steps.values()));
+    return { node, steps, lines, status, picture };
+  }
+
+  function drawExecution(rows) {
+    const ids = sites.map((s) => s.siteId);
+    fill($("ids"), ids, () => ids.map((id) => make("div", { className: "id" }, id)));
+    fill($("graphs"), ids, () => ids.map((id) => {
+      if (!graphs.has(id)) graphs.set(id, drawGraph(id));
+      return graphs.get(id).node;
+    }));
+    const workOf = (id) => run?.work.get(id)?.steps ?? [];
+    const { from, to } = run?.axis ?? { from: 0, to: 1 }, percent = (ms) => (ms / (to - from)) * 100;
+    fill($("segments"), [ids, from, to, ids.map(workOf)], () => ids.map((id) => make("div", { className: "track" }, ...workOf(id).map((s) => {
+      const label = id + " " + s.name + " " + s.ms + " ms";
+      const node = make("button", { title: label, ariaLabel: label, onclick: pick(s.name), style: "left:" + percent(s.from - from) + "%;width:" + percent(s.ms) + "%" });
+      node.step = s;
+      return node;
+    }))));
+    for (const node of document.querySelectorAll(".track button")) {
+      node.className = "seg " + phase(node.step);
+      node.ariaPressed = String(node.step.name === selected);
+    }
+    for (const { siteId, status } of rows) {
+      const { steps, lines, status: label, picture } = graphs.get(siteId), work = workOf(siteId);
+      const now = work.find((s) => phase(s) === "running");
+      label.textContent = now ? now.name : work.length && work.every((s) => phase(s) === "done") ? "done" : status.replaceAll("-", " ");
+      label.className = now ? "running" : looks(status) === "failed" ? "failed" : looks(status) === "running" ? "running" : "waiting";
+      for (const [name, node] of steps) {
+        const state = phase(work.find((s) => s.name === name));
+        node.className = "step " + state;
+        node.ariaPressed = String(name === selected);
+        const line = lines.get(name);
+        if (line && line.getAttribute("class") !== state) {
+          line.setAttribute("class", state);
+          // Shared stretches of line show the busiest step: later drawn is on top.
+          const order = ["pending", "done", "running"];
+          picture.append(...[...picture.children].sort((a, b) => order.indexOf(a.getAttribute("class")) - order.indexOf(b.getAttribute("class"))));
+        }
+      }
+    }
+    const found = ids.map((id) => [id, workOf(id).find((s) => s.name === selected)]), step = found.find(([, s]) => s)?.[1];
+    $("stepName").textContent = selected;
+    $("stepKind").textContent = step?.kind ?? "";
+    $("stepText").textContent = step?.text ?? "";
+    fill($("durations"), [selected, found], () => found.map(([id, s]) => make("div", {}, make("span", {}, id), make("span", {}, s ? s.ms.toFixed(1) + " ms" : ""))));
+
+    const idle = !run || run.live || !played(run), shown = Math.min(Math.max(at, from), to);
+    $("scrub").disabled = $("replay").disabled = idle;
+    $("head").hidden = idle;
+    $("head").style.left = percent(shown - from) + "%";
+    $("scrub").value = idle ? 1000 : Math.round(percent(shown - from) * 10);
+    $("now").textContent = idle ? "" : (shown / 1000).toFixed(3) + " s";
+  }
+
+  // ---- Doing ----
+  const played = (run) => run.events.some((e) => e.claim); // nothing to replay if no site took the question
+  function stop() { cancelAnimationFrame(playing); }
+  function replay() {
+    stop();
+    const { from, to } = run.axis;
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { at = to; return draw(); }
+    // Most runs are over in a blink, so stretch or squeeze each into six seconds.
+    const rate = (to - from) / 6000, began = performance.now();
+    const tick = () => {
+      at = Math.min(to, from + (performance.now() - began) * rate);
+      draw();
+      if (at < to) playing = requestAnimationFrame(tick);
+    };
+    tick();
+  }
+
+  async function ask() {
+    stop();
+    run = null;
+    at = Infinity;
+    $("run").disabled = true;
+    $("note").textContent = "";
+    try {
+      await loadSites();
+      // On a new database, hospitals introduce themselves once they are awake.
+      for (let i = 0; i < 20 && sites.length === 0; i++) { await wait(1000); await loadSites(); }
+      if (sites.length === 0) throw new Error("No hospital has connected yet.");
+      const before = sites, start = performance.now(), sent = {};
+      const { id } = await call("/api/queries", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ requester: "dev console", purpose: "demo", query }),
+      });
+      sent.replied = performance.now() - start;
+      const look = async () => {
+        const [result, timeline] = await Promise.all([call("/api/queries/" + id), call("/api/queries/" + id + "/timeline"), loadSites()]);
+        if (result.complete) sent.completed ??= performance.now() - start;
+        run = understand(result, timeline, before, sent, true);
+        draw();
+      };
+      do { await look(); await wait(200); } while (!run.result.complete);
+      // Traces follow the answers, and only from synthetic sites, so don't wait long for one.
+      for (let i = 0; i < 5 && [...run.work.values()].some((w) => w.claimed !== null && w.answered !== null && !w.steps.length); i++) { await wait(200); await look(); }
+      run.live = false;
+      if (played(run)) replay(); else draw();
+    } catch (error) {
+      $("note").textContent = error.message;
+    } finally {
+      $("run").disabled = false;
+    }
+  }
+
+  $("run").onclick = ask;
+  $("replay").onclick = replay;
+  $("scrub").oninput = (event) => {
+    stop();
+    at = run.axis.from + (event.target.value / 1000) * (run.axis.to - run.axis.from);
+    draw();
+  };
+  // Only while someone is looking. Reading the list doesn't wake a sleeping site.
+  const refresh = () => { if (!document.hidden && !$("run").disabled) loadSites().catch(() => {}); };
+  setInterval(refresh, 5000);
+  document.addEventListener("visibilitychange", refresh);
+  loadSites().catch((error) => { $("note").textContent = error.message; });
 </script>
+</body>
 </html>
 `;

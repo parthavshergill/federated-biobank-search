@@ -1,9 +1,8 @@
-import type { SiteManifest } from "@fbs/contracts";
-import type { DataStore, StoredQuery } from "../store.ts";
+import type { ConnectedSite, DataStore, StoredQuery } from "../store.ts";
 
 /** Keeps everything in this process. For tests, and for trying the hub without a database. */
 export function memoryStore(): DataStore {
-  const manifests = new Map<string, SiteManifest>();
+  const sites = new Map<string, ConnectedSite>();
   const queries = new Map<string, StoredQuery>();
   const heldUntil = new Map<string, Date>();
 
@@ -15,11 +14,15 @@ export function memoryStore(): DataStore {
 
   // Copies go in and out, as they would with a real database.
   return {
-    async saveManifest(siteId, manifest) {
-      manifests.set(siteId, structuredClone(manifest));
+    async saveManifest(siteId, manifest, now) {
+      sites.set(siteId, structuredClone({ siteId, manifest, lastSeenAt: now }));
+    },
+    async seeSite(siteId, now) {
+      const site = sites.get(siteId);
+      if (site) site.lastSeenAt = now;
     },
     async listSites() {
-      return [...manifests].sort(([a], [b]) => (a < b ? -1 : 1)).map(([siteId, manifest]) => structuredClone({ siteId, manifest }));
+      return structuredClone([...sites.values()].sort((a, b) => (a.siteId < b.siteId ? -1 : 1)));
     },
     async saveQuery(query) {
       queries.set(query.id, structuredClone(query));
@@ -33,6 +36,7 @@ export function memoryStore(): DataStore {
       const open = openTasks(siteId, now).find(({ task }) => (heldUntil.get(task.id) ?? now) <= now);
       if (!open) return undefined;
       heldUntil.set(open.task.id, until);
+      open.task.claimedAt = now;
       return structuredClone({ id: open.task.id, expiresAt: open.query.expiresAt, request: open.query.request });
     },
     async releaseTask(siteId, taskId, now, until) {
@@ -46,6 +50,14 @@ export function memoryStore(): DataStore {
       const open = openTasks(siteId, now).find(({ task }) => task.id === taskId);
       if (!open) return false;
       open.task.answer = structuredClone(answer);
+      open.task.answeredAt = now;
+      return true;
+    },
+    async saveTrace(siteId, taskId, trace, now) {
+      const task = [...queries.values()].flatMap((q) => q.tasks).find((t) => t.id === taskId && t.siteId === siteId);
+      if (!task?.answer || task.trace) return false;
+      task.trace = structuredClone(trace);
+      task.tracedAt = now;
       return true;
     },
   };

@@ -84,3 +84,16 @@ Anthropic before real data goes in.
 
 **The server keeps no conversations.** The page sends the conversation back each time,
 but the figures in it are read from the hub again.
+
+**Step timings only from synthetic sites.** The console shows how long each step took at each
+site. Those timings follow the size of the groups inside, including ones the release gate hides,
+so a site sends them only if its own settings say its data is synthetic. The hub can't turn this
+on, and the site logs each trace before sending it. The trace has step names, SQL and times, never
+rows or counts.
+
+**Traced sites run the query one step at a time.** DuckDB merges the steps of a single statement,
+so they can't be timed apart. A traced site puts each step in a temporary table instead. Same SQL
+and same answer (tested), a little slower. Other sites run the single statement.
+
+**Connected means it called recently.** Sites are never called, so the hub can only say how long
+one has been silent. Longer than a held request plus 10 seconds counts as disconnected.

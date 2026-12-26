@@ -3,8 +3,9 @@
 -- what each site released. Rows are never deleted.
 
 CREATE TABLE IF NOT EXISTS sites (
-  id        TEXT COLLATE "C" PRIMARY KEY,
-  manifest  JSONB NOT NULL
+  id            TEXT COLLATE "C" PRIMARY KEY,
+  manifest      JSONB NOT NULL,
+  last_seen_at  TIMESTAMPTZ NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS queries (
@@ -25,6 +26,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   retries      INT NOT NULL,  -- how often the site asked to try again
   answer       JSONB,
   answered_at  TIMESTAMPTZ,
+  trace        JSONB,  -- synthetic sites only
+  traced_at    TIMESTAMPTZ,
   UNIQUE (query_id, site_id)
 );
 

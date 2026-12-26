@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { signTask, type SignedTask, type SiteReply, type Task } from "@fbs/contracts";
+import { signTask, type SignedTask, type SiteReply, type Task, type Trace } from "@fbs/contracts";
 import { runAgent, TemporaryError, type Answerer } from "../src/agent.ts";
 import type { AuditEntry } from "../src/audit.ts";
 
@@ -18,21 +18,26 @@ const task = (overrides: Partial<Task> = {}): Task => ({
 });
 
 /** Feeds the agent these tasks, then stops it. */
-async function run(tasks: SignedTask[], answer: Answerer["answer"]) {
+async function run(tasks: SignedTask[], answer: Answerer["answer"], traceTimer?: () => number) {
   const stop = new AbortController();
   const replies: SiteReply[] = [];
   const log: AuditEntry[] = [];
+  const traces: Trace[] = [];
   await runAgent({
-    siteId: "a", hubPublicKey: hubKeys.publicKey, clock,
+    siteId: "a", hubPublicKey: hubKeys.publicKey, clock, traceTimer,
     answerer: { manifest: { contractVersion: 1, name: "A", capabilities: [], dataAsOf: "2026-12-01" }, answer },
     hub: {
       introduce: async () => {},
       nextTask: async () => tasks.shift() ?? void stop.abort(),
       reply: async (_, reply) => void replies.push(reply),
+      sendTrace: async (_, trace) => {
+        assert.deepEqual(log.at(-1), { at: now.toISOString(), taskId: log.map((e) => "task" in e && e.task.id).findLast(Boolean), trace }); // logged first
+        traces.push(trace);
+      },
     },
     audit: { append: async (entry) => void log.push(entry) },
   }, stop.signal);
-  return { replies, log };
+  return { replies, log, traces };
 }
 
 test("a refused task is never run or answered, but is logged with its reason", async () => {
@@ -55,4 +60,16 @@ test("every attempt is logged, and error text reaches neither the hub nor the lo
   assert.deepEqual(replies, [{ status: "try-again" }, { status: "failed" }]);
   assert.deepEqual(log.map((e) => "reply" in e && e.reply), replies);
   assert.ok(!JSON.stringify([replies, log]).includes(secret));
+});
+
+test("only a site with a trace timer sends traces, and only for answers", async () => {
+  const signed = signTask(task(), hubKeys.privateKey);
+  const answer: Answerer["answer"] = async (_, step) => {
+    await step?.("cohort", "sql", "SELECT 1", () => {});
+    return { status: "declined" };
+  };
+  assert.deepEqual((await run([signed], answer)).traces, []);
+  const { traces } = await run([signed, signed], answer, () => 0);
+  assert.deepEqual(traces.map((t) => t.steps.map((s) => s.name)), [["verify", "cohort", "audit"], ["verify", "cohort", "audit"]]);
+  assert.deepEqual((await run([signed], async () => { throw new Error("no"); }, () => 0)).traces, []);
 });
