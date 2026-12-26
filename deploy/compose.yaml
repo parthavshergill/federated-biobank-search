@@ -1,0 +1,67 @@
+# Local dev loop. Each hospital sits on its own network and can reach only the
+# hub, never another hospital or the hub's database.
+name: fbs
+
+x-site: &site
+  image: fbs-site
+  build: { context: .., dockerfile: deploy/site.Dockerfile }
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment: { POSTGRES_PASSWORD: dev }
+    networks: [central]
+    healthcheck:
+      test: pg_isready -h 127.0.0.1 -U postgres
+      interval: 2s
+      retries: 20
+
+  hub:
+    image: fbs-hub
+    build: { context: .., dockerfile: deploy/hub.Dockerfile }
+    environment:
+      DATABASE_URL: postgres://postgres:dev@postgres:5432/postgres
+      HUB_PRIVATE_KEY: ${HUB_PRIVATE_KEY}
+      SITES: academic:${ACADEMIC_TOKEN}
+    ports: ["127.0.0.1:8080:8080"]
+    networks: [central, academic]
+    depends_on: { postgres: { condition: service_healthy } }
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:8080/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 2s
+      retries: 20
+
+  # Runs the hospital's mapping once: native data in, canonical store out.
+  academic-build:
+    <<: *site
+    command: [node, apps/site/src/main.ts, build]
+    environment: { PACK_DIR: /pack, NATIVE_DIR: /native, STORE_PATH: /store/store.duckdb }
+    volumes:
+      - ../sites/academic:/pack:ro
+      - ../data/academic/native:/native:ro
+      - academic-store:/store
+    network_mode: none
+
+  academic:
+    <<: *site
+    environment:
+      PACK_DIR: /pack
+      STORE_PATH: /store/store.duckdb
+      AUDIT_PATH: /store/audit.jsonl
+      HUB_URL: http://hub:8080
+      HUB_PUBLIC_KEY: ${HUB_PUBLIC_KEY}
+      SITE_TOKEN: ${ACADEMIC_TOKEN}
+    volumes:
+      - ../sites/academic:/pack:ro
+      - academic-store:/store
+    networks: [academic]
+    depends_on:
+      hub: { condition: service_healthy }
+      academic-build: { condition: service_completed_successfully }
+
+volumes:
+  academic-store:
+
+networks:
+  central:
+  academic:
