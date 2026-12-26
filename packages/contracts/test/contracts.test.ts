@@ -27,12 +27,16 @@ test("a question rejects unknown keys and timing without an index event", () => 
   assert.ok(Query.safeParse({ version: 2, specimenGroups: [{ types: [plasma] }] }).success, "anyone, healthy donors included");
 });
 
-test("values belong to measurements, and ages come in steps", () => {
+test("values belong to measurements, and every limit comes in steps", () => {
   const has = (event: object) => Query.safeParse({ ...query, has: [event] }).success;
   const a1c = { system: "LOINC", code: "4548-4" };
   assert.ok(has({ type: "measurement", codes: [a1c], value: { min: 6.5, unit: "%" } }));
   assert.ok(!has({ type: "measurement", codes: [a1c], value: { unit: "%" } }));
   assert.ok(!has({ type: "diagnosis", codes: [plasma], result: "positive" }));
+  const value = (min: number) => has({ type: "measurement", codes: [a1c], value: { min, unit: "%" } });
+  assert.deepEqual([value(130), value(6.51), value(0.0001)], [true, false, false]);
+  const tube = (group: object) => Query.safeParse({ version: 2, specimenGroups: [{ types: [plasma], ...group }] }).success;
+  assert.deepEqual([tube({ minVolumeMl: 0.5 }), tube({ minVolumeMl: 0.0001 }), tube({ maxFreezeThawCycles: 50 }), tube({ maxHoursToProcessing: 5 })], [true, false, false, false]);
   const aged = (donorAge: object) => Query.safeParse({ version: 2, specimenGroups: [{ types: [plasma], donorAge }] }).success;
   assert.deepEqual([aged({ from: 18, under: 65 }), aged({ from: 47 }), aged({ under: 95 })], [true, false, false]);
 });

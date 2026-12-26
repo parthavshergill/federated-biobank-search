@@ -14,8 +14,15 @@ const Codes = z.array(Code).min(1).max(20);
 export const EventType = z.enum(["diagnosis", "treatment", "procedure", "measurement", "observation"]);
 export type EventType = z.infer<typeof EventType>;
 
+// Every limit in a question comes from a short list or goes in steps. With free numbers,
+// someone could ask for 0.0001 mL, 0.0002 mL and so on: the same specimens each time, but a
+// different question with new noise, which averages away.
+const oneOf = <const T extends readonly number[]>(...values: T) => z.literal(values);
+const LabValue = z.number().min(0.1).max(10_000)
+  .refine((n) => Number(n.toPrecision(2)) === n, { message: "lab values go to two significant digits, such as 6.5 or 130" });
+
 /** At least min and at most max, in the unit the measurement is stored in. */
-const ValueRange = z.strictObject({ min: z.number().optional(), max: z.number().optional(), unit: z.string().min(1).max(30) })
+const ValueRange = z.strictObject({ min: LabValue.optional(), max: LabValue.optional(), unit: z.string().min(1).max(30) })
   .refine((v) => v.min !== undefined || v.max !== undefined, { message: "needs min or max" });
 
 /** Something on record with any listed code, or a narrower one. */
@@ -31,8 +38,7 @@ export type RecordedEvent = z.infer<typeof RecordedEvent>;
 export const Analysis = z.enum(["whole-genome-sequencing", "whole-exome-sequencing", "genotyping-array", "rna-sequencing", "proteomics"]);
 export type Analysis = z.infer<typeof Analysis>;
 
-// Steps of 5 years, plus 18 for adults. Any age at all would let someone ask many
-// near-identical questions and average the noise away. The store groups 90 and over.
+// Steps of 5 years, plus 18 for adults. The store groups 90 and over.
 const Age = z.int().min(0).max(90).refine((n) => n % 5 === 0 || n === 18, { message: "ages go in steps of 5, or 18" });
 
 /** One specimen matches if everything given here is true of it. A property the hospital didn't record doesn't match. */
@@ -42,12 +48,12 @@ export const SpecimenGroup = z.strictObject({
   /** Taken from any of these parts of the body. */
   bodySites: Codes.optional(),
   /** Relative to the indexEvent. Same-day collections are neither before nor after. */
-  timing: z.strictObject({ when: z.enum(["before", "after"]), withinDays: z.int().min(1).max(36_500).optional() }).optional(),
+  timing: z.strictObject({ when: z.enum(["before", "after"]), withinDays: oneOf(7, 14, 30, 60, 90, 180, 365, 730, 1825).optional() }).optional(),
   /** At collection. "from" is included, "under" is not. */
   donorAge: z.strictObject({ from: Age.optional(), under: Age.optional() }).optional(),
-  minVolumeMl: z.number().positive().max(1_000).optional(),
-  maxFreezeThawCycles: z.int().min(0).max(100).optional(),
-  maxHoursToProcessing: z.number().positive().max(1_000).optional(),
+  minVolumeMl: oneOf(0.1, 0.25, 0.5, 1, 2, 5, 10).optional(),
+  maxFreezeThawCycles: oneOf(0, 1, 2, 3, 4, 5).optional(),
+  maxHoursToProcessing: oneOf(1, 2, 4, 8, 24, 48, 72).optional(),
   /** All of these were already done on the specimen. */
   analyses: z.array(Analysis).min(1).max(5).optional(),
 });
