@@ -1,6 +1,6 @@
 -- Fake native data for a large academic system: a clinical warehouse and a
 -- separate specimen system that write the same MRN differently.
--- Set the variable patients first. The dev tool exports the warehouse_ and lims_ tables.
+-- Set the variable patients first. The exports table says which files to write.
 -- Hash-based, so the same size always gives the same data.
 
 CREATE MACRO rnd(i, salt) AS (hash(i::VARCHAR || salt) % 1000000) / 1000000.0;
@@ -48,3 +48,8 @@ CREATE TABLE lims_specimen AS
          CASE WHEN rnd(i, 'status' || d || '-' || a) < 0.75 THEN 'Stored'
               WHEN rnd(i, 'status' || d || '-' || a) < 0.9 THEN 'Distributed' ELSE 'Depleted' END
   FROM draw, range(1, 7) t(a) WHERE drawn < DATE '2026-12-01';
+
+CREATE TABLE exports AS FROM (VALUES
+  ('warehouse_person', 'warehouse_person.parquet'), ('warehouse_condition', 'warehouse_condition.parquet'),
+  ('lims_participant', 'lims_participant.parquet'), ('lims_specimen', 'lims_specimen.parquet')
+) e(table_name, file_name);

@@ -1,10 +1,24 @@
 # Local dev loop. Each hospital sits on its own network and can reach only the
-# hub, never another hospital or the hub's database.
+# hub, never another hospital, the hub's database or the internet.
 name: fbs
 
 x-site: &site
   image: fbs-site
   build: { context: .., dockerfile: deploy/site.Dockerfile }
+
+# Runs a hospital's mapping once: native data in, canonical store out.
+x-build: &build
+  <<: *site
+  command: [node, apps/site/src/main.ts, build]
+  environment: { PACK_DIR: /pack, NATIVE_DIR: /native, STORE_PATH: /store/store.duckdb }
+  network_mode: none
+
+x-serve-env: &serve-env
+  PACK_DIR: /pack
+  STORE_PATH: /store/store.duckdb
+  AUDIT_PATH: /store/audit.jsonl
+  HUB_URL: http://hub:8080
+  HUB_PUBLIC_KEY: ${HUB_PUBLIC_KEY}
 
 services:
   postgres:
@@ -22,46 +36,58 @@ services:
     environment:
       DATABASE_URL: postgres://postgres:dev@postgres:5432/postgres
       HUB_PRIVATE_KEY: ${HUB_PRIVATE_KEY}
-      SITES: academic:${ACADEMIC_TOKEN}
+      SITES: academic:${ACADEMIC_TOKEN},regional:${REGIONAL_TOKEN},cancer-center:${CANCER_CENTER_TOKEN}
     ports: ["127.0.0.1:8080:8080"]
-    networks: [central, academic]
+    networks: [central, academic, regional, cancer-center]
     depends_on: { postgres: { condition: service_healthy } }
     healthcheck:
       test: [CMD, node, -e, "fetch('http://127.0.0.1:8080/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 2s
       retries: 20
 
-  # Runs the hospital's mapping once: native data in, canonical store out.
   academic-build:
-    <<: *site
-    command: [node, apps/site/src/main.ts, build]
-    environment: { PACK_DIR: /pack, NATIVE_DIR: /native, STORE_PATH: /store/store.duckdb }
-    volumes:
-      - ../sites/academic:/pack:ro
-      - ../data/academic/native:/native:ro
-      - academic-store:/store
-    network_mode: none
-
+    <<: *build
+    volumes: [../sites/academic:/pack:ro, ../data/academic/native:/native:ro, academic-store:/store]
   academic:
     <<: *site
-    environment:
-      PACK_DIR: /pack
-      STORE_PATH: /store/store.duckdb
-      AUDIT_PATH: /store/audit.jsonl
-      HUB_URL: http://hub:8080
-      HUB_PUBLIC_KEY: ${HUB_PUBLIC_KEY}
-      SITE_TOKEN: ${ACADEMIC_TOKEN}
-    volumes:
-      - ../sites/academic:/pack:ro
-      - academic-store:/store
+    environment: { <<: *serve-env, SITE_TOKEN: "${ACADEMIC_TOKEN}" }
+    volumes: [../sites/academic:/pack:ro, academic-store:/store]
     networks: [academic]
     depends_on:
       hub: { condition: service_healthy }
       academic-build: { condition: service_completed_successfully }
 
+  regional-build:
+    <<: *build
+    volumes: [../sites/regional:/pack:ro, ../data/regional/native:/native:ro, regional-store:/store]
+  regional:
+    <<: *site
+    environment: { <<: *serve-env, SITE_TOKEN: "${REGIONAL_TOKEN}" }
+    volumes: [../sites/regional:/pack:ro, regional-store:/store]
+    networks: [regional]
+    depends_on:
+      hub: { condition: service_healthy }
+      regional-build: { condition: service_completed_successfully }
+
+  cancer-center-build:
+    <<: *build
+    volumes: [../sites/cancer-center:/pack:ro, ../data/cancer-center/native:/native:ro, cancer-center-store:/store]
+  cancer-center:
+    <<: *site
+    environment: { <<: *serve-env, SITE_TOKEN: "${CANCER_CENTER_TOKEN}" }
+    volumes: [../sites/cancer-center:/pack:ro, cancer-center-store:/store]
+    networks: [cancer-center]
+    depends_on:
+      hub: { condition: service_healthy }
+      cancer-center-build: { condition: service_completed_successfully }
+
 volumes:
   academic-store:
+  regional-store:
+  cancer-center-store:
 
 networks:
   central:
-  academic:
+  academic: { internal: true }
+  regional: { internal: true }
+  cancer-center: { internal: true }
