@@ -5,6 +5,7 @@ import type { Query, SiteAnswer } from "@fbs/contracts";
 import { checkStore, createCanonicalSchema } from "../src/build.ts";
 import { release } from "../src/gate.ts";
 import type { SitePack } from "../src/pack.ts";
+import { TemporaryError } from "../src/agent.ts";
 import { Site } from "../src/site.ts";
 
 const BREAST = 2000000002, LUNG = 2000000003, BLOOD = 2000000102, PLASMA = 2000000103, SERUM = 2000000104, METS = 2000000201;
@@ -99,4 +100,12 @@ test("the release gate hides small counts", () => {
 test("mapping checks catch specimens that belong to nobody", async () => {
   const { db } = await openSite([[1, 99, PLASMA, "2020-01-01", true, null]]);
   await assert.rejects(checkStore(db), /specimens belong to a person \(1\)/);
+});
+
+test("running out of memory is temporary, a broken store is not", async () => {
+  const { db, site } = await openSite([[1, 1, PLASMA, "2020-01-01", true, null]]);
+  await db.run("DROP TABLE specimen");
+  await assert.rejects(site.answer(beforeAndAfter), (error) => !(error instanceof TemporaryError));
+  db.runAndReadAll = () => Promise.reject(new Error("Out of Memory Error: failed to allocate block"));
+  await assert.rejects(site.answer(beforeAndAfter), TemporaryError);
 });

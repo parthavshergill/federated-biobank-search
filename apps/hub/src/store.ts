@@ -11,6 +11,8 @@ export interface StoredTask {
   siteId: string;
   /** null until the site answers. */
   answer: SiteAnswer | null;
+  /** How often the site has asked to try again. */
+  retries: number;
 }
 
 export interface StoredQuery {
@@ -28,7 +30,7 @@ export interface StoredQuery {
  * patient data. An implementation decides nothing; the rules are in hub.ts, and
  * the caller supplies the time.
  *
- * Several hubs may share one store, so claimTask and saveAnswer must be atomic.
+ * Several hubs may share one store, so claimTask, saveAnswer and releaseTask must be atomic.
  * test/store-contract.ts is the full definition: a new provider has to pass it.
  */
 export interface DataStore {
@@ -40,10 +42,12 @@ export interface DataStore {
   /** The question with its tasks ordered by site id. */
   getQuery(id: string): Promise<StoredQuery | undefined>;
   /**
-   * Marks a site's open task that expires soonest as claimed at `now`, and
-   * returns it. Skips tasks that were claimed after `staleBefore`.
+   * Returns a site's open task that expires soonest, and holds it back from
+   * everyone until `heldUntil`. Skips tasks that are being held back.
    */
-  claimTask(siteId: string, now: Date, staleBefore: Date): Promise<ClaimedTask | undefined>;
+  claimTask(siteId: string, now: Date, heldUntil: Date): Promise<ClaimedTask | undefined>;
+  /** Counts a retry and holds the open task back until `heldUntil`. False in the same cases as saveAnswer. */
+  releaseTask(siteId: string, taskId: string, now: Date, heldUntil: Date): Promise<boolean>;
   /** Saves the first answer to an open task. False if it isn't this site's, is answered, or has expired. */
   saveAnswer(siteId: string, taskId: string, answer: SiteAnswer, now: Date): Promise<boolean>;
 }

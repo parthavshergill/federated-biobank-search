@@ -36,7 +36,7 @@ export const page = `<!doctype html>
     },
   };
   const words = {
-    waiting: "Waiting for an answer", "no-reply": "No reply", "too-few": "Too few to show",
+    waiting: "Waiting for an answer", retrying: "Trying again", "no-reply": "No reply", "too-few": "Too few to show",
     "cannot-answer": "Cannot answer", declined: "Declined", failed: "Failed",
   };
   const row = (cells) => {

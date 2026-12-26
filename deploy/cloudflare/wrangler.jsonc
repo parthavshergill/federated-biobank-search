@@ -24,8 +24,14 @@
       }
     }
   ],
-  "durable_objects": { "bindings": [{ "name": "HOSPITAL", "class_name": "Hospital" }] },
-  "exports": { "Hospital": { "type": "durable-object", "storage": "sqlite" } },
+  "durable_objects": { "bindings": [
+    { "name": "HOSPITAL", "class_name": "Hospital" },
+    { "name": "MAILBOX_BELL", "class_name": "MailboxBell" }
+  ] },
+  "exports": {
+    "Hospital": { "type": "durable-object", "storage": "sqlite" },
+    "MailboxBell": { "type": "durable-object", "storage": "sqlite" }
+  },
   // Pretends to be signed in under "wrangler dev". Has no effect when deployed.
   "access": { "dev": { "aud": "local", "identity": { "email": "dev@localhost" } } }
 }

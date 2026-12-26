@@ -3,6 +3,7 @@ import { systemClock } from "@fbs/contracts";
 import { serve } from "@hono/node-server";
 import { Pool } from "pg";
 import { createApp } from "./app.ts";
+import { memoryDoorbell } from "./doorbell.ts";
 import { parseSites } from "./hub.ts";
 import type { DataStore } from "./store.ts";
 import { memoryStore } from "./stores/memory.ts";
@@ -23,6 +24,7 @@ function openStore(url: string): Promise<DataStore> | DataStore {
 
 const app = createApp({
   store: await openStore(env("DATABASE_URL")),
+  doorbell: memoryDoorbell(systemClock),
   clock: systemClock,
   signingKey: createPrivateKey({ key: Buffer.from(env("HUB_PRIVATE_KEY"), "base64"), format: "der", type: "pkcs8" }),
   sites: parseSites(env("SITES")),

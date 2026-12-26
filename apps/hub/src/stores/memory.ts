@@ -5,7 +5,7 @@ import type { DataStore, StoredQuery } from "../store.ts";
 export function memoryStore(): DataStore {
   const manifests = new Map<string, SiteManifest>();
   const queries = new Map<string, StoredQuery>();
-  const claims = new Map<string, Date>();
+  const heldUntil = new Map<string, Date>();
 
   const openTasks = (siteId: string, now: Date) =>
     [...queries.values()]
@@ -29,11 +29,18 @@ export function memoryStore(): DataStore {
       query?.tasks.sort((a, b) => (a.siteId < b.siteId ? -1 : 1));
       return query;
     },
-    async claimTask(siteId, now, staleBefore) {
-      const open = openTasks(siteId, now).find(({ task }) => (claims.get(task.id) ?? staleBefore) <= staleBefore);
+    async claimTask(siteId, now, until) {
+      const open = openTasks(siteId, now).find(({ task }) => (heldUntil.get(task.id) ?? now) <= now);
       if (!open) return undefined;
-      claims.set(open.task.id, now);
+      heldUntil.set(open.task.id, until);
       return structuredClone({ id: open.task.id, expiresAt: open.query.expiresAt, request: open.query.request });
+    },
+    async releaseTask(siteId, taskId, now, until) {
+      const open = openTasks(siteId, now).find(({ task }) => task.id === taskId);
+      if (!open) return false;
+      open.task.retries++;
+      heldUntil.set(taskId, until);
+      return true;
     },
     async saveAnswer(siteId, taskId, answer, now) {
       const open = openTasks(siteId, now).find(({ task }) => task.id === taskId);

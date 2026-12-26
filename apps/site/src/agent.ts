@@ -1,7 +1,10 @@
 import type { KeyObject } from "node:crypto";
-import { openTask, type Clock, type Query, type SignedTask, type SiteAnswer, type SiteManifest } from "@fbs/contracts";
+import { openTask, type Clock, type Query, type SignedTask, type SiteAnswer, type SiteManifest, type SiteReply } from "@fbs/contracts";
 import type { AuditLog } from "./audit.ts";
 import type { HubClient } from "./hub-client.ts";
+
+/** Thrown by an Answerer when the same question may well work in a moment. */
+export class TemporaryError extends Error {}
 
 /** Whatever can answer questions for this hospital. In production, a Site over DuckDB. */
 export interface Answerer {
@@ -37,22 +40,22 @@ export async function runAgent({ siteId, answerer, hub, hubPublicKey, audit, clo
       if (stop.aborted) return;
       console.error(`${siteId}: ${(error as Error).message}; retrying`);
       introduced = false;
-      await clock.sleep(2_000);
+      await clock.sleep(2_000, stop);
     }
   }
 
   async function handle(signed: SignedTask) {
     const task = openTask(signed, siteId, hubPublicKey, clock.now());
-    let answer: SiteAnswer;
+    let reply: SiteReply;
     try {
-      answer = await answerer.answer(task.request.query);
+      reply = await answerer.answer(task.request.query);
     } catch (error) {
       // The detail can quote patient values, so it stays in this log.
       console.error(`${siteId}: task ${task.id} failed`, error);
-      answer = { status: "failed" };
+      reply = { status: error instanceof TemporaryError ? "try-again" : "failed" };
     }
-    // Written before the answer leaves, so nothing is released unrecorded.
-    await audit.append({ at: clock.now().toISOString(), task, answer });
-    await hub.sendAnswer(task.id, answer);
+    // Written before the reply leaves, so nothing is released unrecorded.
+    await audit.append({ at: clock.now().toISOString(), task, reply });
+    await hub.reply(task.id, reply);
   }
 }

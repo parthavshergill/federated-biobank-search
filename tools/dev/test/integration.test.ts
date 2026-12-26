@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { systemClock, type QueryRequest, type QueryResult } from "@fbs/contracts";
 import { createApp } from "@fbs/hub/app";
+import { memoryDoorbell } from "@fbs/hub/doorbell";
 import { memoryStore } from "@fbs/hub/stores/memory";
 import { runAgent } from "@fbs/site/agent";
 import { buildStore } from "@fbs/site/build";
@@ -27,7 +28,7 @@ test("every site pack builds, connects and answers through the real hub and agen
   const siteIds = await readdir(sitesDir);
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
   const app = createApp({
-    store: memoryStore(), clock: systemClock, signingKey: privateKey, deadlineSeconds: 20, pollSeconds: 1,
+    store: memoryStore(), doorbell: memoryDoorbell(systemClock), clock: systemClock, signingKey: privateKey, deadlineSeconds: 20, pollSeconds: 1,
     sites: Object.fromEntries(siteIds.map((id) => [id, `token-${id}`])),
   });
   const stop = new AbortController();
@@ -45,7 +46,7 @@ test("every site pack builds, connects and answers through the real hub and agen
       siteId, hubPublicKey: publicKey, clock: systemClock,
       answerer: await Site.openFile(storePath, pack),
       hub: httpHubClient({ url: "http://hub", token: `token-${siteId}`, stop: stop.signal, fetch: (url, init) => app.request(url, init) }),
-      audit: { append: async (entry: { answer: { status: string } }) => void audited.push(`${siteId} ${entry.answer.status}`) },
+      audit: { append: async (entry: { reply: { status: string } }) => void audited.push(`${siteId} ${entry.reply.status}`) },
     };
   }));
   const running = agents.map((agent) => runAgent(agent, stop.signal));

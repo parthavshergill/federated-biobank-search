@@ -1,10 +1,10 @@
 import { appendFile } from "node:fs/promises";
-import type { SiteAnswer, Task } from "@fbs/contracts";
+import type { SiteReply, Task } from "@fbs/contracts";
 
 export interface AuditEntry {
   at: string;
   task: Task;
-  answer: SiteAnswer;
+  reply: SiteReply;
 }
 
 /** The hospital's own record of what it was asked and what it released. */

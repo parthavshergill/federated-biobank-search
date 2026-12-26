@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   site_id      TEXT COLLATE "C" NOT NULL REFERENCES sites,
   expires_at   TIMESTAMPTZ NOT NULL,  -- copied from the query so the index below covers it
   claimed_at   TIMESTAMPTZ,
+  available_at TIMESTAMPTZ NOT NULL,  -- when it may be handed out (again)
+  retries      INT NOT NULL,  -- how often the site asked to try again
   answer       JSONB,
   answered_at  TIMESTAMPTZ,
   UNIQUE (query_id, site_id)

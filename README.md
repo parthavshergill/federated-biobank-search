@@ -67,6 +67,7 @@ storage, clock, HTTP, audit log and the thing that answers questions.
 | --- | --- |
 | `DataStore` (`apps/hub/src/store.ts`) | memory, Postgres, D1 |
 | `HubClient`, `AuditLog`, `Answerer` (`apps/site/src`) | HTTP, file, DuckDB |
+| `Doorbell` (`apps/hub/src/doorbell.ts`) | one process, Durable Object |
 | `Clock` (`packages/contracts`) | system |
 
 A new `DataStore` has to pass `apps/hub/test/store-contract.ts`, which runs against

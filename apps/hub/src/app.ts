@@ -1,4 +1,4 @@
-import { QueryRequest, SiteAnswer, SiteManifest } from "@fbs/contracts";
+import { QueryRequest, SiteManifest, SiteReply } from "@fbs/contracts";
 import { Hono } from "hono";
 import { z } from "zod";
 import { Hub, type HubConfig } from "./hub.ts";
@@ -47,8 +47,8 @@ export function createApp(config: HubConfig): Hono {
   });
 
   site.post("/tasks/:id/answer", async (c) => {
-    const accepted = await hub.answer(
-      c.get("siteId"), z.uuid().parse(c.req.param("id")), SiteAnswer.parse(await c.req.json()),
+    const accepted = await hub.reply(
+      c.get("siteId"), z.uuid().parse(c.req.param("id")), SiteReply.parse(await c.req.json()),
     );
     return c.json({ accepted });
   });

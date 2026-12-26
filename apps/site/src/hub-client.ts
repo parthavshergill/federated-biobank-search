@@ -1,11 +1,11 @@
-import { SignedTask, type SiteAnswer, type SiteManifest } from "@fbs/contracts";
+import { SignedTask, type SiteManifest, type SiteReply } from "@fbs/contracts";
 
 /** The site's side of the hub's mailbox. */
 export interface HubClient {
   introduce(manifest: SiteManifest): Promise<void>;
   /** Waits for the next question. Undefined when none came. */
   nextTask(): Promise<SignedTask | undefined>;
-  sendAnswer(taskId: string, answer: SiteAnswer): Promise<void>;
+  reply(taskId: string, reply: SiteReply): Promise<void>;
 }
 
 export interface HttpHubConfig {
@@ -34,8 +34,8 @@ export function httpHubClient({ url, token, stop, fetch }: HttpHubConfig): HubCl
       const res = await call("GET", "/site/tasks/next");
       return res.status === 204 ? undefined : SignedTask.parse(await res.json());
     },
-    async sendAnswer(taskId, answer) {
-      await call("POST", `/site/tasks/${taskId}/answer`, answer);
+    async reply(taskId, reply) {
+      await call("POST", `/site/tasks/${taskId}/answer`, reply);
     },
   };
 }

@@ -38,10 +38,22 @@ at most. A message broker would be one more thing to run in every deployment.
 time is passed in, so Postgres, D1 and memory behave the same and one test suite
 covers all three.
 
-**D1 on Cloudflare, not R2.** Each waiting site checks its mailbox about three times
-a second, and a question must be claimed by one hub and answered once. In SQL that is one
-indexed statement. R2 could do it with conditional writes, but every check would be a
-billed listing. R2 suits large files, such as site data.
+**D1 on Cloudflare, not R2.** A question must be claimed by one hub and answered
+once. In SQL that is one indexed statement. R2 could do it with conditional writes, but
+finding a site's open tasks would take a billed listing each time. R2 suits large files,
+such as site data.
+
+**A waiting site is rung, not polled for.** Long polling as in Samply Beam: the hub
+holds a site's request for up to 25 seconds, and a question rings that site's
+`Doorbell`. The ring is only a hint. The task is in the store, and the hub rechecks
+every 5 seconds, so a lost ring costs seconds, never a question. On Cloudflare the bell
+is a Durable Object per site, because the question and the site reach different copies
+of the Worker. Several Node hubs would rely on the recheck until someone adds a shared bell.
+
+**"Try again" is not "failed".** Beam's tempfailed and permfailed. A site says
+`try-again` for a problem that can pass, such as running out of memory, and the hub offers the
+task again after 5 seconds. Every task expires, so retries need no other limit. One
+that runs out of time counts as failed; a site that never replied shows as no-reply.
 
 **Dependencies are arguments, not a framework.** `main.ts` and the Worker are the only
 places that pick real implementations.

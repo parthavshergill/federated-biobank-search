@@ -1,9 +1,12 @@
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
 import { missingCapabilities, type Query, type SiteAnswer, type SiteManifest } from "@fbs/contracts";
-import type { Answerer } from "./agent.ts";
+import { TemporaryError, type Answerer } from "./agent.ts";
 import { release } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
 import { hasUnknownCode, runQuery } from "./runner.ts";
+
+/** DuckDB problems that can pass: a busy machine, or a store file being replaced. */
+const TEMPORARY = /^(Out of Memory|IO) Error:/;
 
 /** Answers questions from one hospital's canonical store. */
 export class Site implements Answerer {
@@ -36,6 +39,15 @@ export class Site implements Answerer {
   }
 
   async answer(query: Query): Promise<SiteAnswer> {
+    try {
+      return await this.#answer(query);
+    } catch (error) {
+      if (error instanceof Error && TEMPORARY.test(error.message)) throw new TemporaryError(error.message, { cause: error });
+      throw error;
+    }
+  }
+
+  async #answer(query: Query): Promise<SiteAnswer> {
     const missing = missingCapabilities(query, this.#pack.capabilities);
     if (missing.length > 0) return { status: "cannot-answer", missing };
     if (await hasUnknownCode(this.#db, query)) return { status: "cannot-answer", missing: ["code"] };

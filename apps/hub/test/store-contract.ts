@@ -20,7 +20,7 @@ const start = Date.UTC(2026, 0, 1);
 const at = (seconds: number) => new Date(start + seconds * 1000);
 const question = (expiresIn: number, answers: Record<string, SiteAnswer | null>): StoredQuery => ({
   id: randomUUID(), request, createdAt: at(0), expiresAt: at(expiresIn),
-  tasks: Object.entries(answers).map(([siteId, answer]) => ({ id: randomUUID(), siteId, answer })),
+  tasks: Object.entries(answers).map(([siteId, answer]) => ({ id: randomUUID(), siteId, answer, retries: 0 })),
 });
 
 /** What every DataStore must do. `open` returns an empty store. */
@@ -48,17 +48,17 @@ export function testStore(name: string, open: (t: TestContext) => Promise<DataSt
       assert.equal(await store.saveAnswer("b", task.id, answer, at(1)), true);
     });
 
-    await t.test("hands out open tasks soonest first, once, and again only when the claim is stale", async () => {
+    await t.test("hands out open tasks soonest first, once, and again only when the hold is over", async () => {
       const later = question(30, { a: null });
       const sooner = question(20, { a: null, b: answer });
       await store.saveQuery(later);
       await store.saveQuery(sooner);
-      const claim = (now: number) => store.claimTask("a", at(now), at(now - 10));
+      const claim = (now: number) => store.claimTask("a", at(now), at(now + 10));
       assert.deepEqual(await claim(0), { id: sooner.tasks[0]!.id, expiresAt: sooner.expiresAt, request });
       assert.equal((await claim(1))?.id, later.tasks[0]!.id);
       assert.equal(await claim(9), undefined);
       assert.equal((await claim(10))?.id, sooner.tasks[0]!.id);
-      assert.equal(await store.claimTask("b", at(0), at(-10)), undefined); // already answered
+      assert.equal(await store.claimTask("b", at(0), at(10)), undefined); // already answered
       assert.equal((await claim(25))?.id, later.tasks[0]!.id); // the other one has expired
       assert.equal(await claim(30), undefined);
     });
@@ -74,9 +74,25 @@ export function testStore(name: string, open: (t: TestContext) => Promise<DataSt
       assert.deepEqual((await store.getQuery(query.id))!.tasks.map((t) => t.answer), [answer, null]);
     });
 
+    await t.test("counts retries and holds the task back until the pause is over", async () => {
+      const query = question(20, { a: null });
+      await store.saveQuery(query);
+      const { id } = query.tasks[0]!;
+      const claim = (now: number) => store.claimTask("a", at(now), at(now + 10));
+      assert.equal((await claim(0))?.id, id);
+      assert.equal(await store.releaseTask("b", id, at(1), at(6)), false);
+      assert.equal(await store.releaseTask("a", id, at(1), at(6)), true);
+      assert.equal(await claim(5), undefined);
+      assert.equal((await claim(6))?.id, id);
+      assert.equal(await store.releaseTask("a", id, at(20), at(25)), false); // expired
+      assert.equal((await store.getQuery(query.id))!.tasks[0]!.retries, 1);
+      assert.equal(await store.saveAnswer("a", id, answer, at(7)), true);
+      assert.equal(await store.releaseTask("a", id, at(8), at(9)), false); // answered
+    });
+
     await t.test("gives one task to only one of several callers", async () => {
       await store.saveQuery(question(20, { c: null }));
-      const claims = await Promise.all(Array.from({ length: 8 }, () => store.claimTask("c", at(0), at(-10))));
+      const claims = await Promise.all(Array.from({ length: 8 }, () => store.claimTask("c", at(0), at(10))));
       assert.equal(claims.filter(Boolean).length, 1);
     });
   });

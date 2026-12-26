@@ -3,6 +3,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { before, test } from "node:test";
 import { openTask, type QueryRequest, type QueryResult, type SiteManifest } from "@fbs/contracts";
 import { createApp } from "../src/app.ts";
+import { memoryDoorbell } from "../src/doorbell.ts";
 import { memoryStore } from "../src/stores/memory.ts";
 
 const plasma = { system: "SNOMED", code: "119361006" } as const;
@@ -28,7 +29,7 @@ test("hub", async (t) => {
   const clock = { now: () => new Date(now), sleep: async (ms: number) => void (now += ms) };
   const store = memoryStore();
   const sites = { a: "token-a", b: "token-b", c: "token-c", "never-connected": "token-d" };
-  const config = { store, clock, signingKey: hub.privateKey, sites, deadlineSeconds: 20, pollSeconds: 0 };
+  const config = { store, clock, doorbell: memoryDoorbell(clock), signingKey: hub.privateKey, sites, deadlineSeconds: 20, pollSeconds: 0 };
   const app = createApp(config);
   const call = (method: string, path: string, token?: string, body?: unknown) =>
     app.request(path, {
@@ -91,6 +92,27 @@ test("hub", async (t) => {
     });
     const res = await waiting.request("/site/tasks/next", { headers: { authorization: "Bearer token-b" } });
     assert.equal(res.status, 200);
+  });
+
+  await t.test("a passing problem is retried after a pause, and counts as failed if time runs out", async () => {
+    const reply = async (task: { id: string }, body: unknown) =>
+      (await (await call("POST", `/site/tasks/${task.id}/answer`, "token-a", body)).json()) as { accepted: boolean };
+    const recovers = await ask();
+    const task = (await next("token-a", "a"))!;
+    assert.deepEqual(await reply(task, { status: "try-again" }), { accepted: true });
+    const pending = await result(recovers);
+    assert.equal(pending.sites[0]!.status, "retrying");
+    assert.equal(pending.complete, false);
+    assert.equal(await next("token-a", "a"), undefined);
+    await clock.sleep(5_000);
+    assert.equal((await next("token-a", "a"))!.id, task.id);
+    assert.deepEqual(await reply(task, answered), { accepted: true });
+    assert.equal((await result(recovers)).sites[0]!.status, "answered");
+
+    const givesUp = await ask();
+    await reply((await next("token-a", "a"))!, { status: "try-again" });
+    await clock.sleep(20_000);
+    assert.deepEqual(statuses(await result(givesUp)), ["failed", "no-reply", "cannot-answer"]);
   });
 
   await t.test("a site taken off the list is locked out and no longer asked", async () => {

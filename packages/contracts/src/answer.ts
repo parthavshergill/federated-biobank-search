@@ -4,8 +4,9 @@ import { Capability } from "./manifest.ts";
 const Count = z.int().nonnegative();
 
 /**
- * Everything a site may send back. "failed" carries no detail on purpose:
- * database errors can quote patient values, so the detail stays in the site's log.
+ * A site's final word on a question. "failed" means asking again won't help. It
+ * carries no detail on purpose: database errors can quote patient values, so the
+ * detail stays in the site's log.
  */
 export const SiteAnswer = z.discriminatedUnion("status", [
   z.strictObject({
@@ -27,10 +28,15 @@ export const SiteAnswer = z.discriminatedUnion("status", [
 ]);
 export type SiteAnswer = z.infer<typeof SiteAnswer>;
 
-/** One row of the researcher's result. The hub adds the two states a site can't report. */
+/** Everything a site may send back. "try-again" is a passing problem: the hub offers the task again until it expires. */
+export const SiteReply = z.discriminatedUnion("status", [...SiteAnswer.options, z.strictObject({ status: z.literal("try-again") })]);
+export type SiteReply = z.infer<typeof SiteReply>;
+
+/** One row of the researcher's result. The hub adds the states a site can't report. */
 export type SiteResult = { siteId: string; name: string } & (
   | SiteAnswer
   | { status: "waiting" }
+  | { status: "retrying" }
   | { status: "no-reply" }
 );
 
@@ -50,7 +56,7 @@ export function summarize(id: string, sites: SiteResult[]): QueryResult {
   const counted = sites.filter((s) => s.status === "answered");
   return {
     id,
-    complete: sites.every((s) => s.status !== "waiting"),
+    complete: sites.every((s) => s.status !== "waiting" && s.status !== "retrying"),
     sites,
     total: {
       patientsUpTo: counted.reduce((n, s) => n + s.patients, 0),

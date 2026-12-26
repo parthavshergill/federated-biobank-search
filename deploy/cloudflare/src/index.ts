@@ -2,6 +2,7 @@ import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { createPrivateKey } from "node:crypto";
 import { systemClock } from "@fbs/contracts";
 import { createApp } from "@fbs/hub/app";
+import { memoryDoorbell, type Doorbell } from "@fbs/hub/doorbell";
 import { parseSites } from "@fbs/hub/hub";
 import { d1Store } from "./d1-store.ts";
 
@@ -13,12 +14,31 @@ const IDLE_MS = 10 * 60 * 1000;
 let app: ReturnType<typeof createApp> | undefined;
 const hub = (env: Env) => (app ??= createApp({
   store: d1Store(env.DB),
+  doorbell: {
+    ring: (siteId) => env.MAILBOX_BELL.getByName(siteId).ring(siteId),
+    wait: (siteId, ms) => env.MAILBOX_BELL.getByName(siteId).wait(siteId, ms),
+  },
   clock: systemClock,
   signingKey: createPrivateKey({ key: Buffer.from(env.HUB_PRIVATE_KEY, "base64"), format: "der", type: "pkcs8" }),
   sites: parseSites(env.SITES),
   deadlineSeconds: 20,
   pollSeconds: 25,
 }));
+
+/**
+ * One per site. The question and the waiting site usually reach different copies
+ * of the Worker, and this is where they meet. Kept apart from Hospital so that a
+ * waiting site doesn't count as activity and keep its own container awake.
+ */
+export class MailboxBell extends DurableObject<Env> implements Doorbell {
+  readonly #bell = memoryDoorbell(systemClock);
+  ring(siteId: string): Promise<void> {
+    return this.#bell.ring(siteId);
+  }
+  wait(siteId: string, ms: number): Promise<void> {
+    return this.#bell.wait(siteId, ms);
+  }
+}
 
 /** The only host a hospital container can reach. */
 export class HubGateway extends WorkerEntrypoint<Env> {
