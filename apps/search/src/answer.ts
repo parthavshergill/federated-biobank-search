@@ -123,6 +123,8 @@ export function render(markdown: string, searches: Search[], prefix: string): st
     },
   });
   const body = marked.parse(markdown, { async: false })
+    // The model sometimes writes "up to" as well.
+    .replace(/\bup to (<a class="cite"[^>]*>up to)/gi, "$1")
     .replace(/((?:<p>|<td[^>]*>|[.!?] )<a class="cite"[^>]*>)up to/g, "$1Up to");
   if (cited.length === 0) return body;
   const sources = cited.map((key) => key.split(".") as [string, string]);
