@@ -87,7 +87,9 @@ ends parse every message and reject unknown keys.
 **"Cannot answer" is not zero.** A site that doesn't record something, or doesn't
 know a code, says so. `recordsOnly` in `site.json` covers the case in between: a cancer center has
 diagnoses, but only cancers, so asked about diabetes it can't answer, and asked for patients without
-diabetes it can't either. Only real counts enter the total.
+diabetes it can't either. It names the codes it can't speak for. That comes from its vocabulary and
+settings, never its patients, and asking about one code at a time would show the same. Only real
+counts enter the total.
 
 **Failures carry no detail.** Database errors can quote patient values. The
 detail stays in the site's log.
