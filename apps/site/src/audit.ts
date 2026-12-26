@@ -1,13 +1,13 @@
 import { appendFile } from "node:fs/promises";
-import type { SiteReply, Task } from "@fbs/contracts";
+import type { RefusalReason, SignedTask, SiteReply, Task } from "@fbs/contracts";
 
-export interface AuditEntry {
-  at: string;
-  task: Task;
-  reply: SiteReply;
-}
+/** One per attempt, so a retried task has several. A refused task is kept as it arrived. */
+export type AuditEntry = { at: string } & (
+  | { task: Task; reply: SiteReply }
+  | { refused: RefusalReason; signed: SignedTask }
+);
 
-/** The hospital's own record of what it was asked and what it released. */
+/** The hospital's own record of what it was asked, what it released and what it refused. */
 export interface AuditLog {
   append(entry: AuditEntry): Promise<void>;
 }

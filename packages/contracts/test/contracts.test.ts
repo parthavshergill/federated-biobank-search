@@ -44,7 +44,7 @@ test("a task opens only if signed by the hub, for this site, before it expires",
   const signed = signTask(task, hub.privateKey);
   assert.deepEqual(openTask(signed, "academic", hub.publicKey), task);
   assert.throws(() => openTask({ ...signed, body: signed.body.replace("academic", "regional") }, "regional", hub.publicKey), /signature/);
-  assert.throws(() => openTask(signed, "regional", hub.publicKey), /another site/);
+  assert.throws(() => openTask(signed, "regional", hub.publicKey), /wrong-site/);
   assert.throws(() => openTask(signed, "academic", hub.publicKey, new Date("2031-01-01")), /expired/);
   assert.throws(() => openTask(signed, "academic", generateKeyPairSync("ed25519").publicKey), /signature/);
 });

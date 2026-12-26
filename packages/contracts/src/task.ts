@@ -28,13 +28,29 @@ export function signTask(task: Task, hubPrivateKey: KeyObject): SignedTask {
   return { body, signature: sign(null, Buffer.from(body), hubPrivateKey).toString("base64") };
 }
 
-/** Throws unless the hub signed this task, for this site, and it is still valid. */
+/** Why a site won't run a task. A fixed list, so it is safe to log anywhere. */
+export type RefusalReason = "bad-signature" | "malformed" | "wrong-site" | "expired";
+
+export class TaskRefused extends Error {
+  readonly reason: RefusalReason;
+  constructor(reason: RefusalReason) {
+    super(`task refused: ${reason}`);
+    this.reason = reason;
+  }
+}
+
+/** Throws TaskRefused unless the hub signed this task, for this site, and it is still valid. */
 export function openTask(signed: SignedTask, siteId: string, hubPublicKey: KeyObject, now = new Date()): Task {
   if (!verify(null, Buffer.from(signed.body), hubPublicKey, Buffer.from(signed.signature, "base64"))) {
-    throw new Error("task signature is not from the hub");
+    throw new TaskRefused("bad-signature");
   }
-  const task = Task.parse(JSON.parse(signed.body));
-  if (task.siteId !== siteId) throw new Error("task is addressed to another site");
-  if (new Date(task.expiresAt) <= now) throw new Error("task has expired");
+  let task: Task;
+  try {
+    task = Task.parse(JSON.parse(signed.body));
+  } catch {
+    throw new TaskRefused("malformed");
+  }
+  if (task.siteId !== siteId) throw new TaskRefused("wrong-site");
+  if (new Date(task.expiresAt) <= now) throw new TaskRefused("expired");
   return task;
 }

@@ -1,5 +1,5 @@
 import type { KeyObject } from "node:crypto";
-import { openTask, type Clock, type Query, type SignedTask, type SiteAnswer, type SiteManifest, type SiteReply } from "@fbs/contracts";
+import { openTask, TaskRefused, type Clock, type Query, type SignedTask, type SiteAnswer, type SiteManifest, type SiteReply, type Task } from "@fbs/contracts";
 import type { AuditLog } from "./audit.ts";
 import type { HubClient } from "./hub-client.ts";
 
@@ -45,7 +45,13 @@ export async function runAgent({ siteId, answerer, hub, hubPublicKey, audit, clo
   }
 
   async function handle(signed: SignedTask) {
-    const task = openTask(signed, siteId, hubPublicKey, clock.now());
+    let task: Task;
+    try {
+      task = openTask(signed, siteId, hubPublicKey, clock.now());
+    } catch (error) {
+      if (error instanceof TaskRefused) await audit.append({ at: clock.now().toISOString(), refused: error.reason, signed });
+      throw error;
+    }
     let reply: SiteReply;
     try {
       reply = await answerer.answer(task.request.query);

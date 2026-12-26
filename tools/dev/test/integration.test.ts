@@ -9,6 +9,7 @@ import { createApp } from "@fbs/hub/app";
 import { memoryDoorbell } from "@fbs/hub/doorbell";
 import { memoryStore } from "@fbs/hub/stores/memory";
 import { runAgent } from "@fbs/site/agent";
+import type { AuditEntry } from "@fbs/site/audit";
 import { buildStore } from "@fbs/site/build";
 import { httpHubClient } from "@fbs/site/hub-client";
 import { loadPack } from "@fbs/site/pack";
@@ -46,7 +47,7 @@ test("every site pack builds, connects and answers through the real hub and agen
       siteId, hubPublicKey: publicKey, clock: systemClock,
       answerer: await Site.openFile(storePath, pack),
       hub: httpHubClient({ url: "http://hub", token: `token-${siteId}`, stop: stop.signal, fetch: (url, init) => app.request(url, init) }),
-      audit: { append: async (entry: { reply: { status: string } }) => void audited.push(`${siteId} ${entry.reply.status}`) },
+      audit: { append: async (entry: AuditEntry) => void audited.push(`${siteId} ${"reply" in entry ? entry.reply.status : entry.refused}`) },
     };
   }));
   const running = agents.map((agent) => runAgent(agent, stop.signal));
