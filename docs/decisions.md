@@ -31,13 +31,26 @@ detail stays in the site's log.
 **"Before and after metastasis"** means the same patient has a specimen on each
 side of their first recorded distant metastasis. Same-day collections count as neither.
 
-**The mailbox is a Postgres table.** Expected load is about one question a
-second at most. A message broker would be one more thing to run in every deployment.
+**The mailbox is a database table.** Expected load is about one question a second
+at most. A message broker would be one more thing to run in every deployment.
+
+**Storage is an interface that decides nothing.** The rules live in `hub.ts` and the
+time is passed in, so Postgres, D1 and memory behave the same and one test suite
+covers all three.
+
+**D1 on Cloudflare, not R2.** Each waiting site checks its mailbox about three times
+a second, and a question must be claimed by one hub and answered once. In SQL that is one
+indexed statement. R2 could do it with conditional writes, but every check would be a
+billed listing. R2 suits large files, such as site data.
+
+**Dependencies are arguments, not a framework.** `main.ts` and the Worker are the only
+places that pick real implementations.
 
 **Cloudflare is one deployment, not a dependency.** Only `deploy/cloudflare` knows
-about it. A small Worker stands in for the network: it lets signed-in people
-reach `/api/`, lets sites reach only the hub's `/site/` routes, and gives sites no
-internet access. In compose, Docker networks do the same job.
+about it. D1 is only reachable from a Worker, so there the hub runs in the Worker
+instead of its Docker image, from the same code. The Worker lets signed-in people
+reach the page and `/api/`, lets sites reach only the hub's `/site/` routes, and gives
+sites no internet access. In compose, Docker networks do the same job.
 
 **Cloudflare site images carry their data.** Containers there have no volumes and
 lose their disk on restart, so the synthetic store is built into the image. Real

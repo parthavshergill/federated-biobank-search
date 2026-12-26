@@ -1,14 +1,21 @@
 #!/bin/sh
 # Builds and deploys everything. Extra arguments go to wrangler, e.g. --dry-run.
 set -eu
-: "${DATABASE_URL:?set DATABASE_URL to a Postgres that Cloudflare can reach}"
 cd "$(dirname "$0")"
 
 # New signing key and site tokens on every deploy, kept only by Cloudflare. The
 # Worker restarts any container that still holds the old ones.
 secrets=$(mktemp)
-trap 'rm -f "$secrets"' EXIT
-node ../../tools/dev/keys.ts "$secrets"
-printf "DATABASE_URL='%s'\n" "$DATABASE_URL" >> "$secrets"
+trap 'rm -f "$secrets" "$secrets.all"' EXIT
+node ../../tools/dev/keys.ts "$secrets.all"
+grep -E '^(HUB_PRIVATE_KEY|HUB_PUBLIC_KEY|SITES)=' "$secrets.all" > "$secrets"
 
+case " $* " in
+  *" --dry-run "*) ;;
+  *)
+    db=federated-biobank-search
+    wrangler d1 info "$db" > /dev/null 2>&1 || wrangler d1 create "$db"
+    wrangler d1 migrations apply "$db" --remote
+    ;;
+esac
 wrangler deploy --secrets-file "$secrets" --containers-rollout immediate "$@"

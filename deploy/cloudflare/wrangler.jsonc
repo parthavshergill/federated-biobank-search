@@ -3,32 +3,26 @@
   "name": "federated-biobank-search",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-17",
+  "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
   "version_metadata": { "binding": "VERSION" },
-  "secrets": {
-    "required": ["DATABASE_URL", "HUB_PRIVATE_KEY", "HUB_PUBLIC_KEY", "ACADEMIC_TOKEN", "REGIONAL_TOKEN", "CANCER_CENTER_TOKEN"]
-  },
-  // One container class per image. A new hospital is one more entry in each list.
+  "secrets": { "required": ["HUB_PRIVATE_KEY", "HUB_PUBLIC_KEY", "SITES"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "federated-biobank-search" }],
+  // One image per hospital, named by its site id. A new hospital is one more image.
   "containers": [
-    { "class_name": "Hub", "image": "../hub.Dockerfile", "image_build_context": "../..", "instance_type": "basic", "max_instances": 1 },
-    { "class_name": "Academic", "image": "site.Dockerfile", "image_build_context": "../..", "image_vars": { "SITE_ID": "academic" }, "instance_type": "basic", "max_instances": 1 },
-    { "class_name": "Regional", "image": "site.Dockerfile", "image_build_context": "../..", "image_vars": { "SITE_ID": "regional" }, "instance_type": "basic", "max_instances": 1 },
-    { "class_name": "CancerCenter", "image": "site.Dockerfile", "image_build_context": "../..", "image_vars": { "SITE_ID": "cancer-center" }, "instance_type": "basic", "max_instances": 1 }
+    {
+      "name": "federated-biobank-search-hospital",
+      "class_name": "Hospital",
+      "scheduling_policy": "durable_object",
+      "images": {
+        "academic": { "dockerfile": "site.Dockerfile", "build_context": "../..", "build_vars": { "SITE_ID": "academic" } },
+        "regional": { "dockerfile": "site.Dockerfile", "build_context": "../..", "build_vars": { "SITE_ID": "regional" } },
+        "cancer-center": { "dockerfile": "site.Dockerfile", "build_context": "../..", "build_vars": { "SITE_ID": "cancer-center" } }
+      }
+    }
   ],
-  "durable_objects": {
-    "bindings": [
-      { "name": "HUB", "class_name": "Hub" },
-      { "name": "ACADEMIC", "class_name": "Academic" },
-      { "name": "REGIONAL", "class_name": "Regional" },
-      { "name": "CANCER_CENTER", "class_name": "CancerCenter" }
-    ]
-  },
-  "exports": {
-    "Hub": { "type": "durable-object", "storage": "sqlite" },
-    "Academic": { "type": "durable-object", "storage": "sqlite" },
-    "Regional": { "type": "durable-object", "storage": "sqlite" },
-    "CancerCenter": { "type": "durable-object", "storage": "sqlite" }
-  },
+  "durable_objects": { "bindings": [{ "name": "HOSPITAL", "class_name": "Hospital" }] },
+  "exports": { "Hospital": { "type": "durable-object", "storage": "sqlite" } },
   // Pretends to be signed in under "wrangler dev". Has no effect when deployed.
   "access": { "dev": { "aud": "local", "identity": { "email": "dev@localhost" } } }
 }

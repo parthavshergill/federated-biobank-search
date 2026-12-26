@@ -9,12 +9,12 @@ Patient rows never leave them. All data here is synthetic.
 | Path | What it is |
 | --- | --- |
 | `packages/contracts` | The question, answer, manifest and signed task. All that hub and site share |
-| `apps/hub` | Takes questions, holds one mailbox per site, adds up answers. State in Postgres |
+| `apps/hub` | Takes questions, holds one mailbox per site, adds up answers. State behind a `DataStore` |
 | `apps/site` | Runs in each hospital: collects questions, runs them on a local DuckDB file, applies the release gate |
 | `sites/<id>` | A site pack: settings, the SQL mapping from native data to the canonical store, and fake native data |
 | `tools/dev` | Local keys, fake data and a command-line question. Not in any image |
 | `deploy` | Two Dockerfiles and the local compose file |
-| `deploy/cloudflare` | The same images on Cloudflare Containers |
+| `deploy/cloudflare` | The hub as a Worker on D1, the hospitals as Cloudflare Containers |
 
 ## Run it
 
@@ -23,12 +23,13 @@ Needs Node 22.18+, pnpm and Docker.
 ```sh
 pnpm install
 pnpm dev:up     # keys, fake data, build, start
+                # then open http://localhost:8080, or:
 pnpm ask        # plasma from breast cancer patients, before and after metastasis
 pnpm dev:down   # stop and delete local state
 ```
 
-Tests: `pnpm typecheck` and `pnpm test`. The hub tests need an empty Postgres
-database in `TEST_DATABASE_URL` and are skipped without it.
+Tests: `pnpm typecheck` and `pnpm test`. The Postgres store tests need an empty
+database in `TEST_DATABASE_URL` and are skipped without it. CI runs everything.
 
 ## The three hospitals
 
@@ -40,18 +41,34 @@ database in `TEST_DATABASE_URL` and are skipped without it.
 
 ## Deploy to Cloudflare
 
-Needs a Workers Paid account, Docker, and a Postgres reachable from the internet
-(Cloudflare has none of its own).
+Needs a Workers Paid account and Docker. The token needs edit rights for Workers
+Scripts, Containers and D1.
 
 ```sh
-export CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... DATABASE_URL=postgres://...
+export CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=...
 pnpm deploy:cloudflare              # add --dry-run to build without deploying
 ```
 
-Every request gets a 403 until Cloudflare Access is turned on for the Worker.
-Each deploy makes new signing keys and site tokens, and restarts the containers.
-Containers sleep when idle, so the first question after a quiet spell can come
-back with sites still waiting to answer.
+This creates the D1 database if it is missing, applies `deploy/cloudflare/migrations`,
+builds the hospital images and deploys. Every request gets a 403 until Cloudflare
+Access is turned on for the Worker. Each deploy makes new signing keys and site
+tokens, and restarts the containers. Containers sleep when idle, so the first
+question after a quiet spell takes longer.
+
+## Swap a provider
+
+The hub and the site agent get everything they depend on from their caller:
+storage, clock, HTTP, audit log and the thing that answers questions.
+
+| Interface | Implementations |
+| --- | --- |
+| `DataStore` (`apps/hub/src/store.ts`) | memory, Postgres, D1 |
+| `HubClient`, `AuditLog`, `Answerer` (`apps/site/src`) | HTTP, file, DuckDB |
+| `Clock` (`packages/contracts`) | system |
+
+A new `DataStore` has to pass `apps/hub/test/store-contract.ts`, which runs against
+all three. `tools/dev/test/integration.test.ts` runs the real hub, agents and every site
+pack together in one process with no network or database.
 
 ## Add a hospital
 
@@ -59,8 +76,7 @@ back with sites still waiting to answer.
 2. Run the site image with `build`. It refuses to replace the store if a mapping check fails.
 3. Add `<id>:<token>` to the hub's `SITES` setting and start the site image with that token.
 
-On Cloudflare, also add one class in `deploy/cloudflare/src/index.ts` and its entries
-in `wrangler.jsonc`.
+On Cloudflare, also add one image to `deploy/cloudflare/wrangler.jsonc`.
 
 No hub or site code changes. `tools/dev/test/boundaries.test.ts` fails if platform
 code ever names a hospital.
