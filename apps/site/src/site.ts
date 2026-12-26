@@ -5,7 +5,7 @@ import { TemporaryError, type Answerer } from "./agent.ts";
 import { COUNTS_PER_ANSWER, release, releaseBreakdown } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
 import { normalize, type Ledger, type Noise } from "./privacy.ts";
-import { breakdownSql, CODE_CHECK_SQL, hasUnansweredCode, runBreakdown, runQuery, runQueryInSteps } from "./runner.ts";
+import { breakdownSql, CODE_CHECK_SQL, runBreakdown, runQuery, runQueryInSteps, unansweredCodes } from "./runner.ts";
 import { untraced, type Step } from "./tracer.ts";
 
 /** DuckDB problems that can pass: a busy machine, or a store file being replaced. */
@@ -88,7 +88,8 @@ export class Site implements Answerer {
     const missing = missingCapabilities(query, this.#pack.capabilities);
     if (missing.length > 0) return { status: "cannot-answer", missing };
     const trace = step ?? untraced;
-    if (await trace("codes", "sql", CODE_CHECK_SQL, () => hasUnansweredCode(this.#db, query, this.#pack.recordsOnly))) return { status: "cannot-answer", missing: ["code"] };
+    const codes = await trace("codes", "sql", CODE_CHECK_SQL, () => unansweredCodes(this.#db, query, this.#pack.recordsOnly));
+    if (codes.length > 0) return { status: "cannot-answer", missing: ["code"], codes };
     const rules = this.#pack.release;
     const { epsilon, minCount, maxSpecimensPerPatient } = rules;
     // The counts are the same, noise included, whichever breakdown comes with them. Otherwise

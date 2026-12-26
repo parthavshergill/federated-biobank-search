@@ -76,6 +76,11 @@ export async function checkStore(db: DuckDBConnection, extra: Record<string, str
   if (failures.length > 0) throw new Error(`mapping checks failed: ${failures.join("; ")}`);
 }
 
+/** Changes if any row of the vocabulary does. */
+const vocabularyPrint = async (db: DuckDBConnection) =>
+  String((await db.runAndReadAll(["concept", "concept_ancestor", "measurement_unit"]
+    .map((table) => `SELECT '${table}', count(*), sum(hash(t)::HUGEINT) FROM ${table} t`).join(" UNION ALL ") + " ORDER BY 1")).getRows());
+
 export interface BuildPaths {
   packDir: string;
   nativeDir: string;
@@ -110,7 +115,10 @@ export async function buildStore({ packDir, nativeDir, storePath, linkPath }: Bu
     await createCanonicalSchema(db);
     await runFile(db, "identified.sql");
     await db.run(`SET VARIABLE native_dir = ${quoted(nativeDir)}`);
+    const vocabulary = await vocabularyPrint(db);
     await db.run(await readFile(join(packDir, "mapping.sql"), "utf8"));
+    // A site says which codes it doesn't know. If the vocabulary followed its patients, that would say what they have.
+    if (await vocabularyPrint(db) !== vocabulary) throw new Error("mapping.sql must not change the vocabulary");
     await checkStore(db, identifiedChecks);
 
     await db.run(`ATTACH ${quoted(draft)} AS store; ATTACH ${quoted(linkPath)} AS link; USE store`);

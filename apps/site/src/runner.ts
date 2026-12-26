@@ -1,5 +1,5 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { breakdownGroups, eventsIn, type Breakdown, type Code, type EventType, type Query, type RecordedEvent } from "@fbs/contracts";
+import { breakdownGroups, eventsIn, type Breakdown, type Code, type EventType, type Query, type RecordedEvent, type SiteAnswer } from "@fbs/contracts";
 import { GROUPS_PER_PATIENT } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
 import type { Step } from "./tracer.ts";
@@ -206,8 +206,15 @@ SELECT (SELECT unit FROM measurement_unit WHERE measurement_concept_id = c.conce
     WHERE a.descendant_concept_id = c.concept_id AND list_contains(string_split($4, ' '), p.vocabulary_id || ':' || p.concept_code)) AS listed
 FROM concept c WHERE c.domain_id = $1 AND c.vocabulary_id = $2 AND c.concept_code = $3`.trim();
 
-/** True if the site can't speak for some code: not in its vocabulary, not something it records, or in another unit. */
-export async function hasUnansweredCode(db: DuckDBConnection, query: Query, recordsOnly: SitePack["recordsOnly"]): Promise<boolean> {
+export type UnansweredCode = NonNullable<Extract<SiteAnswer, { status: "cannot-answer" }>["codes"]>[number];
+
+/** The codes the site can't speak for: not in its vocabulary, not something it records, or in another unit. Looks at no patients. */
+export async function unansweredCodes(db: DuckDBConnection, query: Query, recordsOnly: SitePack["recordsOnly"]): Promise<UnansweredCode[]> {
+  const found = new Map<string, UnansweredCode>();
+  const add = ({ system, code }: Code, why: UnansweredCode["why"]) => {
+    const key = `${system}:${code}`;
+    if (found.get(key)?.why !== "not-recorded") found.set(key, { system, code, why });
+  };
   const check = async (domain: string, { system, code }: Code, only: Code[] = []) =>
     (await db.runAndReadAll(CODE_CHECK_SQL, [domain, system, code, only.map((c) => `${c.system}:${c.code}`).join(" ")]))
       .getRowObjectsJS()[0] as { unit: string | null; listed: boolean } | undefined;
@@ -215,12 +222,13 @@ export async function hasUnansweredCode(db: DuckDBConnection, query: Query, reco
   for (const { type, codes, value } of eventsIn(query)) {
     for (const code of codes) {
       const known = await check(EVENTS[type].domain, code, recordsOnly[type]);
-      if (!known || (recordsOnly[type] && !known.listed) || (value && value.unit !== known.unit)) return true;
+      if (!known || (recordsOnly[type] && !known.listed)) add(code, "not-recorded");
+      else if (value && value.unit !== known.unit) add(code, "other-unit");
     }
   }
   for (const { types, bodySites } of query.specimenGroups) {
-    for (const code of types) if (!(await check("Specimen", code))) return true;
-    for (const code of bodySites ?? []) if (!(await check("Spec Anatomic Site", code))) return true;
+    for (const code of types) if (!(await check("Specimen", code))) add(code, "not-recorded");
+    for (const code of bodySites ?? []) if (!(await check("Spec Anatomic Site", code))) add(code, "not-recorded");
   }
-  return false;
+  return [...found.values()];
 }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Capability } from "./manifest.ts";
+import { Code } from "./query.ts";
 import type { Trace } from "./trace.ts";
 
 /** The smallest patient count any hospital may release. */
@@ -37,6 +38,11 @@ export const SiteAnswer = z.discriminatedUnion("status", [
     status: z.literal("cannot-answer"),
     /** "code" means the site has no such code or says it does not record it, so a zero would mislead. */
     missing: z.array(z.enum([...Capability.options, "code"])).min(1),
+    /**
+     * With "code": which of the question's codes, each once. Decided by the site's vocabulary and
+     * settings alone, never by its patients. "other-unit" means it is recorded, but not in the unit asked for.
+     */
+    codes: z.array(z.strictObject({ ...Code.shape, why: z.enum(["not-recorded", "other-unit"]) })).min(1).max(400).optional(),
   }),
   /** The hospital won't answer, such as when its privacy budget is spent. */
   z.strictObject({ status: z.literal("declined") }),

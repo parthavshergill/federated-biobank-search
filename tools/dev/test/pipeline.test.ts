@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -68,4 +68,18 @@ test("the pipeline removes identity and withdrawn consent, and a running site fo
   const idsAfter = (await ids()).flat();
   assert.ok(idsAfter.length > 0 && idsAfter.every((id) => idsBefore.has(id)), "everyone else keeps their random id");
   assert.deepEqual(await rows(paths.linkPath, "SELECT count(*)::INT FROM person"), [[idsAfter.length]]);
+
+  // A vocabulary cut to what patients have, or added to, would give them away.
+  const mapping = await readFile(join(packDir, "mapping.sql"), "utf8");
+  const changed = { ...paths, packDir: join(dir, "changed") };
+  await mkdir(changed.packDir);
+  for (const change of [
+    "DELETE FROM concept WHERE domain_id = 'Condition' AND concept_id NOT IN (SELECT condition_concept_id FROM condition_occurrence)",
+    "INSERT INTO concept_ancestor SELECT max(concept_id), 1 FROM concept",
+    "UPDATE measurement_unit SET unit = 'other'",
+  ]) {
+    await writeFile(join(changed.packDir, "mapping.sql"), `${mapping};\n${change};`);
+    await assert.rejects(buildStore(changed), /must not change the vocabulary/, change);
+  }
+  assert.deepEqual((await ids()).flat(), idsAfter, "the old store stays");
 });

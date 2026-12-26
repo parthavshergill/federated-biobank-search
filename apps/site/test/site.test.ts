@@ -158,12 +158,12 @@ test("a site says so when it can't answer, instead of returning zero", async () 
   const noDates = await openSite([], { capabilities: ["diagnosis", "specimen-type", "specimen-date"] });
   assert.deepEqual(await noDates.site.answer(beforeAndAfter), { status: "cannot-answer", missing: ["measurement"] });
   const { site } = await openSite([]);
-  const noCode = { status: "cannot-answer", missing: ["code"] };
+  const noCode = (code: Code, why = "not-recorded") => ({ status: "cannot-answer", missing: ["code"], codes: [{ ...code, why }] });
   const about = (e: RecordedEvent) => ask({}, { has: [e] });
-  assert.deepEqual(await site.answer(about(event("diagnosis", snomed("999999999")))), noCode);
-  assert.deepEqual(await site.answer(about(event("diagnosis", plasma))), noCode, "a code of the wrong kind");
-  assert.deepEqual(await site.answer(about({ ...event("measurement", a1c), value: { min: 48, unit: "mmol/mol" } })), noCode, "another unit");
-  assert.deepEqual(await site.answer(ask({ bodySites: [plasma] })), noCode);
+  assert.deepEqual(await site.answer(about(event("diagnosis", snomed("999999999")))), noCode(snomed("999999999")));
+  assert.deepEqual(await site.answer(about(event("diagnosis", plasma))), noCode(plasma), "a code of the wrong kind");
+  assert.deepEqual(await site.answer(about({ ...event("measurement", a1c), value: { min: 48, unit: "mmol/mol" } })), noCode(a1c, "other-unit"), "another unit");
+  assert.deepEqual(await site.answer(ask({ bodySites: [plasma] })), noCode(plasma));
   assert.equal((await site.answer(beforeAndAfter)).status, "too-few"); // none at all, but the site won't say so
 });
 
@@ -173,6 +173,10 @@ test("a site that records only some diagnoses won't speak for the others", async
   assert.equal(await status({ has: [breast] }), "too-few");
   assert.equal(await status({ has: [event("diagnosis", snomed("44054006"))] }), "cannot-answer");
   assert.equal(await status({ has: [breast], lacks: [event("diagnosis", snomed("44054006"))] }), "cannot-answer");
+  // Names each one once, and not the codes it does record.
+  const [diabetes, unknown] = [snomed("44054006"), snomed("999999999")];
+  assert.deepEqual(await site.answer(ask({}, { has: [event("diagnosis", breast.codes[0]!, diabetes)], lacks: [event("diagnosis", diabetes), event("treatment", unknown)] })),
+    { status: "cannot-answer", missing: ["code"], codes: [diabetes, unknown].map((c) => ({ ...c, why: "not-recorded" })) });
   assert.equal(await status({ has: [metastasis] }), "too-few"); // other kinds are unaffected
 });
 
