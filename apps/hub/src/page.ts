@@ -287,6 +287,9 @@ export const page = String.raw`<!doctype html>
     drawExecution(rows);
   }
 
+  /** Hospitals add noise to every count and round it. */
+  const about = (n) => "≈" + number(n);
+
   function drawSites(rows) {
     fill($("sites"), rows, () => rows.map((r) => {
       const counted = r.result?.status === "answered" && r.result;
@@ -294,11 +297,11 @@ export const page = String.raw`<!doctype html>
         make("th", { scope: "row" }, r.siteId), make("td", {}, r.name),
         make("td", { className: r.connected ? "" : "failed" }, r.connected ? "connected" : "disconnected"), make("td", {}, r.contact),
         make("td", { className: looks(r.status) }, r.status.replaceAll("-", " ")),
-        make("td", {}, counted ? number(counted.patients) : ""), make("td", {}, counted ? number(counted.specimens) : ""),
-        make("td", {}, counted ? (counted.availableSpecimens === null ? "too few" : number(counted.availableSpecimens)) : ""));
+        make("td", {}, counted ? about(counted.patients) : ""), make("td", {}, counted ? about(counted.specimens) : ""),
+        make("td", {}, counted ? (counted.availableSpecimens === null ? "too few" : about(counted.availableSpecimens)) : ""));
     }));
     const counted = rows.map((r) => r.result).filter((r) => r?.status === "answered");
-    const sum = (key) => number(counted.reduce((n, r) => n + r[key], 0));
+    const sum = (key) => about(counted.reduce((n, r) => n + r[key], 0));
     const total = ["total", "", "", "", run ? counted.length + " of " + run.work.size : "", counted.length ? "up to " + sum("patients") : "", counted.length ? sum("specimens") : "", ""];
     fill($("total"), total, () => [make("tr", {}, ...total.map((text, i) => make(i ? "td" : "th", {}, text)))]);
   }

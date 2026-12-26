@@ -27,7 +27,7 @@ test("a question rejects unknown keys and timing without an index event", () => 
 });
 
 test("an answer cannot carry anything beyond counts", () => {
-  const base = { status: "answered", patients: 12, specimens: 30, availableSpecimens: null, dataAsOf: "2026-12-01" };
+  const base = { status: "answered", patients: 20, specimens: 30, availableSpecimens: null, dataAsOf: "2026-12-01" };
   assert.ok(SiteAnswer.safeParse(base).success);
   assert.ok(!SiteAnswer.safeParse({ ...base, patientIds: ["1"] }).success);
   assert.ok(!SiteAnswer.safeParse({ status: "failed", message: "MRN 123" }).success);

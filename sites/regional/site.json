@@ -3,5 +3,5 @@
   "name": "Medium regional network",
   "capabilities": ["diagnosis", "specimen-type", "specimen-date", "distant-metastasis-date"],
   "synthetic": true,
-  "release": { "minCount": 10 }
+  "release": { "epsilon": 0.5, "minCount": 20, "maxSpecimensPerPatient": 6, "budget": null }
 }

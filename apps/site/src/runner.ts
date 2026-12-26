@@ -2,6 +2,7 @@ import type { DuckDBConnection } from "@duckdb/node-api";
 import type { Code, Query } from "@fbs/contracts";
 import type { Step } from "./tracer.ts";
 
+/** Exact, so for the release gate only. */
 export interface RawCounts {
   patients: number;
   specimens: number;
@@ -16,8 +17,12 @@ interface Compiled {
   params: string[];
 }
 
-/** Turns a question into parameterised SQL over the canonical store. */
-function compile(query: Query): Compiled {
+/**
+ * Turns a question into parameterised SQL over the store. One patient adds at
+ * most maxPerPatient to each specimen count, because the noise that hides a
+ * patient has to be as large as the most they can add.
+ */
+function compile(query: Query, maxPerPatient: number): Compiled {
   const params: string[] = [];
   const bind = (value: string) => `$${params.push(value)}`;
 
@@ -65,10 +70,12 @@ function compile(query: Query): Compiled {
       SEMI JOIN matched USING (person_id)` });
 
   const count = `
-    SELECT (SELECT count(*) FROM matched)::INT AS patients,
-           count(*)::INT AS "specimens",
-           (count(*) FILTER (is_available))::INT AS "availableSpecimens"
-    FROM matched_specimens`;
+    SELECT count(*)::INT AS patients,
+           coalesce(sum(least(n, ${maxPerPatient})), 0)::INT AS specimens,
+           coalesce(sum(least(n_available, ${maxPerPatient})), 0)::INT AS "availableSpecimens"
+    FROM (
+      SELECT count(*) AS n, count(*) FILTER (is_available) AS n_available
+      FROM matched_specimens GROUP BY person_id)`;
   return { parts, count, params };
 }
 
@@ -76,8 +83,8 @@ const counts = async (db: DuckDBConnection, sql: string, params: string[]) =>
   (await db.runAndReadAll(sql, params)).getRowObjectsJS()[0] as unknown as RawCounts;
 
 /** The whole question as one statement. */
-export async function runQuery(db: DuckDBConnection, query: Query): Promise<RawCounts> {
-  const { parts, count, params } = compile(query);
+export async function runQuery(db: DuckDBConnection, query: Query, maxPerPatient: number): Promise<RawCounts> {
+  const { parts, count, params } = compile(query, maxPerPatient);
   return counts(db, `WITH ${parts.map((p) => `${p.name} AS (${p.sql})`).join(",\n")} ${count}`, params);
 }
 
@@ -85,8 +92,8 @@ export async function runQuery(db: DuckDBConnection, query: Query): Promise<RawC
  * The same SQL, but each named subquery runs alone into a temporary table so that
  * it can be timed. A little slower, and only for tracing.
  */
-export async function runQueryInSteps(db: DuckDBConnection, query: Query, step: Step): Promise<RawCounts> {
-  const { parts, count, params } = compile(query);
+export async function runQueryInSteps(db: DuckDBConnection, query: Query, maxPerPatient: number, step: Step): Promise<RawCounts> {
+  const { parts, count, params } = compile(query, maxPerPatient);
   const last = parts.pop()!;
   const save = ({ name, sql }: Compiled["parts"][number]) => {
     const own: string[] = [];

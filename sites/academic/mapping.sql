@@ -6,9 +6,9 @@ CREATE TEMP TABLE src_condition   AS FROM read_parquet(getvariable('native_dir')
 CREATE TEMP TABLE src_participant AS FROM read_parquet(getvariable('native_dir') || '/lims_participant.parquet');
 CREATE TEMP TABLE src_specimen    AS FROM read_parquet(getvariable('native_dir') || '/lims_specimen.parquet');
 
-INSERT INTO cdm_source VALUES (DATE '2026-12-01');
+INSERT INTO cdm_source (source_release_date) VALUES (DATE '2026-12-01');
 
-INSERT INTO person SELECT person_id FROM src_person;
+INSERT INTO person SELECT person_id, mrn::VARCHAR FROM src_person;
 
 CREATE TEMP TABLE coded AS
   SELECT row_number() OVER (ORDER BY c.person_id, c.start_date, c.icd10cm) AS id, c.person_id, m.prefix, m.concept_id, c.start_date
@@ -32,12 +32,16 @@ CREATE TEMP TABLE linked AS
   JOIN src_person p ON p.mrn = CAST(replace(sp.mrn, 'MRN-', '') AS BIGINT);
 
 INSERT INTO specimen
-  SELECT l.specimen_id, l.person_id, c.concept_id, l.collected_on
+  SELECT l.specimen_id, l.person_id, c.concept_id, l.collected_on, l.label
   FROM linked l
   LEFT JOIN (VALUES ('Whole Blood', '119297000'), ('Plasma (EDTA)', '119361006'), ('Serum', '119364003')) t(class, code)
     ON t.class = l.specimen_class
   LEFT JOIN concept c ON c.vocabulary_id = 'SNOMED' AND c.concept_code = t.code;
 
 INSERT INTO specimen_inventory
-  SELECT l.specimen_id, parent.specimen_id, l.storage_status = 'Stored' AND l.consent = 'Active'
+  SELECT l.specimen_id, parent.specimen_id, l.storage_status = 'Stored'
   FROM linked l LEFT JOIN linked parent ON parent.label = l.parent_label;
+
+-- Consent is per participant. This system keeps no reason beyond the status.
+INSERT INTO specimen_consent
+  SELECT specimen_id, 'biobank consent', DATE '2026-12-01', consent = 'Active' FROM linked;

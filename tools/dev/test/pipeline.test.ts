@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { DuckDBInstance } from "@duckdb/node-api";
+import type { Query } from "@fbs/contracts";
+import { buildStore } from "@fbs/site/build";
+import { loadPack } from "@fbs/site/pack";
+import { noLedger } from "@fbs/site/privacy";
+import { Site } from "@fbs/site/site";
+import { generate } from "../data.ts";
+
+const rows = async (path: string, sql: string) => {
+  const instance = await DuckDBInstance.create(path, { access_mode: "READ_ONLY" });
+  const db = await instance.connect();
+  const result = (await db.runAndReadAll(sql)).getRows();
+  db.closeSync();
+  instance.closeSync();
+  return result;
+};
+
+test("the pipeline removes identity and withdrawn consent, and a running site follows a refresh", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "fbs-"));
+  t.after(() => rm(dir, { recursive: true }));
+  const packDir = join(import.meta.dirname, "../../../sites/regional");
+  const paths = { packDir, nativeDir: join(dir, "native"), storePath: join(dir, "store"), linkPath: join(dir, "link") };
+  await generate("regional", 3_000, paths.nativeDir);
+  const inventoryPath = join(paths.nativeDir, "inventory.csv");
+  const [header, ...inventory] = (await readFile(inventoryPath, "utf8")).trim().split("\n");
+  const optedOut = inventory.filter((line) => line.endsWith(",Y"));
+
+  const first = await buildStore(paths);
+  assert.equal(first.withheld, optedOut.length);
+  assert.equal(first.specimens, inventory.length - optedOut.length);
+
+  // Nothing in the store matches the source: not the ids, the labels or the dates.
+  const [barcode, patient] = inventory.find((line) => line.endsWith(",N"))!.split(",") as [string, string];
+  const columns = (await rows(paths.storePath, "SELECT DISTINCT column_name FROM information_schema.columns")).flat();
+  assert.deepEqual(columns.filter((c) => /source_(value|id)|permitted|days_back/.test(String(c))), []);
+  const bytes = (await readFile(paths.storePath)).toString("latin1");
+  assert.ok(!bytes.includes(barcode) && !bytes.includes(patient));
+  assert.deepEqual(await rows(paths.storePath, "SELECT count(*)::INT FROM person WHERE person_id <= 3000"), [[0]]);
+  assert.deepEqual(await rows(paths.linkPath, "SELECT min(days_back) >= 1 AND max(days_back) <= 365 AND count(DISTINCT days_back) > 100 FROM person"), [[true]]);
+
+  const query: Query = {
+    version: 1, diagnoses: [{ system: "SNOMED", code: "38341003" }],
+    specimenGroups: [{ types: [{ system: "SNOMED", code: "119361006" }] }],
+  };
+  const site = await Site.followFile(paths.storePath, await loadPack(packDir), { noise: () => 0.5, ledger: noLedger });
+  const patients = async () => {
+    const answer = await site.answer(query);
+    return answer.status === "answered" ? answer.patients : 0;
+  };
+  const ids = () => rows(paths.storePath, "SELECT person_id FROM person ORDER BY 1");
+  const [before, idsBefore] = [await patients(), new Set((await ids()).flat())];
+
+  // Everyone in the first half opts out.
+  const half = inventory.map((line, i) => (i < inventory.length / 2 ? line.replace(/,N$/, ",Y") : line));
+  await writeFile(inventoryPath, [header, ...half].join("\n"));
+  await buildStore(paths);
+  assert.ok(await patients() < before * 0.6, "withdrawn patients are gone without a restart");
+  const idsAfter = (await ids()).flat();
+  assert.ok(idsAfter.length > 0 && idsAfter.every((id) => idsBefore.has(id)), "everyone else keeps their random id");
+  assert.deepEqual(await rows(paths.linkPath, "SELECT count(*)::INT FROM person"), [[idsAfter.length]]);
+});

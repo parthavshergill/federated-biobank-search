@@ -1,4 +1,6 @@
--- The canonical store: the same tables at every hospital.
+-- The de-identified store the site worker queries: the same tables at every
+-- hospital. Ids are random, dates are shifted, and only specimens with research
+-- consent are in it. deidentify.sql fills it from the hospital's own data.
 --
 -- A subset of OMOP CDM v5.4 with its table and column names, holding only what
 -- the query runner reads, plus one extension table for what OMOP has no place for.
@@ -18,7 +20,9 @@ CREATE TABLE concept_ancestor (
 );
 
 CREATE TABLE cdm_source (
-  source_release_date  DATE NOT NULL
+  source_release_date  DATE NOT NULL,
+  -- New for every build, so noise is never reused on different data.
+  build_id             UUID NOT NULL DEFAULT gen_random_uuid()
 );
 
 CREATE TABLE person (
@@ -53,6 +57,12 @@ CREATE TABLE specimen (
 CREATE TABLE specimen_inventory (
   specimen_id         BIGINT NOT NULL,
   parent_specimen_id  BIGINT,
-  -- In stock and covered by consent for research use, as the site defines it.
-  is_available        BOOLEAN NOT NULL
+  is_available        BOOLEAN NOT NULL  -- in stock
+);
+
+-- Why each specimen may be used, and when that was last checked.
+CREATE TABLE specimen_consent (
+  specimen_id  BIGINT NOT NULL,
+  basis        VARCHAR NOT NULL,
+  checked_on   DATE NOT NULL
 );
