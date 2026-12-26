@@ -49,11 +49,13 @@ way that hospital's systems would.
 
 `packages/contracts/src/query.ts` defines it. Patients: sex, and any diagnosis, treatment, procedure,
 measurement or observation they have or lack. Specimens: type, body site, before or after any such event,
-age at collection, volume, handling, and analyses already done. To add a disease, drug or test, add it to
+age at collection, volume, handling, and analyses already done. A question can
+also ask for one breakdown of the patient count: by specimen type, collection year, age or sex. To add a disease, drug or test, add it to
 `apps/site/schema/vocabulary.sql` and `apps/search/src/vocabulary.ts`. No code changes.
 
 `GET /api/add-ons` lists what can be ordered at extra cost, such as sequencing or follow-up records: each hospital's
-`addOns` from its `site.json`, and the platform's own from `apps/hub/src/add-ons.ts`. There is no ordering yet.
+`addOns` from its `site.json`, and the platform's own from `apps/hub/src/add-ons.ts`. A hospital's `terms` (price, shipping
+time and permitted uses by specimen type) are in its entry at `GET /api/sites`. All prices are made up, and there is no ordering yet.
 
 ## What a hospital protects, and how
 
@@ -130,7 +132,7 @@ code ever names a hospital.
 - Researcher sign-in in the hub itself. The Cloudflare deployment can use Cloudflare Access, off for now. Anywhere else, put a login in front.
 - A privacy budget per researcher, which needs a login first. The demo hospitals have no budget at all, so someone who asks hundreds of overlapping questions can still average the noise away.
 - Checking a question's stated purpose against each patient's consent. Consent is yes or no today.
-- Charts in answers, and anything a hospital could say beyond three counts: breakdowns, terms, prices of add-ons.
+- Charts in answers, and anything a hospital could say beyond counts and one breakdown per question.
 - Matching the same patient across hospitals. Totals say "up to" for that reason.
 
 Why things are the way they are: [docs/decisions.md](docs/decisions.md).

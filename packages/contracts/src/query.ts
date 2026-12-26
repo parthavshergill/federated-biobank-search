@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { Breakdown } from "./breakdown.ts";
 
 /** A standard medical code. Local hospital codes never appear in a question. */
 export const Code = z.strictObject({
@@ -70,6 +71,8 @@ export const Query = z
     /** The patient must have this. "before" and "after" refer to the first time. */
     indexEvent: RecordedEvent.optional(),
     specimenGroups: z.array(SpecimenGroup).min(1).max(4),
+    /** Also split the patients this way. It never changes who matches. */
+    breakdown: Breakdown.optional(),
   })
   .refine((q) => q.indexEvent !== undefined || q.specimenGroups.every((g) => !g.timing), {
     message: "specimen timing needs an indexEvent",

@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DuckDBInstance } from "@duckdb/node-api";
-import type { Code, EventType, Query, RecordedEvent, SpecimenGroup } from "@fbs/contracts";
+import { Breakdown, breakdownGroups, type Code, type EventType, type Query, type RecordedEvent, type SiteAnswer, type SpecimenGroup } from "@fbs/contracts";
 import { checkStore, createCanonicalSchema } from "../src/build.ts";
 import type { SitePack } from "../src/pack.ts";
 import { TemporaryError } from "../src/agent.ts";
-import { noLedger } from "../src/privacy.ts";
-import { runQuery, runQueryInSteps } from "../src/runner.ts";
+import { keyedNoise, noLedger, type Charge } from "../src/privacy.ts";
+import { runBreakdown, runQuery, runQueryInSteps } from "../src/runner.ts";
+import { GROUPS_PER_PATIENT } from "../src/gate.ts";
 import { Site } from "../src/site.ts";
 import { tracer } from "../src/tracer.ts";
 
@@ -29,6 +30,7 @@ const pack: SitePack = {
   capabilities: ["diagnosis", "treatment", "procedure", "measurement", "observation", "sex", "donor-age", "specimen-type", "specimen-date", "body-site", "volume", "freeze-thaw-cycles", "hours-to-processing", "analyses"],
   recordsOnly: {},
   addOns: [],
+  terms: [],
   synthetic: false,
   release: { epsilon: 0.5, minCount: 20, maxSpecimensPerPatient: 3, budget: null },
 };
@@ -177,6 +179,76 @@ test("a site that records only some diagnoses won't speak for the others", async
 test("one patient adds only so many specimens", async () => {
   const { count } = await openSite([1, 2, 3, 4, 5].map((id) => ({ id, person: 1, available: id > 1 })));
   assert.deepEqual(await count(ask({})), [1, 3, 3]);
+});
+
+test("a breakdown counts patients per group, each in only so many", async () => {
+  const { db } = await openSite([
+    // Five years, of which three count.
+    ...["2016", "2017", "2018", "2019", "2020", "2020"].map((year, i) => ({ id: i + 1, person: 1, on: `${year}-05-01`, age: 40 + i })),
+    { id: 10, person: 3, on: "2020-01-01", age: 90 },
+    { id: 11, person: 5, on: "1999-01-01" },
+    { id: 12, person: 5, on: "1998-01-01", type: serum.code },
+  ]);
+  const split = async (by: Breakdown, query = ask({ types: [snomed("123038009")] })) => Object.fromEntries([...await runBreakdown(db, query, by, "2026-12-01")].sort());
+  const mine = await split("collection-year", ask({}, { has: [breast] }));
+  assert.equal(Object.keys(mine).length, 3);
+  assert.deepEqual(await split("collection-year", ask({}, { has: [breast] })), mine);
+  assert.deepEqual(await split("collection-year", ask({}, { has: [event("observation", snomed("102512003"))] })), { earlier: 1 });
+  assert.deepEqual(await split("donor-age"), { "40-49": 1, "90+": 1, "not recorded": 1 });
+  assert.deepEqual(await split("sex"), { female: 1, male: 1, "not recorded": 1 });
+  assert.deepEqual(await split("specimen-type"), { [plasma.code]: 3, [serum.code]: 1 });
+  assert.deepEqual(await split("sex", ask({}, { sex: "male" })), { male: 1 });
+});
+
+test("one patient moves a breakdown by at most the number of groups the noise covers", async () => {
+  const tubes = Array.from({ length: 60 }, (_, i) => ({
+    id: i + 1, person: 1 + (i % 5), on: `${2010 + ((i * 7) % 17)}-05-01`, age: (i * 13) % 91, type: [plasma.code, serum.code, "258566005", "122575003", "119339001"][(i * 3) % 5]!,
+  }));
+  const query = ask({ types: [snomed("123038009")] });
+  const everyone = await openSite(tubes);
+  for (const without of [1, 2, 3, 4, 5]) {
+    const others = await openSite(tubes.filter((t) => t.person !== without));
+    for (const by of Breakdown.options) {
+      const [a, b] = [await runBreakdown(everyone.db, query, by, "2026-12-01"), await runBreakdown(others.db, query, by, "2026-12-01")];
+      const groups = breakdownGroups(by, "2026-12-01");
+      assert.ok([...a.keys()].every((g) => groups.includes(g)));
+      const moved = groups.reduce((sum, g) => sum + Math.abs((a.get(g) ?? 0) - (b.get(g) ?? 0)), 0);
+      assert.ok(moved >= 1 && moved <= GROUPS_PER_PATIENT[by], `${by} ${moved}`);
+    }
+  }
+});
+
+test("a breakdown never changes the main counts, and is charged on its own", async () => {
+  const { db } = await openSite([]);
+  await db.run(`
+    INSERT INTO person SELECT i, 8532 FROM range(100, 200) r(i);
+    INSERT INTO specimen SELECT i, i, concept_for('SNOMED', '119361006'), DATE '2020-01-01', NULL FROM range(100, 200) r(i);
+    INSERT INTO specimen_inventory SELECT i, NULL, true, 50, NULL, NULL, NULL FROM range(100, 200) r(i)`);
+  const charges: Charge[][] = [];
+  const open = (capabilities = pack.capabilities, open = true) =>
+    Site.open(db, { ...pack, capabilities }, { noise: keyedNoise("s"), ledger: { spend: async (c) => { charges.push(c); return open; } } });
+  const site = await open();
+  const plain: SiteAnswer = await site.answer(ask({}));
+  assert.equal(plain.status, "answered");
+  for (const by of Breakdown.options) {
+    const answer = await site.answer({ ...ask({}), breakdown: by });
+    assert.ok(answer.status === "answered" && answer.breakdown);
+    const { breakdown, ...main } = answer;
+    assert.deepEqual(main, plain);
+    assert.deepEqual(breakdown!.map((g) => g.value), breakdownGroups(by, "2026-12-01"));
+    assert.equal(breakdown!.filter((g) => g.patients !== null).length, 1, by);
+  }
+  assert.deepEqual(charges.map((c) => c.map((x) => x.epsilon)), [[1.5], ...Breakdown.options.map(() => [1.5, 0.5])]);
+  assert.equal(new Set(charges.flat().map((c) => c.question)).size, 1 + Breakdown.options.length);
+  // Too few overall: no breakdown, but charged all the same, because skipping it would depend on the data.
+  charges.length = 0;
+  assert.deepEqual(await site.answer({ ...ask({ types: [serum] }), breakdown: "sex" }), { status: "too-few", dataAsOf: "2026-12-01" });
+  assert.equal(charges[0]!.length, 2);
+  // Not recorded here: the main counts still come, uncharged for the breakdown.
+  charges.length = 0;
+  assert.deepEqual(await (await open(["specimen-type"])).answer({ ...ask({}), breakdown: "sex" }), { ...plain, breakdown: null });
+  assert.equal(charges[0]!.length, 1);
+  assert.deepEqual(await (await open(pack.capabilities, false)).answer({ ...ask({}), breakdown: "sex" }), { status: "declined" });
 });
 
 test("mapping checks catch what would make answers wrong", async () => {

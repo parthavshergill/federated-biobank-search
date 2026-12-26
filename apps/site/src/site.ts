@@ -1,11 +1,11 @@
 import { stat } from "node:fs/promises";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { missingCapabilities, type Query, type SiteAnswer, type SiteManifest } from "@fbs/contracts";
+import { BREAKDOWN_NEEDS, breakdownGroups, missingCapabilities, type Query, type SiteAnswer, type SiteManifest } from "@fbs/contracts";
 import { TemporaryError, type Answerer } from "./agent.ts";
-import { COUNTS_PER_ANSWER, release } from "./gate.ts";
+import { COUNTS_PER_ANSWER, release, releaseBreakdown } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
 import { normalize, type Ledger, type Noise } from "./privacy.ts";
-import { CODE_CHECK_SQL, hasUnansweredCode, runQuery, runQueryInSteps } from "./runner.ts";
+import { breakdownSql, CODE_CHECK_SQL, hasUnansweredCode, runBreakdown, runQuery, runQueryInSteps } from "./runner.ts";
 import { untraced, type Step } from "./tracer.ts";
 
 /** DuckDB problems that can pass: a busy machine, or a store file being replaced. */
@@ -71,8 +71,8 @@ export class Site implements Answerer {
   }
 
   get manifest(): SiteManifest {
-    const { name, capabilities, addOns } = this.#pack;
-    return { contractVersion: 2, name, capabilities, addOns, dataAsOf: this.#dataAsOf };
+    const { name, capabilities, addOns, terms } = this.#pack;
+    return { contractVersion: 2, name, capabilities, addOns, terms, dataAsOf: this.#dataAsOf };
   }
 
   async answer(query: Query, step?: Step): Promise<SiteAnswer> {
@@ -91,12 +91,22 @@ export class Site implements Answerer {
     if (await trace("codes", "sql", CODE_CHECK_SQL, () => hasUnansweredCode(this.#db, query, this.#pack.recordsOnly))) return { status: "cannot-answer", missing: ["code"] };
     const rules = this.#pack.release;
     const { epsilon, minCount, maxSpecimensPerPatient } = rules;
-    const question = `${this.#buildId} ${normalize(query)}`;
-    if (!(await this.#privacy.ledger.spend(question, COUNTS_PER_ANSWER * epsilon))) return { status: "declined" };
+    // The counts are the same, noise included, whichever breakdown comes with them. Otherwise
+    // asking once per breakdown would give several noisy versions of one count.
+    const { breakdown: by, ...counted } = query;
+    const question = `${this.#buildId} ${normalize(counted)}`;
+    const split = `${this.#buildId} ${normalize(query)}`;
+    const splits = by && this.#pack.capabilities.includes(BREAKDOWN_NEEDS[by]);
+    const charges = [{ question, epsilon: COUNTS_PER_ANSWER * epsilon }, ...(splits ? [{ question: split, epsilon }] : [])];
+    if (!(await this.#privacy.ledger.spend(charges))) return { status: "declined" };
     const raw = step
-      ? await runQueryInSteps(this.#db, query, maxSpecimensPerPatient, step)
-      : await runQuery(this.#db, query, maxSpecimensPerPatient);
-    return trace("release", "code", `release(raw, { epsilon: ${epsilon}, minCount: ${minCount}, maxSpecimensPerPatient: ${maxSpecimensPerPatient} }, noise, question, dataAsOf)`,
-      () => release(raw, rules, this.#privacy.noise, question, this.#dataAsOf));
+      ? await runQueryInSteps(this.#db, counted, maxSpecimensPerPatient, step)
+      : await runQuery(this.#db, counted, maxSpecimensPerPatient);
+    const groups = splits && await trace("breakdown", "sql", breakdownSql(by, this.#dataAsOf).trim(), () => runBreakdown(this.#db, counted, by, this.#dataAsOf));
+    return trace("release", "code", `release(raw, { epsilon: ${epsilon}, minCount: ${minCount}, maxSpecimensPerPatient: ${maxSpecimensPerPatient} }, noise, question, dataAsOf)`, () => {
+      const answer = release(raw, rules, this.#privacy.noise, question, this.#dataAsOf);
+      if (!by || answer.status !== "answered") return answer;
+      return { ...answer, breakdown: groups ? releaseBreakdown(groups, breakdownGroups(by, this.#dataAsOf), by, rules, this.#privacy.noise, split) : null };
+    });
   }
 }

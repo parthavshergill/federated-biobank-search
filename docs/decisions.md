@@ -23,7 +23,8 @@ healthy, so it is an `observation` the hospital made when it enrolled them.
 
 **What can be ordered is not what is on record.** "Already sequenced" is a fact about a specimen and part of a
 question. "Can be sequenced for a price" is an add-on: a price list entry that a hospital publishes in its
-`site.json`, or the platform in `apps/hub/src/add-ons.ts`. It holds no patient data, so it skips the release gate.
+`site.json`, or the platform in `apps/hub/src/add-ons.ts`. It holds no patient data, so it skips the release gate. So do a hospital's
+`terms`: price, shipping time and permitted uses by specimen type.
 
 **Hospitals store one unit per test.** Mappings convert, and a question in another unit gets "cannot
 answer". Comparing numbers across units would give a count that looks fine and is wrong.
@@ -65,6 +66,18 @@ At `epsilon` 0.5, 95 in 100 patient counts are within 6 before rounding.
 - *A small sampler of our own, not a library.* We found no maintained one for TypeScript. In a side-by-side
   sample ours matched OpenDP's distribution, but it uses ordinary floating point and nobody has audited it.
   Replace or audit it before real data.
+
+**A breakdown is one more release, not many.** It counts patients per group, and one patient is in at most
+three groups (one for sex). Noise three times as strong on every group then covers the whole breakdown for a
+single `epsilon`. So an answer with a breakdown costs four instead of three.
+
+- *Groups are a fixed list in code*, and every one comes back. Which groups exist would otherwise be a fact about patients.
+- *A patient in more than three is counted in three picked by hash*, which depends on nobody else. So groups read
+  low where patients have many samples, evenly rather than favoring some groups, and they don't add up to the patient count.
+- *Small groups need a higher bar*: about 40 patients instead of 20, because stronger noise lifts more small groups past it.
+- *The main counts ignore the breakdown.* Their noise and charge are the same with any breakdown or none. Otherwise
+  each breakdown would be another noisy look at the same count.
+- *Collection years are up to a year early*, because the store's dates are shifted.
 
 **TypeScript everywhere, checked at runtime.** Hub and site are deployed at
 different times by different people, so shared types alone prove nothing. Both

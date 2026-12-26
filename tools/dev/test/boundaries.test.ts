@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { breakdownGroups } from "@fbs/contracts";
 import { BODY_SITES, EVENTS, SPECIMEN_TYPES } from "@fbs/search/vocabulary";
 
 const root = join(import.meta.dirname, "../../..");
@@ -37,6 +38,10 @@ test("search offers exactly the codes that sites know, as the same kind of thing
     ["Specimen", SPECIMEN_TYPES] as const, ["Spec Anatomic Site", BODY_SITES] as const,
   ].flatMap(([domain, list]) => list.map((e) => `${domain} ${e.system} ${e.code} ${e.name}`));
   assert.deepEqual(offered.toSorted(), known.toSorted());
+});
+
+test("a breakdown by specimen type has a group for every type but the general one", () => {
+  assert.deepEqual(breakdownGroups("specimen-type", "2026-12-01").toSorted(), [...SPECIMEN_TYPES.map((e) => e.code).filter((c) => c !== "123038009"), "other"].toSorted());
 });
 
 test("search states the units that sites store", () => {

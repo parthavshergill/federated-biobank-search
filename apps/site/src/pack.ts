@@ -1,7 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { AddOns, Capability, Code, EventType, SMALLEST_COUNT } from "@fbs/contracts";
+import { AddOns, Capability, Code, EventType, SMALLEST_COUNT, TermsList } from "@fbs/contracts";
 import { z } from "zod";
+import { rarelyShowsTen } from "./privacy.ts";
 
 /** site.json: the per-hospital settings that sit beside mapping.sql in a site pack. */
 const SitePack = z.strictObject({
@@ -15,6 +16,8 @@ const SitePack = z.strictObject({
   recordsOnly: z.partialRecord(EventType, z.array(Code).min(1)).default({}),
   /** What the hospital offers with its specimens at extra cost. Published as it stands. */
   addOns: AddOns.default([]),
+  /** Prices, shipping time and permitted uses. Published as it stands. */
+  terms: TermsList.default([]),
   /**
    * True only if every patient in the store is made up. The site then sends the hub
    * a trace of how it worked on each question, which a real hospital must never do.
@@ -29,7 +32,7 @@ const SitePack = z.strictObject({
     maxSpecimensPerPatient: z.int().min(1),
     /** Total epsilon this hospital will ever spend. null means no limit, for synthetic data only. */
     budget: z.number().positive().nullable(),
-  }).refine(({ epsilon, minCount }) => Math.exp(-epsilon * (minCount - 10)) / (1 + Math.exp(-epsilon)) <= 0.01, {
+  }).refine(({ epsilon, minCount }) => rarelyShowsTen(epsilon, minCount), {
     message: "minCount is too low for this epsilon: a group of 10 would be shown more than 1 time in 100",
     path: ["minCount"],
   }),
