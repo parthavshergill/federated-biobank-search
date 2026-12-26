@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Query, summarize, type OfferedAddOn, type SiteManifest, type SiteResult } from "@fbs/contracts";
 import type { SearchEvent } from "../src/agent.ts";
-import { problems, render, type Search } from "../src/answer.ts";
+import { problems, reason, render, type Search } from "../src/answer.ts";
 import { createSearchApp, type SearchAppConfig } from "../src/app.ts";
 import type { HubClient } from "../src/hub-client.ts";
 import { memoryLimiter } from "../src/limiter.ts";
@@ -86,6 +86,15 @@ test("a query is described in words, every field of it", () => {
     + "Specimens: Plasma, Comes from colon, Collected within 365 days after the first semaglutide or metformin dose, Donor was 18 or older and under 65, "
     + "Holds at least 0.5 mL, Thawed at most once, Processed within 4 hours, Already has proteomics and RNA sequencing");
   assert.match(describe({ ...query, specimenGroups: [{ types: [plasma] }] }), /Has breast cancer; Has distant metastasis\. Specimens/);
+});
+
+test("a hospital that can't answer says what it lacks, by name when it gives the codes", () => {
+  const site = (rest: object) => reason({ siteId: "s", name: "S", status: "cannot-answer", missing: ["code"], ...rest } as SiteResult, query);
+  const semaglutide = { system: "RxNorm", code: "1991302", why: "not-recorded" }, a1c = { system: "LOINC", code: "4548-4", why: "other-unit" };
+  assert.equal(site({}), "Doesn't record a diagnosis, drug or test in this search");
+  assert.equal(site({ codes: [semaglutide] }), "Doesn't record semaglutide");
+  assert.equal(site({ codes: [a1c] }), "Records HbA1c in another unit");
+  assert.equal(site({ missing: ["analyses", "code"], codes: [semaglutide, a1c] }), "Doesn't record past analyses or semaglutide, and records HbA1c in another unit");
 });
 
 test("prices, add-ons and breakdowns follow the query", () => {
