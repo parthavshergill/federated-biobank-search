@@ -1,8 +1,7 @@
 -- A small stand-in for the OMOP vocabulary. The codes come from packages/contracts/src/vocabulary.json,
 -- which build.ts loads into the table vocabulary first. They are real SNOMED CT, LOINC and RxNorm codes;
--- ids of 2 billion and up are local (OMOP reserves those for that). Replace this file with an Athena
--- export to get the official ids and the full hierarchy. Questions use codes, never concept_ids, so
--- nothing else changes.
+-- ids of 2 billion and up are local (OMOP reserves those for that). A hospital with its own copy of the
+-- OMOP vocabulary uses omop-vocabulary.sql instead. Questions use codes, never concept_ids, so nothing else changes.
 
 INSERT INTO concept VALUES
   -- OMOP's own ids.
@@ -25,9 +24,6 @@ INSERT INTO concept_ancestor
 
 INSERT INTO measurement_unit SELECT 2000000000 + position, unit FROM vocabulary WHERE unit IS NOT NULL;
 
--- For site mappings only: ICD-10-CM prefix to canonical concept. C77 (lymph
+-- ICD-10-CM prefix to canonical concept. C77 (lymph
 -- nodes) is in none, because regional nodes are not distant metastasis.
 CREATE TEMP TABLE icd10cm_map AS SELECT unnest(icd10cm) AS prefix, 2000000000 + position AS concept_id FROM vocabulary;
--- For site mappings only: a standard code to its concept.
-CREATE TEMP MACRO concept_for(vocabulary, code) AS
-  (SELECT concept_id FROM concept WHERE vocabulary_id = vocabulary AND concept_code = code);

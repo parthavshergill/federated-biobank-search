@@ -13,7 +13,7 @@ const request: QueryRequest = {
   requester: "r@example.org",
   purpose: "feasibility",
   query: {
-    version: 3, intendedUse: ["academic-research"],
+    version: 4, intendedUse: ["academic-research"],
     has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
     indexEvent: { type: "measurement", codes: [{ system: "SNOMED", code: "399409002" }] },
     specimenGroups: [{ types: [plasma], timing: { when: "before" } }],
@@ -23,7 +23,7 @@ const manifest = (name: string, dated: boolean): SiteManifest => ({
   contractVersion: 2, name, dataAsOf: "2026-12-01", addOns: [], terms: [],
   capabilities: ["diagnosis", "specimen-type", "specimen-date", ...(dated ? ["measurement" as const] : [])],
 });
-const answered = { status: "answered", patients: 40, specimens: 90, availableSpecimens: 50, dataAsOf: "2026-12-01" };
+const answered = { status: "answered", patients: 40, specimens: 90, dataAsOf: "2026-12-01" };
 
 test("hub", async (t) => {
   const hub = generateKeyPairSync("ed25519");
@@ -39,9 +39,7 @@ test("hub", async (t) => {
       headers: { "content-type": "application/json", ...(token && { authorization: `Bearer ${token}` }) },
       ...(body !== undefined && { body: JSON.stringify(body) }),
     });
-  /** C only checks in: its manifest is out of date once it has been silent. */
-  const ask = async () => { await next("token-c", "c"); return askSilently(); };
-  const askSilently = async () => ((await (await call("POST", "/api/queries", undefined, request)).json()) as { id: string }).id;
+  const ask = async () => ((await (await call("POST", "/api/queries", undefined, request)).json()) as { id: string }).id;
   const result = async (id: string) => (await (await call("GET", `/api/queries/${id}`)).json()) as QueryResult;
   const statuses = (r: QueryResult) => r.sites.map((s) => s.status);
   const next = async (token: string, siteId: string) => {
@@ -55,9 +53,9 @@ test("hub", async (t) => {
     await call("PUT", "/site/manifest", "token-c", manifest("C", false));
   });
 
-  await t.test("one question reaches each able site once and ends with every site in a named state", async () => {
+  await t.test("one question reaches each site once and ends with every site in a named state", async () => {
     const id = await ask();
-    assert.deepEqual(statuses(await result(id)), ["waiting", "waiting", "cannot-answer"]);
+    assert.deepEqual(statuses(await result(id)), ["waiting", "waiting", "waiting"]);
 
     const task = (await next("token-a", "a"))!;
     assert.deepEqual(task.request, request);
@@ -66,14 +64,14 @@ test("hub", async (t) => {
     assert.deepEqual(await res.json(), { accepted: true });
 
     const partial = await result(id);
-    assert.deepEqual(statuses(partial), ["answered", "waiting", "cannot-answer"]);
+    assert.deepEqual(statuses(partial), ["answered", "waiting", "waiting"]);
     assert.equal(partial.complete, false);
 
     const late = (await next("token-b", "b"))!;
     await clock.sleep(20_000);
     assert.deepEqual(await (await call("POST", `/site/tasks/${late.id}/answer`, "token-b", answered)).json(), { accepted: false });
     const final = await result(id);
-    assert.deepEqual(statuses(final), ["answered", "no-reply", "cannot-answer"]);
+    assert.deepEqual(statuses(final), ["answered", "no-reply", "no-reply"]);
     assert.equal(final.complete, true);
     assert.deepEqual(final.total, { patientsUpTo: 40, specimens: 90, sitesCounted: 1, sitesAsked: 3 });
   });
@@ -116,7 +114,7 @@ test("hub", async (t) => {
     const givesUp = await ask();
     await reply((await next("token-a", "a"))!, { status: "try-again" });
     await clock.sleep(20_000);
-    assert.deepEqual(statuses(await result(givesUp)), ["failed", "no-reply", "cannot-answer"]);
+    assert.deepEqual(statuses(await result(givesUp)), ["failed", "no-reply", "no-reply"]);
   });
 
   await t.test("the timeline shows when a site took, answered and traced a question", async () => {
@@ -137,7 +135,7 @@ test("hub", async (t) => {
     const none = { claimedAt: null, answeredAt: null, trace: null, tracedAt: null };
     assert.deepEqual(await timeline(), {
       askedAt: asked,
-      sites: [{ siteId: "a", claimedAt, answeredAt, trace, tracedAt: answeredAt }, { siteId: "b", ...none }, { siteId: "c", ...none, answeredAt: asked }],
+      sites: [{ siteId: "a", claimedAt, answeredAt, trace, tracedAt: answeredAt }, { siteId: "b", ...none }, { siteId: "c", ...none }],
     });
     assert.ok(!JSON.stringify(await result(id)).includes("cohort"));
   });
@@ -149,9 +147,6 @@ test("hub", async (t) => {
     assert.deepEqual([(await status()).connected, (await status()).lastContactMs], [true, 10_000]);
     await clock.sleep(1);
     assert.equal((await status()).connected, false);
-    // A site gone quiet may have changed, so its old manifest no longer answers for it.
-    const quiet = await result(await askSilently());
-    assert.equal(quiet.sites.find((s) => s.siteId === "c")!.status, "waiting");
     await clock.sleep(20_000);
     await next("token-a", "a");
     assert.equal((await status()).connected, true);

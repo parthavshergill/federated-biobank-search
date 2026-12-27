@@ -51,46 +51,33 @@ const date = (iso: string) =>
 /** What to say in place of a count. */
 export const STATUS_WORDS: Record<Exclude<SiteResult["status"], "answered">, string> = {
   waiting: "waiting", retrying: "trying again", "no-reply": "no reply", "too-few": "too few to show",
-  "cannot-answer": "cannot answer", declined: "declined", failed: "failed",
+  indeterminate: "indeterminate", declined: "declined", failed: "failed",
 };
 
 function siteField(site: SiteResult, field: string): string | undefined {
   if (field === "name") return site.name;
-  if (!["patients", "specimens", "available", "date"].includes(field)) return undefined;
+  if (!["patients", "specimens", "date"].includes(field)) return undefined;
   if (field === "date" && "dataAsOf" in site) return date(site.dataAsOf);
-  if (site.status !== "answered") return STATUS_WORDS[site.status];
-  if (field === "patients") return about(site.patients);
-  if (field === "specimens") return about(site.specimens);
-  return site.availableSpecimens === null ? STATUS_WORDS["too-few"] : about(site.availableSpecimens);
+  if (field === "date" && site.status === "indeterminate" && site.upTo) return date(site.upTo.dataAsOf);
+  const counts = site.status === "answered" ? site : site.status === "indeterminate" ? site.upTo : null;
+  if (!counts) return STATUS_WORDS[site.status as keyof typeof STATUS_WORDS];
+  const n = counts[field as "patients" | "specimens"];
+  return n === null ? undefined : `${site.status === "answered" ? "" : "up to "}${about(n)}`;
 }
-
-/** Physical specimens that fit the request: what each matching patient gives, over all of them. */
-export const perPatient = (query: Query) => query.specimenGroups.reduce((sum, g) => sum + (g.minDraws ?? 1), 0);
 
 /** The text a reference stands for, or undefined if it points at nothing. */
 export function resolve(searches: Search[], n: string, source: string, field: string): string | undefined {
-  const search = searches[Number(n) - 1], result = search && fitting(search);
+  const result = searches[Number(n) - 1]?.result;
   if (!result) return undefined;
   if (source === "total") {
     // Zero from nobody is not a count.
-    if (!["patients", "specimens", "available"].includes(field)) return undefined;
+    if (!["patients", "specimens"].includes(field)) return undefined;
     if (result.total.sitesCounted === 0) return "no count";
-    if (field === "patients") return `${result.total.sitesCounted > 1 ? "up to " : ""}${about(result.total.patientsUpTo)}`;
-    if (field === "specimens") return about(result.total.specimens);
-    const shown = result.sites.flatMap((s) => (s.status === "answered" ? [s.availableSpecimens] : []));
-    return `${shown.includes(null) ? "at least " : ""}${about(shown.reduce<number>((sum, n) => sum + (n ?? 0), 0))}`;
+    if (field === "specimens") return result.total.specimens === null ? undefined : about(result.total.specimens);
+    return `${result.total.sitesCounted > 1 ? "up to " : ""}${about(result.total.patientsUpTo)}`;
   }
   const site = result.sites.find((s) => s.siteId === source);
   return site && siteField(site, field);
-}
-
-/** The result with only what fits the request counted as available. A stand-in until hospitals count it that way themselves. */
-export function fitting({ query, result }: Search): QueryResult {
-  const each = perPatient(query);
-  return {
-    ...result, total: { ...result.total, specimens: result.sites.reduce((sum, s) => sum + (s.status === "answered" ? s.patients * each : 0), 0) },
-    sites: result.sites.map((s) => { if (s.status !== "answered") return s; const { availableByGroup: _, ...rest } = s; return { ...rest, specimens: s.patients * each, availableSpecimens: s.patients * each }; }),
-  };
 }
 
 /** What is wrong with a draft, in words the model can act on. Empty when it may be shown. */
@@ -122,7 +109,7 @@ export function problems(markdown: string, searches: Search[], userText: string,
 export function reason(site: SiteResult): string | undefined {
   if (site.status === "answered") return undefined;
   const why = site.status === "declined" && site.why ? [site.why]
-    : site.status === "cannot-answer" ? [...site.missing, ...(site.codes ?? []).map((c) => `${c.why} ${codeText(c)}`)] : [];
+    : site.status === "indeterminate" ? site.undetermined.map((u) => [u.path, u.why, ...(u.code ? [codeText(u.code)] : [])].join(" ")) : [];
   return [site.status, ...(why.length > 0 ? [why.join(", ")] : [])].join(": ");
 }
 

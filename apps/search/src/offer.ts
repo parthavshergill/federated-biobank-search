@@ -1,4 +1,4 @@
-import type { OfferedAddOn, Query, SiteAnswer, SiteManifest, Terms } from "@fbs/contracts";
+import { tubesPerPatient, type OfferedAddOn, type Query, type SiteAnswer, type SiteManifest, type Terms } from "@fbs/contracts";
 import { covers, specimenName } from "./vocabulary.ts";
 
 /** What hospitals and the platform publish. Holds nothing about patients. */
@@ -9,11 +9,12 @@ export interface Catalogue {
   names: Record<string, string>;
 }
 
-/** What one hospital asks for one specimen from each of a query's groups. */
+/** What one hospital asks for what a query needs from each patient. */
 export interface SiteOffer {
   /** Per specimen group, in the query's order. */
   prices: { priceUsd: number; per: Terms["per"] }[];
-  perPatientUsd: number;
+  /** null if the price is per specimen and nobody can say how many that takes. */
+  perPatientUsd: number | null;
   turnaroundDays: number;
   /** What every one of the specimens may be used for. */
   permittedUses: Terms["permittedUses"];
@@ -36,19 +37,22 @@ export function offer(query: Query, terms: Terms[] = []): SiteOffer | undefined 
   return {
     prices: found.map(({ priceUsd, per }) => ({ priceUsd, per })),
     // A price per patient covers every specimen under those terms.
-    perPatientUsd: found.filter((t, i) => t.per === "specimen" || found.indexOf(t) === i).reduce((sum, t) => sum + t.priceUsd, 0),
+    perPatientUsd: found.reduce<number | null>((sum, t, i) => {
+      const times = t.per === "specimen" ? tubesPerPatient([query.specimenGroups[i]!]) : found.indexOf(t) === i ? 1 : 0;
+      return sum === null || times === null ? null : sum + t.priceUsd * times;
+    }, 0),
     turnaroundDays: Math.max(...found.map((t) => t.turnaroundDays)),
     permittedUses: found[0]!.permittedUses.filter((use) => found.every((t) => t.permittedUses.includes(use))),
   };
 }
 
-/** The add-ons that fit a query, and how many of its specimens per patient each applies to. */
-export function fitting(query: Query, addOns: OfferedAddOn[]): (OfferedAddOn & { perPatient: number })[] {
+/** The add-ons that fit a query, and how many of its specimens per patient each applies to, if that is known. */
+export function fitting(query: Query, addOns: OfferedAddOn[]): (OfferedAddOn & { perPatient: number | null })[] {
   return addOns.flatMap((addOn) => {
     const groups = query.specimenGroups.filter((g) =>
       !(addOn.analysis && g.analyses?.includes(addOn.analysis)) &&
       (!addOn.specimenTypes || g.types.every((type) => addOn.specimenTypes!.some((wide) => covers(wide, type)))));
-    return groups.length > 0 ? [{ ...addOn, perPatient: addOn.per === "specimen" ? groups.length : 1 }] : [];
+    return groups.length > 0 ? [{ ...addOn, perPatient: addOn.per === "specimen" ? tubesPerPatient(groups) : 1 }] : [];
   });
 }
 

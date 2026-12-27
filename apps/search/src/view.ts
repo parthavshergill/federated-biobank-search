@@ -30,7 +30,7 @@ const PIECES = {
   Text: { holds: false, props: z.strictObject({ text: z.string().min(1).max(300) }), description: "One or two sentences that the pieces around it can't say. Use at most one, and don't repeat your answer." },
   Hospitals: {
     holds: false,
-    props: z.strictObject({ search: Search, columns: z.array(z.enum(["patients", "groups", "price", "shipping"])).max(4).describe("What to show beside the specimens available. groups splits them by specimen group.") }),
+    props: z.strictObject({ search: Search, columns: z.array(z.enum(["patients", "price", "shipping"])).max(4).describe("What to show beside the specimens available. patients adds something only when each gives several.") }),
     description: "A table of one search, with a row for each hospital: how many specimens it can send, or why it gave no count.",
   },
   Compare: { holds: false, props: z.strictObject({ searches: z.array(Search).min(2).max(5) }), description: "Searches side by side, a column each, with bars and your trade-off below each. For options the researcher has to choose between." },

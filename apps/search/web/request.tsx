@@ -4,7 +4,7 @@ import { Path } from "./path.tsx";
 import { number, usd, type Site } from "./words.ts";
 
 type Answered = Extract<Site, { status: "answered" }>;
-interface Line { name: string; math?: string; /** Missing if the hospital publishes no price. */ usd?: number }
+interface Line { name: string; math?: string; /** Missing if the hospital publishes no price, or the number of specimens isn't known. */ usd?: number }
 
 const addOnKey = ({ siteId, id }: { siteId: string | null; id: string }) => `${siteId ?? ""}/${id}`;
 const times = (people: number, each: number, price: number) => `${number(people)} ${people === 1 ? "patient" : "patients"}${each > 1 ? ` × ${each}` : ""} × ${usd(price)}`;
@@ -23,6 +23,7 @@ function Cost({ lines, total }: { lines: Line[]; total: number | null }) {
 /** Asks for a number of patients from each hospital, starting from how many the researcher said they need. */
 export function RequestCard({ asked: { search, sites } }: { asked: Asked }) {
   const { result, rows } = sites!;
+  const groups = search.query.specimenGroups, each = search.perPatient;
   const given = result.sites.filter((s): s is Answered => s.status === "answered").map((s) => ({ ...s, offer: rows.find((r) => r.siteId === s.siteId)?.offer }));
   const [people, setPeople] = useState<Record<string, string>>(() => {
     let left = search.need?.count ?? 100;
@@ -45,12 +46,12 @@ export function RequestCard({ asked: { search, sites } }: { asked: Asked }) {
 
   const lines: Line[] = [
     ...given.filter((g) => count(g) > 0).map((g) => {
-      if (!g.offer) return { name: g.name };
-      const { prices, perPatientUsd } = g.offer;
+      const { prices = [], perPatientUsd = null } = g.offer ?? {};
+      if (perPatientUsd === null) return { name: g.name };
       const flat = prices.every((p) => p.per === "specimen" && p.priceUsd === prices[0]!.priceUsd);
-      return { name: g.name, math: flat ? times(count(g), prices.length, prices[0]!.priceUsd) : times(count(g), 1, perPatientUsd), usd: perPatientUsd * count(g) };
+      return { name: g.name, math: flat && each ? times(count(g), each, prices[0]!.priceUsd) : times(count(g), 1, perPatientUsd), usd: perPatientUsd * count(g) };
     }),
-    ...chosen.map((a) => (a.per === "order" ? { name: a.name, usd: a.priceUsd } : { name: a.name, math: times(forAddOn(a.siteId), a.perPatient, a.priceUsd), usd: a.priceUsd * a.perPatient * forAddOn(a.siteId) })),
+    ...chosen.map((a) => (a.per === "order" ? { name: a.name, usd: a.priceUsd } : a.perPatient === null ? { name: a.name } : { name: a.name, math: times(forAddOn(a.siteId), a.perPatient, a.priceUsd), usd: a.priceUsd * a.perPatient * forAddOn(a.siteId) })),
   ];
   const total = lines.some((l) => l.usd === undefined) ? null : lines.reduce((sum, l) => sum + l.usd!, 0);
 
@@ -81,7 +82,7 @@ export function RequestCard({ asked: { search, sites } }: { asked: Asked }) {
   }
   return (
     <aside ref={card} aria-label="Specimen request">
-      <p>Each patient gives {search.query.specimenGroups.length > 1 ? "one of each specimen" : "one specimen"}</p>
+      {each === groups.length && <p>Each patient gives {each > 1 ? "one of each specimen" : "one specimen"}</p>}
       <table>
         <thead><tr><th scope="col">Hospital</th><th scope="col" className="num">Patients</th></tr></thead>
         <tbody>{given.map((g) => (

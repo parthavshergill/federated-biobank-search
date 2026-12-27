@@ -98,9 +98,3 @@ export const describe = (query: Query) => fields(query).map(({ path, value }) =>
 /** The numbers someone may repeat from a query: its values and the names of its codes, but not the codes themselves. */
 export const wording = ({ version: _, ...asked }: Query) =>
   [...leaves(asked)].flatMap(({ values }) => values.map((v) => (isCode(v) ? codeName(v) ?? "" : String(v)))).join("\n");
-
-/** A short name for each specimen group from its values, such as "Plasma specimen before". */
-export function groupNames({ specimenGroups: groups }: Query): string[] {
-  const short = groups.map(({ types, timing }) => [types.map((t) => codeName(t) ?? t.code).join(", "), ...(timing ? [timing.when] : [])].join(" "));
-  return short.map((name, i) => (short.indexOf(name) === short.lastIndexOf(name) ? name : `${name} ${short.slice(0, i + 1).filter((n) => n === name).length}`));
-}

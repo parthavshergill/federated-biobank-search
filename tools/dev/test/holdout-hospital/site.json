@@ -13,9 +13,15 @@
     "measurement": [{ "system": "LOINC", "code": "4548-4" }, { "system": "LOINC", "code": "13457-7" }, { "system": "LOINC", "code": "98979-8" }],
     "observation": [{ "system": "SNOMED", "code": "102512003" }]
   },
+  "doesNotRecord": {
+    "diagnosis": [
+      { "system": "SNOMED", "code": "46635009" }, { "system": "SNOMED", "code": "44054006" },
+      { "system": "SNOMED", "code": "254837009" }, { "system": "SNOMED", "code": "363358000" }, { "system": "SNOMED", "code": "363406005" }, { "system": "SNOMED", "code": "399068003" }
+    ]
+  },
   "terms": [
     { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }], "priceUsd": 400, "per": "patient", "turnaroundDays": 60, "permittedUses": ["academic-research", "commercial-research", "ai-training"] }
   ],
   "synthetic": true,
-  "release": { "epsilon": 0.5, "minCount": 20, "maxSpecimensPerPatient": 12, "budget": null }
+  "release": { "epsilon": 0.5, "minCount": 20, "budget": null }
 }

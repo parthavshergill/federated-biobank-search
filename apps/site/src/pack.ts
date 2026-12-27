@@ -11,10 +11,10 @@ const SitePack = z.strictObject({
   capabilities: z.array(Capability),
   /**
    * For a hospital that records only some of a kind, such as only cancer among
-   * diagnoses. A question about any other code gets "cannot answer", not a misleading "too few".
+   * diagnoses. A question about any other code gets "indeterminate", not a misleading "too few".
    */
   recordsOnly: z.partialRecord(EventType, z.array(Code).min(1)).default({}),
-  /** Codes finer than the hospital's own, such as a cancer's cell type where only the organ is coded. Same answer. */
+  /** Codes finer than the hospital's own, such as a cancer's cell type where only the organ is coded. Same answer, with the count for the closest wider code as an upper limit. */
   doesNotRecord: z.partialRecord(EventType, z.array(Code).min(1)).default({}),
   /**
    * Uses that every patient here who allows anything also allows, because one agreement covers them. The build
@@ -35,8 +35,6 @@ const SitePack = z.strictObject({
     epsilon: z.number().positive().max(1),
     /** A noisy patient count below this is reported as "too few". */
     minCount: z.int().min(SMALLEST_COUNT),
-    /** Specimens beyond this many from one patient are not counted. Noise grows with it. */
-    maxSpecimensPerPatient: z.int().min(1),
     /** Total epsilon this hospital will ever spend. null means no limit, for synthetic data only. */
     budget: z.number().positive().nullable(),
   }).refine(({ epsilon, minCount }) => rarelyShowsTen(epsilon, minCount), {

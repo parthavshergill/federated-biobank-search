@@ -48,7 +48,10 @@ export type Analysis = z.infer<typeof Analysis>;
 // Steps of 5 years, plus 18 for adults. The store groups 90 and over.
 const Age = z.int().min(0).max(90).refine((n) => n % 5 === 0 || n === 18, { message: "ages go in steps of 5, or 18" });
 
-/** One specimen matches if everything given here is true of it. A property the hospital didn't record doesn't match. */
+/**
+ * One specimen matches if everything given here is true of it and it is in stock: something is left of it, as of
+ * the hospital's last data load. A property the hospital didn't record doesn't match.
+ */
 export const SpecimenGroup = z.strictObject({
   /** Any of these, or a narrower type. */
   types: Codes,
@@ -63,25 +66,33 @@ export const SpecimenGroup = z.strictObject({
   maxHoursToProcessing: oneOf(1, 2, 4, 8, 24, 48, 72).optional(),
   /** All of a patient's specimens in this group together. Ones with no recorded volume add nothing. */
   minTotalVolumeMl: oneOf(0.5, 1, 2, 5, 10, 20).optional(),
-  /** On how many different days the patient's specimens in this group were collected, at least. */
+  /** Separate specimens needed from each patient, such as two tubes for one assay. One if left out, or one per draw. */
+  tubes: oneOf(2, 3, 4, 5, 6, 8, 10).optional(),
+  /** On how many different days the patient's specimens in this group were collected, at least. One specimen from each is needed. */
   minDraws: oneOf(2, 3, 4, 5, 6).optional(),
-  /** In stock when the hospital last loaded its data. In every group, it means patients who still have all of them. */
-  availableNow: z.literal(true).optional(),
   /** All of these were already done on the specimen. */
   analyses: z.array(Analysis).min(1).max(5).optional(),
 });
 export type SpecimenGroup = z.infer<typeof SpecimenGroup>;
 
+/** How many specimens each patient has to give for a group. */
+export const tubesFor = ({ tubes, minDraws }: SpecimenGroup): number => Math.max(tubes ?? 1, minDraws ?? 1);
+/** The same for several groups. null if one asks for a total volume, because how many tubes that takes differs per patient. */
+export const tubesPerPatient = (groups: SpecimenGroup[]): number | null =>
+  groups.some((g) => g.minTotalVolumeMl !== undefined) ? null : groups.reduce((sum, g) => sum + tubesFor(g), 0);
+
 /**
  * The question a researcher asks. It is closed (unknown keys are rejected) and
  * bounded, so a hospital can review everything it could ever be asked to run.
  *
- * A patient matches if all of it is true of them, with at least one specimen in
- * every group. Every list is a set: order and repeats mean nothing.
+ * A patient matches if all of it is true of them, and they have enough specimens for
+ * every group at once: a specimen that fits two groups fills only one place. Draws and total
+ * volume are checked for each group on its own, over all of its specimens. Order means
+ * nothing in any list, nor do repeats, except that a repeated specimen group needs specimens of its own.
  */
 export const Query = z
   .strictObject({
-    version: z.literal(3),
+    version: z.literal(4),
     /**
      * Only specimens that may be used for all of these count. There is no default, so nobody searches
      * without saying what for.
@@ -104,7 +115,3 @@ export const Query = z
     path: ["indexEvent"],
   });
 export type Query = z.infer<typeof Query>;
-
-/** Every event a question mentions. */
-export const eventsIn = (query: Query): RecordedEvent[] =>
-  [...(query.has ?? []), ...(query.lacks ?? []), ...(query.indexEvent ? [query.indexEvent] : [])];
