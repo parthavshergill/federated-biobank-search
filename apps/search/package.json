@@ -1,1 +1,35 @@
-{"name":"@fbs/search","version":"0.1.0","private":true,"type":"module","exports":{"./app":"./src/app.ts","./hub-client":"./src/hub-client.ts","./limiter":"./src/limiter.ts","./model":"./src/model.ts","./requests":"./src/requests.ts"},"dependencies":{"@anthropic-ai/sdk":"^1.25.0","@fbs/contracts":"workspace:*","@hono/node-server":"^2.2.0","hono":"^5.0.6","marked":"^18.4.4","zod":"^4.6.7"}}
+{
+  "name": "@fbs/search",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --config web/vite.config.ts",
+    "build": "vite build --config web/vite.config.ts"
+  },
+  "exports": {
+    "./app": "./src/app.ts",
+    "./hub-client": "./src/hub-client.ts",
+    "./literature": "./src/literature.ts",
+    "./limiter": "./src/limiter.ts",
+    "./model": "./src/model.ts",
+    "./requests": "./src/requests.ts",
+    "./vocabulary": "./src/vocabulary.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "@fbs/contracts": "workspace:*",
+    "@hono/node-server": "^2.2.0",
+    "hono": "^5.0.6",
+    "marked": "^18.4.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.6"
+  }
+}

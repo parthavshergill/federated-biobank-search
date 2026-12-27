@@ -44,6 +44,8 @@ export function release(raw: RawCounts, rules: SitePack["release"], noise: Noise
   const specimens = Math.max(noisy(allInStock ? "availableSpecimens" : "specimens", rules.maxSpecimensPerPatient), patients);
   const available = allInStock ? specimens : Math.min(noisy("availableSpecimens", rules.maxSpecimensPerPatient), specimens);
   const shown = (n: number) => (n < rules.minCount ? null : round(n));
+  // Someone counted has at least one specimen in stock in every group, if every group asks for that.
+  const least = allInStock ? patients : 0;
   const sensitivity = perGroup(rules.maxSpecimensPerPatient, groups.length) * groups.length;
   return {
     status: "answered",
@@ -51,7 +53,7 @@ export function release(raw: RawCounts, rules: SitePack["release"], noise: Noise
     specimens: round(specimens),
     availableSpecimens: shown(available),
     availableByGroup: groups.length === 1 ? [shown(available)]
-      : groups.map((group, i) => shown(Math.min(raw.byGroup[i]! + geometricNoise(noise, `${question} available ${group}`, rules.epsilon, sensitivity), available))),
+      : groups.map((group, i) => shown(Math.min(Math.max(raw.byGroup[i]! + geometricNoise(noise, `${question} available ${group}`, rules.epsilon, sensitivity), least), available))),
     dataAsOf,
   };
 }
