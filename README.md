@@ -142,3 +142,4 @@ nobody tunes for, and lists the gaps we know of. Don't fit anything to its data.
 - Matching the same patient across hospitals. Totals say "up to" for that reason.
 
 Why things are the way they are: [docs/decisions.md](docs/decisions.md).
+What we would build next, and how we would measure it: [docs/next-30-days.md](docs/next-30-days.md).
