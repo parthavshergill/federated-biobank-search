@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import { Query, summarize, type OfferedAddOn, type SiteManifest, type SiteResult } from "@fbs/contracts";
 import type { SearchEvent } from "../src/agent.ts";
@@ -7,7 +9,7 @@ import { createSearchApp, type SearchAppConfig } from "../src/app.ts";
 import type { HubClient } from "../src/hub-client.ts";
 import { pubmed, type Literature, type Paper } from "../src/literature.ts";
 import { memoryLimiter } from "../src/limiter.ts";
-import type { Model, ModelRequest } from "../src/model.ts";
+import { claude, type Model, type ModelRequest } from "../src/model.ts";
 import { breakdownTable, fitting, offer, type Catalogue } from "../src/offer.ts";
 import { memoryRequests, type SpecimenRequest } from "../src/requests.ts";
 import { describe, fields, unknownCodes } from "../src/vocabulary.ts";
@@ -417,4 +419,23 @@ test("papers come from PubMed, or from Europe PMC if PubMed is busy", async () =
   assert.match(urls[0]!.searchParams.get("term")!, /^plasma\s+delay\s+EDTA\s+AND hasabstract/);
   assert.deepEqual((await service(429).search("plasma", signal)).map((p) => [p.pmid, p.abstract]), [["3", "Results: Fine."]]);
   assert.match(urls.at(-1)!.searchParams.get("query")!, /^TITLE_ABS:\(plasma\)/);
+});
+
+test("Claude gets answer formats without the limits its API refuses", async (t) => {
+  const formats: string[] = [];
+  const server = createServer(async (req, res) => {
+    const body = JSON.parse(Buffer.concat(await req.toArray()).toString()) as { output_config: { format: unknown } };
+    formats.push(JSON.stringify(body.output_config.format));
+    // The first call wants papers, which starts the second conversation with a format of its own.
+    const content = formats.length === 1 ? [{ type: "tool_use", id: "t1", name: "find_literature", input: {} }] : [{ type: "text", text: "{}" }];
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "m", content, stop_reason: formats.length === 1 ? "tool_use" : "end_turn", usage: { input_tokens: 1, output_tokens: 1 } }));
+  });
+  await new Promise<void>((done) => { server.listen(0, "127.0.0.1", done); });
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  t.mock.method(console, "error", () => {});
+  const { events } = setup(claude({ apiKey: "test", baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }));
+  await events("q");
+  assert.equal(new Set(formats).size, 2);
+  for (const format of formats) assert.doesNotMatch(format, /"(exclusiveMinimum|exclusiveMaximum|minimum|maximum|minLength|maxLength|maxItems|pattern)":/);
 });
