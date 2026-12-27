@@ -102,7 +102,7 @@ export function Result({ entry, entries, first, busy, full, onAsk, onChange }: {
         {done && chosen && <Raw asked={chosen} busy={busy || full} onRun={(query) => change(query, "Your own query")} />}
         {answer && answer.next.length > 0 && <div className="next">{answer.next.map((text) => <button key={text} type="button" className="link" disabled={busy || full} onClick={() => onAsk(text)}>{text}</button>)}</div>}
       </div>
-      {done && chosen && (chosen.sites?.result.total.sitesCounted ?? 0) > 0 && <RequestCard key={chosen.search.number} asked={chosen} />}
+      {done && chosen && (chosen.sites?.result.total.sitesCounted ?? 0) > 0 && <RequestCard key={chosen.search.number} asked={chosen} need={chosen.search.need ?? (chosen.change ? base?.search.need ?? null : null)} />}
     </article>
   );
 }

@@ -100,12 +100,17 @@ interface Limit { search: number; path: string; values: (string | number | boole
 const limitsOf = ({ view }: Entry) => Object.values(view?.spec.elements ?? {}).flatMap((e) => (e.type === "TryLimit" ? [e.props as unknown as Limit] : []));
 const rowsOf = ({ path, values }: Limit, from?: Asked) => (from ? values.map((value) => ({ value, query: change(from.search.query, path, value) })) : []);
 
+/** After someone tries another limit on a search, the pieces about it show that one. */
+function useShown(search: number): { asked: Asked | undefined; tried: boolean } {
+  const { entry, searches, chosen } = usePage(), from = searches.get(search), picked = searches.get(chosen ?? 0);
+  const tried = picked !== undefined && picked !== from && limitsOf(entry).some((l) => l.search === search && rowsOf(l, from).some(({ query }) => same(query, picked.search.query)));
+  return { asked: tried ? picked : from, tried };
+}
+
 type Column = "patients" | "price" | "shipping";
 /** One search, a hospital on each row. */
 export function Hospitals({ search, columns, titled }: { search: number; columns: Column[]; titled?: boolean }) {
-  const { entry, searches, chosen, onChoose } = usePage(), from = searches.get(search), picked = searches.get(chosen ?? 0);
-  // After someone tries another limit on this search, the table shows that one.
-  const tried = picked && picked !== from && limitsOf(entry).some((l) => l.search === search && rowsOf(l, from).some(({ query }) => same(query, picked.search.query))), asked = tried ? picked : from;
+  const { entry, chosen, onChoose } = usePage(), { asked, tried } = useShown(search);
   if (!asked?.sites) return <Waiting />;
   const number = asked.search.number, sets = wantsSets(asked), { result, rows } = asked.sites, show = new Set(columns);
   const people = !countsPeople(asked) && show.has("patients") && asked.search.perPatient! > 1;
@@ -180,7 +185,7 @@ function Funnel({ numbers }: { numbers: number[] }) {
 }
 
 function Need({ search, count, of }: { search: number; count: number; of: "patients" | "specimens" }) {
-  const { searches } = usePage(), asked = searches.get(search);
+  const { asked } = useShown(search);
   if (!asked?.sites?.result.complete) return <Waiting />;
   const { sites } = asked.sites.result, read = (s: Site) => (of === "patients" ? (s.status === "answered" ? s.patients : undefined) : available(asked, s));
   const have = total(asked, read), scale = Math.max(count, have.sum);

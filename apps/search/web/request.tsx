@@ -21,12 +21,12 @@ function Cost({ lines, total }: { lines: Line[]; total: number | null }) {
 }
 
 /** Asks for a number of patients from each hospital, starting from how many the researcher said they need. */
-export function RequestCard({ asked: { search, sites } }: { asked: Asked }) {
+export function RequestCard({ asked: { search, sites }, need }: { asked: Asked; need: Asked["search"]["need"] }) {
   const { result, rows } = sites!;
   const groups = search.query.specimenGroups, each = search.perPatient;
   const given = result.sites.filter((s): s is Answered => s.status === "answered").map((s) => ({ ...s, offer: rows.find((r) => r.siteId === s.siteId)?.offer }));
   // Someone who needs tubes needs only as many patients as give them.
-  const { need } = search, wanted = need && Math.ceil(need.of === "specimens" && each ? need.count / each : need.count);
+  const wanted = need && Math.ceil(need.of === "specimens" && each ? need.count / each : need.count);
   const [people, setPeople] = useState<Record<string, string>>(() => {
     let left = wanted ?? 100;
     return Object.fromEntries(given.map(({ siteId, patients }) => {
