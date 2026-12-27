@@ -129,15 +129,16 @@ export function namedEvents({ has = [], hasAnyOf = [], lacks = [], specimenGroup
   return [...events, ...[...events, ...specimenGroups].flatMap((x) => (x.timing ? [x.timing.event] : []))];
 }
 
-/** The type's published terms leave out one of the uses. */
-const notOffered = (pack: SitePack, type: string, uses: Use[]) =>
-  pack.terms.some((t) => t.specimenTypes.some((s) => key(s) === type) && !uses.every((use) => t.permittedUses.includes(use)));
+/** The types whose published terms leave out one of the uses. */
+const notOffered = (pack: SitePack, uses: Use[]) =>
+  new Set(pack.terms.filter((t) => !uses.every((use) => t.permittedUses.includes(use))).flatMap((t) => t.specimenTypes.map(key)));
 
 /** What the hospital should say before it looks at any patient. An indeterminate answer can come with an upper limit. */
 export function expectedStatus(store: Store, pack: SitePack, query: Query): "indeterminate" | "declined" | "counted" {
+  const refused = notOffered(pack, query.intendedUse);
   for (const { types } of query.specimenGroups) {
     const priced = [...store.wider.keys()].filter((type) => falls(store, type, types) && pack.terms.some((t) => t.specimenTypes.some((s) => key(s) === type)));
-    if (priced.length > 0 && priced.every((type) => notOffered(pack, type, query.intendedUse))) return "declined";
+    if (priced.length > 0 && priced.every((type) => refused.has(type))) return "declined";
   }
   const events = namedEvents(query);
   const needs = [...events.map((e) => e.type), ...(query.sex ? ["sex" as const] : []), ...(query.sameDay ? ["specimen-date" as const] : []), ...query.specimenGroups.flatMap((g) => fieldsOf(g).flatMap((f) => f.needs ?? []))];
@@ -170,11 +171,12 @@ function canFill(all: Tube[][]): boolean {
 
 /** Exactly how many patients can give everything the question asks for. */
 export function count(store: Store, pack: SitePack, query: Query): number {
+  const refused = notOffered(pack, query.intendedUse);
   return store.people.filter((person) => {
     const on = (event: TimedEvent) => onRecord(store, person, event);
     if (query.sex && person.sex !== query.sex) return false;
     if (!(query.has ?? []).every(on) || !(query.hasAnyOf ?? []).every((list) => list.some(on)) || (query.lacks ?? []).some(on)) return false;
-    const usable = person.tubes.filter((t) => t.inStock && query.intendedUse.every((use) => t.uses.includes(use)) && !notOffered(pack, t.type, query.intendedUse));
+    const usable = person.tubes.filter((t) => t.inStock && query.intendedUse.every((use) => t.uses.includes(use)) && !refused.has(t.type));
     const canGive = (tubes: Tube[]) => {
       const needed: Tube[][] = [];
       for (const group of query.specimenGroups) {
