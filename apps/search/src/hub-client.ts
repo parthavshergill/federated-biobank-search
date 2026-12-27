@@ -1,4 +1,4 @@
-import type { OfferedAddOn, Query, QueryResult, SiteManifest } from "@fbs/contracts";
+import type { OfferedAddOn, Query, QueryResult, SiteManifest, SiteStock } from "@fbs/contracts";
 
 /** What search needs from the hub. It is an ordinary client with no special access. */
 export interface HubClient {
@@ -7,6 +7,8 @@ export interface HubClient {
   result(id: string): Promise<QueryResult | undefined>;
   addOns(): Promise<OfferedAddOn[]>;
   sites(): Promise<{ siteId: string; manifest: SiteManifest }[]>;
+  /** What the hospitals last published of their stock. */
+  stock(): Promise<SiteStock[]>;
 }
 
 /** `request` takes a path, so it can be a remote hub, one in this process, or a test. */
@@ -37,6 +39,11 @@ export function httpHubClient(request: (path: string, init?: RequestInit) => Res
       const res = await request("/api/sites");
       if (!res.ok) throw new Error(`the hub did not return the hospitals: ${res.status}`);
       return (await res.json()) as { siteId: string; manifest: SiteManifest }[];
+    },
+    async stock() {
+      const res = await request("/api/stock");
+      if (!res.ok) throw new Error(`the hub did not return the stock: ${res.status}`);
+      return (await res.json()) as SiteStock[];
     },
   };
 }

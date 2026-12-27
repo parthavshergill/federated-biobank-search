@@ -4,6 +4,7 @@ import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
 import { run, search, Turn, type SearchConfig } from "./agent.ts";
+import { catalog } from "./catalog.ts";
 import type { Limiter } from "./limiter.ts";
 import { NewRequest, saveRequest, type RequestStore } from "./requests.ts";
 
@@ -31,14 +32,14 @@ export interface SearchAppConfig extends Omit<SearchConfig, "model"> {
 /** The search page and its one endpoint, which streams a turn as the AI SDK's page library reads it. */
 export function createSearchApp({ model, limiter, visitor, requests, assets, ...config }: SearchAppConfig): Hono {
   const app = new Hono();
-  app.on("GET", ["/", "/search", "/assets/*"], secureHeaders({
+  app.on("GET", ["/", "/search", "/catalog", "/catalog/:siteId", "/assets/*"], secureHeaders({
     contentSecurityPolicy: {
       defaultSrc: ["'none'"], connectSrc: ["'self'"], scriptSrc: ["'self'"], imgSrc: ["data:"], baseUri: ["'none'"], frameAncestors: ["'none'"],
       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"], fontSrc: ["https://fonts.gstatic.com"],
     },
   }), async (c) => {
     const { pathname, origin } = new URL(c.req.url);
-    const file = await assets(new Request(new URL(pathname === "/search" ? "/" : pathname, origin), c.req.raw));
+    const file = await assets(new Request(new URL(pathname.startsWith("/assets/") ? pathname : "/", origin), c.req.raw));
     // A copy, because the headers above can't be added to a fetched response.
     return new Response(file.body, file);
   });
@@ -58,6 +59,8 @@ export function createSearchApp({ model, limiter, visitor, requests, assets, ...
     if (allowed === "day-full") return c.json({ error: "Today's limit for searches is used up. It resets at midnight UTC." }, 429);
     return createUIMessageStreamResponse({ stream: search({ ...config, model }, data.history, data.question, data.literature) });
   });
+
+  app.get("/api/catalog", async (c) => c.json(await catalog(config.hub)));
 
   app.post("/api/requests", async (c) => {
     const input = NewRequest.safeParse(await c.req.json().catch(() => undefined));

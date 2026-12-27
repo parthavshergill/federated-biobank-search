@@ -91,7 +91,7 @@ export function useConversation() {
   return {
     entries: entriesOf(messages, busy, error), busy, full: historyOf(messages).length >= MAX_TURNS,
     ask: (question: string, literature: boolean) => send(question, { literature }),
-    run: (query: Query) => send("Your own query", { query }),
+    run: (query: Query, title = "Your own query") => send(title, { query }),
     /** Asks a changed query beside the ones already there, with no language model. */
     change: (of: string, query: Query, text: string) => send(text, { query, change: { of, text } }),
   };

@@ -292,3 +292,16 @@ hospitals directly. It costs no model call, so it doesn't count towards the dail
 **A specimen request holds no personal details.** It saves the query, the number of patients per
 hospital, the add-ons and an estimate, under a reference that can't be guessed. Hospitals don't
 see it yet. Contact details, approval and payment need a login first.
+
+**The catalog shows what hospitals publish, not what they answer.** Browsing means many small questions, and each would cost privacy
+budget and need the hospital awake. So a hospital can publish one summary of its stock, with the groups of patients and uses it chooses.
+Every number in it is the answer to an ordinary question, with the same noise and the same charge, so it reveals nothing more than asking and
+a search gives the same number. It counts all of them at once, because hundreds of separate questions would take minutes. The whole
+summary is charged before anything is counted, all or nothing. The demo hospitals' summaries cost an epsilon of about 110 to 500, which only synthetic data can bear.
+With real data a summary must have a budget of its own.
+
+**A summary is worked out once per build.** A new build has new noise and is charged again. *Before real data:* a minimum time between summaries, such as 30 days,
+that keeps the old one until then. Otherwise a nightly build would spend the budget in days.
+
+**Order handling figures are typed in, not computed.** Review time, approvals, cold chain and accreditation come from a hospital's own reports, in the
+`service` block of `site.json`, and skip the release gate. New patients and follow-up do come from patients, so those are rounded. The page marks every such value with * while they are made up.

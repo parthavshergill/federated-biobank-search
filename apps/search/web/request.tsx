@@ -21,7 +21,7 @@ function Cost({ lines, total }: { lines: Line[]; total: number | null }) {
 }
 
 /** Asks for a number of patients from each hospital, starting from how many the researcher said they need. */
-export function RequestCard({ asked: { search, sites }, need, name, uncounted }: { asked: Asked; need: Asked["search"]["need"]; /** The search, when the page has several. */ name?: string | undefined; /** The search the page leads to, if no hospital counted it. */ uncounted?: string | undefined }) {
+export function RequestCard({ asked: { search, sites }, need, name, uncounted, from }: { asked: Asked; need: Asked["search"]["need"]; /** The search, when the page has several. */ name?: string | undefined; /** The search the page leads to, if no hospital counted it. */ uncounted?: string | undefined; /** The hospital to fill the request from first. */ from?: string | undefined }) {
   const { result, rows } = sites!;
   const groups = search.query.specimenGroups, each = search.perPatient;
   const given = result.sites.filter((s): s is Answered => s.status === "answered").map((s) => ({ ...s, offer: rows.find((r) => r.siteId === s.siteId)?.offer }));
@@ -29,7 +29,7 @@ export function RequestCard({ asked: { search, sites }, need, name, uncounted }:
   const wanted = need && Math.ceil(need.of === "specimens" && each ? need.count / each : need.count);
   const [people, setPeople] = useState<Record<string, string>>(() => {
     let left = wanted ?? 100;
-    return Object.fromEntries(given.map(({ siteId, patients }) => {
+    return Object.fromEntries(given.toSorted((a, b) => Number(b.siteId === from) - Number(a.siteId === from)).map(({ siteId, patients }) => {
       const some = Math.min(left, patients);
       left -= some;
       return [siteId, String(some)];

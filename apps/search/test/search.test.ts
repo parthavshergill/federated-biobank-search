@@ -5,9 +5,10 @@ import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
 import type { UIMessageChunk } from "ai";
-import { Query, summarize, type OfferedAddOn, type SiteManifest, type SiteResult } from "@fbs/contracts";
+import { ANY_SPECIMEN, Query, summarize, type OfferedAddOn, type SiteManifest, type SiteResult, type Stock } from "@fbs/contracts";
 import type { Answer, Asked, Reading } from "../src/agent.ts";
 import { problems, reason, render, type Search } from "../src/answer.ts";
+import type { Catalog } from "../src/catalog.ts";
 import { createSearchApp, type SearchAppConfig } from "../src/app.ts";
 import type { HubClient } from "../src/hub-client.ts";
 import { pubmed, type Literature, type Paper } from "../src/literature.ts";
@@ -263,6 +264,7 @@ function setup(model: Model | undefined, limits = { perVisitorPerMinute: 100, pe
   const hub: HubClient = {
     ask: async (q) => { asked.push(q); looks = 0; return id; },
     addOns: async () => addOns,
+    stock: async () => [{ siteId: "north", stock: northStock }],
     sites: async () => [{ siteId: "north", manifest: { terms } as SiteManifest }, { siteId: "south", manifest: {} as SiteManifest }],
     result: async () => summarize(id, looks++ === 0 ? [sites[0]!, { siteId: "south", name: "South", status: "retrying" }] : sites),
   };
@@ -273,6 +275,23 @@ function setup(model: Model | undefined, limits = { perVisitorPerMinute: 100, pe
   const events = async (...args: Parameters<typeof post>) => eventsOf(await chunksOf(await post(...args)));
   return { app, post, events, asked, clock };
 }
+
+const northStock: Stock = {
+  version: "0000000000000001", dataAsOf: "2026-12-01", uses: [["academic-research"]], specimenTypes: [ANY_SPECIMEN, plasma],
+  cohorts: [{ event: null, patients: [[90, 60]] }, { event: query.has![0]!, patients: null }], breakdowns: [{ by: "sex", patients: [[60, 30, null]] }],
+};
+
+test("the catalog joins what hospitals published and asks them nothing", async () => {
+  const { app, asked } = setup(undefined);
+  const { biobanks, addOns: platform, names } = (await (await app.request("/api/catalog")).json()) as Catalog;
+  assert.deepEqual(biobanks.map((b) => [b.siteId, b.terms.length, b.stock?.cohorts.length]), [["north", terms.length, 2], ["south", 0, undefined]]);
+  assert.deepEqual(biobanks[0]!.stock!.breakdowns[0]!.groups, ["female", "male", "not recorded"]);
+  assert.ok(platform.every((a) => !("siteId" in a)));
+  assert.deepEqual([names[plasma.code], names["254837009"]], ["Plasma specimen", "Malignant neoplasm of breast"]);
+  assert.deepEqual(asked, []);
+  for (const path of ["/catalog", "/catalog/north", "/search"]) assert.equal(await (await app.request(path)).text(), "file /");
+  assert.equal(await (await app.request("/assets/a.js")).text(), "file /assets/a.js");
+});
 
 test("a question becomes a query, then a cited answer, and a follow-up can use it", async () => {
   const { model, seen } = script({ call: query }, { text: "North has [[1.north.patients]]." }, { text: "Still [[1.north.patients]]." });

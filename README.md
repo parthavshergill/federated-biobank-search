@@ -11,7 +11,7 @@ Patient rows never leave them. All data here is synthetic.
 | `packages/contracts` | The question, answer, manifest and signed task. All that hub and site share |
 | `apps/hub` | Takes questions, holds one mailbox per site, adds up answers, and serves the dev console. State behind a `DataStore` |
 | `apps/site` | Runs in each hospital. `build` is the data pipeline: map, keep permitted specimens, de-identify, check. `serve` answers questions from the result, through the release gate |
-| `apps/search` | The search page: a goal in, hospital counts and a specimen request out. A client of the hub like any other. The page is React, in `web/` |
+| `apps/search` | The search page: a goal in, hospital counts and a specimen request out. Also the catalog at `/catalog`, for browsing biobanks. A client of the hub like any other. The pages are React, in `web/` |
 | `sites/<id>` | A site pack: settings, the SQL mapping from native data to the canonical store, and fake native data |
 | `tools/dev` | Local keys, fake data and a command-line question. Not in any image |
 | `deploy` | Two Dockerfiles and the local compose file |
@@ -58,6 +58,16 @@ To build a hospital with a full OMOP vocabulary instead, put the files Athena ex
 `addOns` from its `site.json`, and the platform's own from `apps/hub/src/add-ons.ts`. A hospital's `terms` (price, shipping
 time and permitted uses by specimen type) are in its entry at `GET /api/sites`. All prices are made up, and there is no ordering yet.
 
+## The catalog
+
+`/catalog` lists the biobanks with filters and sorting, and `/catalog/<id>` is one biobank's storefront. Neither asks a hospital
+anything: they show what hospitals published in advance, so they work while hospitals sleep. A request starts from a row and opens the search page with that query.
+
+- **Stock.** A hospital with a `stock` block in its `site.json` publishes a summary once it is idle: patients with stock, for each group of patients, use and
+  specimen type it lists. `GET /api/stock` returns them. Each number is the answer to an ordinary question, so a search gives the same one.
+- **Service.** Order handling figures from the `service` block: review and agreement time, approvals, cold chain, accreditation. The page marks them with *
+  while `sample` is true. All of them are made up here.
+
 ## What a hospital protects, and how
 
 - **Consent.** The mapping lists what each specimen may be used for: academic, commercial or genetic research, and training AI.
@@ -67,7 +77,7 @@ time and permitted uses by specimen type) are in its entry at `GET /api/sites`. 
 - **De-identification.** The store has random patient and specimen ids, and each patient's dates are moved back by the
   same 1 to 365 days. The key back to the hospital's own ids goes to `LINK_PATH`, which `serve` never reads.
 - **Noise.** Every count gets differentially private noise, then is rounded to 10. Settings are under `release` in `site.json`.
-- **Audit.** Each site logs every question, reply, refusal and data load.
+- **Audit.** Each site logs every question, reply, refusal, published stock summary and data load.
 
 The noise has limits. Read "Counts are differentially private" in [docs/decisions.md](docs/decisions.md) before using real data.
 

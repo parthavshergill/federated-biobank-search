@@ -205,24 +205,32 @@ export class Site implements Answerer {
     };
     let current = await version();
     let site = await Site.openFile(storePath, pack, privacy);
-    const follow = async () => {
+    /** Work on the open store. */
+    let running: Promise<unknown>[] = [];
+    const move = async () => {
       const latest = await version();
       if (latest === current) return;
-      const next = await Site.openFile(storePath, pack, privacy);
-      site.#db.closeSync();
-      [site, current] = [next, latest];
+      const next = await Site.openFile(storePath, pack, privacy), old = site, unfinished = running;
+      [site, current, running] = [next, latest, []];
+      // A stock summary can still be at work on the old one.
+      void Promise.allSettled(unfinished).then(() => old.#db.closeSync());
+    };
+    let moving: Promise<void> | undefined;
+    const onLatest = async <T>(work: (site: Site) => Promise<T>): Promise<T> => {
+      await (moving ??= move().finally(() => (moving = undefined)));
+      const result = work(site), mine = running;
+      mine.push(result);
+      try { return await result; } finally { mine.splice(mine.indexOf(result), 1); }
     };
     return {
       get manifest() {
         return site.manifest;
       },
       async answer(query, step) {
-        await follow();
-        return site.answer(query, step);
+        return onLatest((latest) => latest.answer(query, step));
       },
       async stock(published) {
-        await follow();
-        return site.stock(published);
+        return onLatest((latest) => latest.stock(published));
       },
     };
   }
@@ -328,7 +336,8 @@ export class Site implements Answerer {
 
     // All of it or nothing, or a summary could eat up the budget and still not be published.
     const charges = [...plans.flat(), ...splits.flatMap(({ by, columns }) => columns.flatMap((c) => (c ? [this.#plan(splitQuestion(by, c), c.notOffered)] : [])))].flatMap((p) => p.charges);
-    if (!(await this.#privacy.ledger.spend([...new Map(charges.map((c) => [c.question, c])).values()]))) {
+    const once = [...new Map(charges.map((c) => [c.question, c])).values()], cost = once.reduce((sum, c) => sum + c.epsilon, 0);
+    if (cost > (asked.budget ?? Infinity) || !(await this.#privacy.ledger.spend(once))) {
       this.#stockTooDear = true;
       return null;
     }

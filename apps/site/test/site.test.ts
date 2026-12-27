@@ -606,6 +606,9 @@ test("a stock summary gives what asking gives, for one charge each, and all or n
   assert.notEqual((await (await open({ alwaysPermitted: ["genetic-research"] })).stock())!.version, stock.version);
   assert.equal(await (await open({ stock: undefined })).stock(stock.version), null);
   charges.length = 0;
+  assert.equal(await (await open({ stock: { ...settings.stock!, budget: summed.length * 0.5 - 0.5 } })).stock(), null, "over its own budget");
+  assert.ok(await (await open({ stock: { ...settings.stock!, budget: summed.length * 0.5 } })).stock());
+  charges.length = 0;
   const poor = await open({}, false);
   assert.deepEqual([await poor.stock(), await poor.stock(), charges.length], [null, null, 1], "tried once, then left alone");
 });

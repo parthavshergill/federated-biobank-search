@@ -41,8 +41,8 @@ const restsOn = ({ view }: Entry) => (view?.pieces ?? []).flatMap(({ type, props
   return search ? [search] : type === "Funnel" ? searches.toReversed() : searches;
 });
 
-export function Result({ entry, entries, first, busy, full, onAsk, onChange }: {
-  entry: Entry; entries: Entry[]; first: boolean; busy: boolean; full: boolean; onAsk(text: string): void; onChange(query: Query, text: string): void;
+export function Result({ entry, entries, first, busy, full, from, onAsk, onChange }: {
+  entry: Entry; entries: Entry[]; first: boolean; busy: boolean; full: boolean; from?: string | undefined; onAsk(text: string): void; onChange(query: Query, text: string): void;
 }) {
   const { asked, answer, literature, direct, error, changing } = entry, failed = error ?? changing?.error;
   // The assistant's searches stay in its steps until the answer is there, so that nothing moves once it is on the page.
@@ -98,7 +98,7 @@ export function Result({ entry, entries, first, busy, full, onAsk, onChange }: {
         {changing && !changing.error && <p className="run">Asking the hospitals</p>}
         {answer && answer.next.length > 0 && <div className="next">{answer.next.map((text) => <button key={text} type="button" className="link" disabled={busy || full} onClick={() => onAsk(text)}>{text}</button>)}</div>}
       </div>
-      {ready && done && chosen && (chosen.sites?.result.total.sitesCounted ?? 0) > 0 && <RequestCard key={chosen.search.number} asked={chosen} name={asked.length > 1 ? chosen.change ?? chosen.search.label : undefined} uncounted={chosen === base ? strictest : undefined} need={chosen.search.need ?? (chosen.change ? base?.search.need ?? null : null)} />}
+      {ready && done && chosen && (chosen.sites?.result.total.sitesCounted ?? 0) > 0 && <RequestCard key={chosen.search.number} asked={chosen} from={from} name={asked.length > 1 ? chosen.change ?? chosen.search.label : undefined} uncounted={chosen === base ? strictest : undefined} need={chosen.search.need ?? (chosen.change ? base?.search.need ?? null : null)} />}
     </article>
   );
 }

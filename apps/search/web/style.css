@@ -8,7 +8,8 @@ a, .link { color: var(--blue); } a:hover, .link:hover { color: var(--ink); }
 .link:disabled { color: var(--muted); text-decoration: none; cursor: default; }
 :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 header { display: flex; justify-content: space-between; padding: 20px 5vw; border-bottom: 1px solid var(--ink); font-size: 15px; }
-header a { color: var(--ink); text-decoration: none; } header a:hover { text-decoration: underline; } header a:first-child { font-weight: 600; }
+header nav { display: flex; gap: 24px; }
+header a { color: var(--ink); text-decoration: none; } header a:hover { text-decoration: underline; } header > a:first-child { font-weight: 600; }
 button.main { min-height: 48px; padding: 0 22px; border: 1px solid var(--ink); border-radius: 0; background: var(--ink); color: #fff; font: 600 16px var(--sans); cursor: pointer; }
 button.main:disabled { background: #fff; color: var(--muted); border-color: var(--rule); cursor: default; }
 h1, h2 { margin: 0; font: 500 clamp(27px, 2.6vw, 38px)/1.12 var(--serif); letter-spacing: -.012em; text-wrap: balance; overflow-wrap: anywhere; }

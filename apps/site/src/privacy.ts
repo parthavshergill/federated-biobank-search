@@ -68,16 +68,23 @@ export async function fileLedger(path: string, budget: number): Promise<Ledger> 
   });
   const spent = new Map(text.split("\n").filter(Boolean).map((line) => JSON.parse(line) as [string, number]));
   let total = [...spent.values()].reduce((sum, e) => sum + e, 0);
+  const charge = async (charges: Charge[]) => {
+    const due = charges.map(({ question, epsilon }) => [createHmac("sha256", "ledger").update(question).digest("hex"), epsilon] as const)
+      .filter(([key]) => !spent.has(key));
+    const cost = due.reduce((sum, [, epsilon]) => sum + epsilon, 0);
+    if (total + cost > budget) return false;
+    if (due.length > 0) await appendFile(path, due.map((charge) => `${JSON.stringify(charge)}\n`).join(""));
+    for (const [key, epsilon] of due) spent.set(key, epsilon);
+    total += cost;
+    return true;
+  };
+  // One at a time, or two that arrive together could both fit in what is left for one.
+  let last: Promise<unknown> = Promise.resolve();
   return {
-    async spend(charges) {
-      const due = charges.map(({ question, epsilon }) => [createHmac("sha256", "ledger").update(question).digest("hex"), epsilon] as const)
-        .filter(([key]) => !spent.has(key));
-      const cost = due.reduce((sum, [, epsilon]) => sum + epsilon, 0);
-      if (total + cost > budget) return false;
-      if (due.length > 0) await appendFile(path, due.map((charge) => `${JSON.stringify(charge)}\n`).join(""));
-      for (const [key, epsilon] of due) spent.set(key, epsilon);
-      total += cost;
-      return true;
+    spend(charges) {
+      const result = last.then(() => charge(charges));
+      last = result.catch(() => {});
+      return result;
     },
   };
 }

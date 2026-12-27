@@ -39,15 +39,25 @@ export function App() {
   const talk = useConversation();
   const { entries, busy, full } = talk;
   const [literature, setLiterature] = useState(true);
+  /** The hospital whose storefront led here. A request starts with it. */
+  const [from, setFrom] = useState<string>();
   const end = useRef<HTMLElement>(null);
   useEffect(() => { if (entries.length > 0) end.current?.lastElementChild?.scrollIntoView(); }, [entries.length]);
+  // A link from the catalog brings a query. Out of the address first, so that a reload doesn't ask again.
+  useEffect(() => {
+    const given = new URLSearchParams(location.search), text = given.get("query");
+    if (!text) return;
+    history.replaceState(null, "", location.pathname);
+    setFrom(given.get("from") ?? undefined);
+    try { talk.run(JSON.parse(text) as Query, given.get("title")?.slice(0, 200)); } catch { /* A broken link leaves an empty search page. */ }
+  }, []);
   const ask = (text: string) => talk.ask(text, literature);
   const last = entries.at(-1);
   const state = !last ? "" : last.error ?? (busy ? "Searching" : "Results ready");
 
   return (
     <>
-      <header><a href="/">The Sample Company</a><a href="/console">Console</a></header>
+      <header><a href="/">The Sample Company</a><nav><a href="/catalog">Catalog</a><a href="/console">Console</a></nav></header>
       {entries.length === 0 && (
         <section id="home">
           <h1>What specimens do you need?</h1>
@@ -59,7 +69,7 @@ export function App() {
       )}
       <main ref={end}>
         {entries.map((entry, i) => (
-          <Result key={entry.key} entry={entry} entries={entries} first={i === 0} busy={busy} full={full} onAsk={ask} onChange={(query, text) => talk.change(entry.key, query, text)} />
+          <Result key={entry.key} from={from} entry={entry} entries={entries} first={i === 0} busy={busy} full={full} onAsk={ask} onChange={(query, text) => talk.change(entry.key, query, text)} />
         ))}
       </main>
       <p className="hidden" role="status">{state}</p>

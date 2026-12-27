@@ -5,7 +5,10 @@ const Percent = z.int().min(0).max(100);
 const Days = z.int().nonnegative();
 const Line = z.string().min(1).max(60);
 
-/** How a hospital handles orders, in its own figures. Holds nothing about patients. */
+/**
+ * How a hospital handles orders. Typed in by hand from its own reports, never worked out from the store: the release gate doesn't
+ * see any of this, and new patients and follow-up do come from patients, so those have to be rounded.
+ */
 export const Service = z.strictObject({
   /** The figures are made up, so whoever shows them has to say so. */
   sample: z.boolean(),
@@ -33,8 +36,10 @@ export const Service = z.strictObject({
     shipsOn: z.array(Line).min(1).max(5),
   }),
   shipsAbroad: Line,
-  newPatientsPerMonth: Days,
-  medianFollowUpYears: z.number().nonnegative(),
+  /** To the nearest 5. */
+  newPatientsPerMonth: z.int().nonnegative().multipleOf(5),
+  /** To one decimal. */
+  medianFollowUpYears: z.number().nonnegative().multipleOf(0.1),
   pathologyReview: Line,
   ethicsApproval: Line,
 });
