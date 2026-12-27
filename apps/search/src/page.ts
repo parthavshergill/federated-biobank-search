@@ -148,7 +148,7 @@ const script = `
     const el = table("wide", ["Hospital", { t: "Patients", c: "num" }, { t: "Specimens", c: "num" }, { t: "Available now", c: "num" }, { t: "Price each", c: "num" }, { t: "Ships in", c: "num" }, "Allows research"], body, foot);
     if (foot) el.tFoot.rows[0].id = "s" + number + "-total";
     return [make("div", { className: "scroll" }, el), total.sitesCounted > 0 && make("p", { className: "small muted", style: "margin: 8px 0 0" },
-      "≈ Hospitals add a little random noise to each count, then round it to the nearest 10." + (before ? " A change of 10 patients may be noise alone." : ""))].filter(Boolean);
+      "≈ Hospitals add random noise to every count, then round it to the nearest 10. Patient counts are usually within 10 of the true number. Specimen counts can be off by 100 or more.")].filter(Boolean);
   }
 
   function breakdown({ title, sites, groups, hidden }) {
