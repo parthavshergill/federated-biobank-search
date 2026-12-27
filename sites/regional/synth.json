@@ -76,6 +76,8 @@
     "lynch-syndrome": 0.05, "prolactinoma": 0.05, "tonsillitis": 0.6, "carotid-stenosis": 0.3,
     "copd-exacerbation": 0.6, "latent-tb": 0.12, "chronic-pain": 0.9, "febrile-neutropenia": 0.06,
     "nausea-vomiting": 0.6, "multiple-trauma": 0.2, "twin-pregnancy": 0.1, "stillbirth": 0.04,
-    "cannabis-use-disorder": 0.2
+    "cannabis-use-disorder": 0.2, "placenta-previa": 0.09, "placental-abruption": 0.09,
+    "postpartum-hemorrhage": 0.09, "ruptured-membranes": 0.09, "chorioamnionitis": 0.09, "hyperemesis": 0.09,
+    "hellp": 0.09, "croup": 0.1
   }
 }
