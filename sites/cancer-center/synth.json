@@ -1,8 +1,15 @@
 {
-  "patients": 25000,
+  "patients": 36000,
   "diagnoses": {
     "breast-cancer": 32, "lung-cancer": 17, "small-cell-lung-cancer": 2.5, "colon-cancer": 15, "prostate-cancer": 8,
     "pancreatic-cancer": 4, "ovarian-cancer": 4, "melanoma": 5, "brain-cancer": 2.5, "acute-myeloid-leukemia": 3,
-    "multiple-myeloma": 3, "healthy-donor": 4
+    "multiple-myeloma": 3, "healthy-donor": 4, "bladder-cancer": 3, "kidney-cancer": 2.5, "liver-cancer": 2,
+    "bile-duct-cancer": 0.9, "stomach-cancer": 1.6, "esophageal-cancer": 1.5, "head-neck-cancer": 3,
+    "thyroid-cancer": 2, "cervical-cancer": 1.5, "endometrial-cancer": 2.4, "rectal-cancer": 2.5,
+    "testicular-cancer": 0.8, "hodgkin-lymphoma": 1.2, "diffuse-large-b-cell-lymphoma": 2, "follicular-lymphoma": 1.2,
+    "mantle-cell-lymphoma": 0.7, "chronic-lymphocytic-leukemia": 1.8, "acute-lymphoblastic-leukemia": 1.2,
+    "chronic-myeloid-leukemia": 0.9, "myelodysplastic-syndrome": 1, "soft-tissue-sarcoma": 1.5, "osteosarcoma": 0.9,
+    "mesothelioma": 0.8, "glioblastoma": 2, "neuroblastoma": 0.4, "merkel-cell-carcinoma": 0.4, "gist": 0.7,
+    "serous-ovarian-cancer": 2.5
   }
 }

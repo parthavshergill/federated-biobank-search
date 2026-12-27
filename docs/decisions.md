@@ -41,6 +41,10 @@ so at a hospital that keeps no saliva, plasma or saliva is just plasma.
 **A stage is a code, like any other finding.** SNOMED has one per clinical stage and per stage of kidney disease, so staging needs no field of its own. A cancer's stage
 is the one at diagnosis: it stays the same when the cancer spreads later, which is on record as distant metastasis.
 
+**Line of therapy is an observation, not a field.** SNOMED has codes for first, second and third line treatment, for response,
+progression and death. The store dates them like any other event, so "pembrolizumab as second line" is that drug around second
+line treatment. No query field was needed. Hospitals without a treatment log answer "indeterminate".
+
 **Same day means a collection day.** `sameDay` finds tissue and blood from one visit. The store has dates and no visits, so two visits on one day count as one.
 
 **A healthy donor is recorded, not inferred.** Having no diagnosis on file doesn't show that someone is
