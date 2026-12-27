@@ -10,23 +10,25 @@ export type Site = NonNullable<Asked["sites"]>["result"]["sites"][number];
 
 /** What the researcher can order: specimens, or sets when each patient has to give several. */
 export const wantsSets = ({ search }: Asked) => search.query.specimenGroups.length > 1;
-export const inStockOnly = ({ search }: Asked) => search.query.specimenGroups.every((g) => g.availableNow);
 
-/** The one figure that answers "how many can I get from this hospital". null means too few to show. */
-export function available(asked: Asked, site: Site): number | null | undefined {
+/** Whether that figure is a number of patients: each gives one set, or nobody knows how many specimens they give. */
+export const countsPeople = (asked: Asked) => wantsSets(asked) || asked.search.perPatient === null;
+
+/** The one figure that answers "how many can I get from this hospital". */
+export function available(asked: Asked, site: Site): number | undefined {
   if (site.status !== "answered") return undefined;
-  return wantsSets(asked) ? site.patients : site.availableSpecimens;
+  return countsPeople(asked) ? site.patients : site.specimens ?? undefined;
 }
 
-/** A sum over the hospitals that gave a count. One that found too few to show makes it "at least". */
-export interface Total { sum: number; atLeast: boolean; sites: number }
-export function total(asked: Asked, read: (site: Site) => number | null | undefined): Total {
+/** A sum over the hospitals that gave a count. */
+export interface Total { sum: number; sites: number }
+export function total(asked: Asked, read: (site: Site) => number | undefined): Total {
   const all = (asked.sites?.result.sites ?? []).map(read).filter((n) => n !== undefined);
-  return { sum: all.reduce<number>((sum, n) => sum + (n ?? 0), 0), atLeast: all.includes(null), sites: all.length };
+  return { sum: all.reduce((sum, n) => sum + n, 0), sites: all.length };
 }
 
 /** One person can be a patient of two hospitals, so a total of people is "up to". */
-export const amount = (t: Total, people: boolean) => `${t.atLeast ? "at least " : people && t.sites > 1 ? "up to " : ""}${about(t.sum)}`;
+export const amount = (t: Total, people: boolean) => `${people && t.sites > 1 ? "up to " : ""}${about(t.sum)}`;
 
 export const waiting = (site: Site) => site.status === "waiting" || site.status === "retrying";
 

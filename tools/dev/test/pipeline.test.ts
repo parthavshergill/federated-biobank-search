@@ -49,7 +49,7 @@ test("the pipeline removes identity and withdrawn consent, and a running site fo
   assert.deepEqual(await rows(paths.linkPath, "SELECT min(days_back) >= 1 AND max(days_back) <= 365 AND count(DISTINCT days_back) > 100 FROM person"), [[true]]);
 
   const query: Query = {
-    version: 3, intendedUse: ["academic-research"], has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "38341003" }] }],
+    version: 4, intendedUse: ["academic-research"], has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "38341003" }] }],
     specimenGroups: [{ types: [{ system: "SNOMED", code: "119361006" }] }],
   };
   const site = await Site.followFile(paths.storePath, await loadPack(packDir), { noise: () => 0.5, ledger: noLedger });

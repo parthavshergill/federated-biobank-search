@@ -1,9 +1,9 @@
 import { stat } from "node:fs/promises";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { BREAKDOWN_NEEDS, breakdownGroups, type Query, type SiteAnswer, type SiteManifest, type SpecimenGroup } from "@fbs/contracts";
+import { BREAKDOWN_NEEDS, breakdownGroups, tubesFor, tubesPerPatient, type Code, type Query, type SiteAnswer, type SiteManifest, type SpecimenGroup } from "@fbs/contracts";
 import { TemporaryError, type Answerer } from "./agent.ts";
 import { CODE_CHECK_SQL, coverage } from "./coverage.ts";
-import { release, releaseBreakdown, releases } from "./gate.ts";
+import { release, releaseBreakdown } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
 import { canonical, normalize, type Ledger, type Noise } from "./privacy.ts";
 import { breakdownSql, runBreakdown, runQuery, runQueryInSteps, termsFor } from "./runner.ts";
@@ -17,10 +17,31 @@ export interface Privacy {
   ledger: Ledger;
 }
 
-/** A total that any one matching specimen already reaches changes nothing, so it must not get its own noise. */
-function withoutIdleTotal(group: SpecimenGroup): SpecimenGroup {
-  const { minTotalVolumeMl, ...rest } = group;
-  return minTotalVolumeMl !== undefined && minTotalVolumeMl <= (group.minVolumeMl ?? 0) ? rest : group;
+/**
+ * The specimen groups in the one way that stands for all equal ones, because the same question asked
+ * differently must not get new noise. Groups that the same specimens fit are one that needs the tubes
+ * of all of them, with the most draws and the largest total volume. A number of tubes that the draws need anyway
+ * is left out, and so is a total volume that those tubes always reach.
+ */
+export function plainGroups(groups: SpecimenGroup[]): SpecimenGroup[] {
+  const plain = (group: SpecimenGroup): SpecimenGroup => {
+    const { tubes, minTotalVolumeMl: total, ...rest } = group, needed = tubesFor(group);
+    return {
+      ...rest,
+      ...(needed > (group.minDraws ?? 1) && { tubes: needed as NonNullable<typeof tubes> }),
+      ...(total !== undefined && total > (group.minVolumeMl ?? 0) * needed && { minTotalVolumeMl: total }),
+    };
+  };
+  const merged = new Map<string, SpecimenGroup>();
+  const larger = <T extends number>(a?: T, b?: T) => ((a ?? 0) > (b ?? 0) ? a : b);
+  for (const group of groups) {
+    const { tubes: _, minDraws, minTotalVolumeMl, ...fits } = group, key = canonical(fits), same = merged.get(key);
+    merged.set(key, same ? {
+      ...fits, tubes: (tubesFor(same) + tubesFor(group)) as NonNullable<SpecimenGroup["tubes"]>,
+      minDraws: larger(same.minDraws, minDraws), minTotalVolumeMl: larger(same.minTotalVolumeMl, minTotalVolumeMl),
+    } : group);
+  }
+  return [...merged.values()].map(plain);
 }
 
 /** Answers questions from one hospital's de-identified store. */
@@ -92,49 +113,42 @@ export class Site implements Answerer {
   }
 
   async #answer(query: Query, step?: Step): Promise<SiteAnswer> {
+    const { notOffered, refused } = await termsFor(this.#db, query, this.#pack.terms);
+    if (refused) return { status: "declined", why: "intended-use" };
     const { checkable, undetermined } = await (step ?? untraced)("codes", "sql", CODE_CHECK_SQL, () => coverage(this.#db, query, this.#pack));
-    if (undetermined.length === 0) return this.#count(query, step);
+    if (undetermined.length === 0) return this.#count(query, notOffered, step);
     if (!checkable) return { status: "indeterminate", undetermined, upTo: null };
     // Exactly what asking the wider question gives, noise and charge included, so this reveals nothing more.
-    const answer = await this.#count(checkable, step);
+    const answer = await this.#count(checkable, notOffered, step);
     if (answer.status !== "answered") return answer; // too few with fewer conditions is too few
     const { status, ...upTo } = answer;
     return { status: "indeterminate", undetermined, upTo };
   }
 
-  async #count(query: Query, step?: Step): Promise<SiteAnswer> {
+  async #count(query: Query, notOffered: Code[], step?: Step): Promise<SiteAnswer> {
     const trace = step ?? untraced;
-    const { notOffered, refused } = await termsFor(this.#db, query, this.#pack.terms);
-    if (refused) return { status: "declined", why: "intended-use" };
     const rules = this.#pack.release;
-    const { epsilon, minCount, maxSpecimensPerPatient } = rules;
+    const { epsilon, minCount } = rules;
     // The counts are the same, noise included, whichever breakdown comes with them. Otherwise
     // asking once per breakdown would give several noisy versions of one count.
     const { breakdown: by, ...rest } = query;
-    // A repeated group means nothing, so it must not change a count either.
-    const plain = query.specimenGroups.map(withoutIdleTotal), asked = plain.map(canonical), groups = [...new Set(asked)];
     const counted = {
       ...rest,
       intendedUse: query.intendedUse.filter((use) => !this.#pack.alwaysPermitted.includes(use)),
-      specimenGroups: groups.map((g) => plain[asked.indexOf(g)]!),
+      specimenGroups: plainGroups(query.specimenGroups),
     };
-    const shape = { groups, allInStock: counted.specimenGroups.every((g) => g.availableNow) };
     // Terms can leave out other types for another use, and that is another question.
     const store = notOffered.length > 0 ? `${this.#buildId} without ${canonical(notOffered)}` : this.#buildId;
     const question = `${store} ${normalize(counted)}`;
     const split = `${question} by ${by}`;
     const splits = by && this.#pack.capabilities.includes(BREAKDOWN_NEEDS[by]);
-    const charges = [{ question, epsilon: releases(shape) * epsilon }, ...(splits ? [{ question: split, epsilon }] : [])];
+    const charges = [{ question, epsilon: epsilon }, ...(splits ? [{ question: split, epsilon }] : [])];
     if (!(await this.#privacy.ledger.spend(charges))) return { status: "declined" };
-    const raw = step
-      ? await runQueryInSteps(this.#db, counted, { maxPerPatient: maxSpecimensPerPatient, notOffered }, step)
-      : await runQuery(this.#db, counted, { maxPerPatient: maxSpecimensPerPatient, notOffered });
+    const exact = step ? await runQueryInSteps(this.#db, counted, notOffered, step) : await runQuery(this.#db, counted, notOffered);
     const byValue = splits && await trace("breakdown", "sql", breakdownSql(by, this.#dataAsOf).trim(), () => runBreakdown(this.#db, counted, notOffered, by, this.#dataAsOf));
-    return trace("release", "code", `release(raw, { epsilon: ${epsilon}, minCount: ${minCount}, maxSpecimensPerPatient: ${maxSpecimensPerPatient} }, noise, question, dataAsOf)`, () => {
-      const answer = release(raw, rules, this.#privacy.noise, question, shape, this.#dataAsOf);
-      if (answer.status !== "answered") return answer;
-      answer.availableByGroup = asked.map((g) => answer.availableByGroup![groups.indexOf(g)]!);
-      if (!by) return answer;
+    return trace("release", "code", `release(patients, specimensPerPatient, { epsilon: ${epsilon}, minCount: ${minCount} }, noise, question, dataAsOf)`, () => {
+      const answer = release(exact, tubesPerPatient(query.specimenGroups), rules, this.#privacy.noise, question, this.#dataAsOf);
+      if (answer.status !== "answered" || !by) return answer;
       return { ...answer, breakdown: byValue ? releaseBreakdown(byValue, breakdownGroups(by, this.#dataAsOf), by, rules, this.#privacy.noise, split) : null };
     });
   }

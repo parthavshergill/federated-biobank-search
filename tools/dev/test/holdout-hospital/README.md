@@ -1,6 +1,6 @@
 # A hospital nobody tunes for
 
-Exists only for `../holdout.test.ts`. It is outside `sites/` on purpose, so it gets no keys, no container and no place on the live site.
+Exists only for the tests in `..`. It is outside `sites/` on purpose, so it gets no keys, no container and no place on the live site.
 
 Its data differs from the hospitals in `sites/` in as many ways as we could think of. If search works here without a
 change to platform code, that code isn't fitted to our own fake data.

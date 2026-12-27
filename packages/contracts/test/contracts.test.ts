@@ -5,7 +5,7 @@ import { openTask, Query, signTask, SiteAnswer, summarize, type Task } from "../
 
 const plasma = { system: "SNOMED", code: "119361006" } as const;
 const query: Query = {
-  version: 3, intendedUse: ["academic-research"],
+  version: 4, intendedUse: ["academic-research"],
   has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
   indexEvent: { type: "treatment", codes: [{ system: "RxNorm", code: "224905" }] },
   specimenGroups: [
@@ -24,7 +24,7 @@ test("a question rejects unknown keys and timing without an index event", () => 
   assert.ok(Query.safeParse(query).success);
   assert.ok(!Query.safeParse({ ...query, sql: "select 1" }).success);
   assert.ok(!Query.safeParse({ ...query, indexEvent: undefined }).success);
-  assert.ok(Query.safeParse({ version: 3, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma] }] }).success, "anyone, healthy donors included");
+  assert.ok(Query.safeParse({ version: 4, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma] }] }).success, "anyone, healthy donors included");
 });
 
 test("a question has to say what the specimens are for", () => {
@@ -41,14 +41,14 @@ test("values belong to measurements, and every limit comes in steps", () => {
   assert.ok(!has({ type: "diagnosis", codes: [plasma], result: "positive" }));
   const value = (min: number) => has({ type: "measurement", codes: [a1c], value: { min, unit: "%" } });
   assert.deepEqual([value(130), value(6.51), value(0.0001)], [true, false, false]);
-  const tube = (group: object) => Query.safeParse({ version: 3, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma], ...group }] }).success;
+  const tube = (group: object) => Query.safeParse({ version: 4, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma], ...group }] }).success;
   assert.deepEqual([tube({ minVolumeMl: 0.5 }), tube({ minVolumeMl: 0.0001 }), tube({ maxFreezeThawCycles: 50 }), tube({ maxHoursToProcessing: 5 })], [true, false, false, false]);
-  const aged = (donorAge: object) => Query.safeParse({ version: 3, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma], donorAge }] }).success;
+  const aged = (donorAge: object) => Query.safeParse({ version: 4, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma], donorAge }] }).success;
   assert.deepEqual([aged({ from: 18, under: 65 }), aged({ from: 47 }), aged({ under: 95 })], [true, false, false]);
 });
 
 test("an answer cannot carry anything beyond counts", () => {
-  const base = { status: "answered", patients: 20, specimens: 30, availableSpecimens: null, dataAsOf: "2026-12-01" };
+  const base = { status: "answered", patients: 20, specimens: 30, dataAsOf: "2026-12-01" };
   assert.ok(SiteAnswer.safeParse(base).success);
   assert.ok(!SiteAnswer.safeParse({ ...base, patientIds: ["1"] }).success);
   assert.ok(!SiteAnswer.safeParse({ status: "failed", message: "MRN 123" }).success);
@@ -68,10 +68,10 @@ test("a task opens only if signed by the hub, for this site, before it expires",
 
 test("the total counts only sites that answered with a number", () => {
   const result = summarize("q", [
-    { siteId: "a", name: "A", status: "answered", patients: 40, specimens: 90, availableSpecimens: 50, dataAsOf: "2026-12-01" },
+    { siteId: "a", name: "A", status: "answered", patients: 40, specimens: 90, dataAsOf: "2026-12-01" },
     { siteId: "b", name: "B", status: "too-few", dataAsOf: "2026-12-01" },
     { siteId: "c", name: "C", status: "no-reply" },
-    { siteId: "d", name: "D", status: "indeterminate", undetermined: [{ path: "sex", why: "not-recorded" }], upTo: { patients: 100, specimens: 200, availableSpecimens: 100, dataAsOf: "2026-12-01" } },
+    { siteId: "d", name: "D", status: "indeterminate", undetermined: [{ path: "sex", why: "not-recorded" }], upTo: { patients: 100, specimens: 200, dataAsOf: "2026-12-01" } },
   ]);
   assert.deepEqual(result.total, { patientsUpTo: 40, specimens: 90, sitesCounted: 1, sitesAsked: 4 });
   assert.equal(result.complete, true);

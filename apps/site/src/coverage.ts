@@ -1,11 +1,11 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { DOMAINS, type Capability, type Code, type EventType, type Query, type RecordedEvent, type SpecimenGroup, type Undetermined } from "@fbs/contracts";
+import { DOMAINS, tubesFor, type Capability, type Code, type EventType, type Query, type RecordedEvent, type SpecimenGroup, type Undetermined } from "@fbs/contracts";
 import type { SitePack } from "./pack.ts";
 
 /** What a hospital has to record before a specimen condition can be checked. "types" is not here: without it there is nothing to count. */
 const NEEDS: Record<Exclude<keyof SpecimenGroup, "types">, Capability | undefined> = {
   timing: "specimen-date", minDraws: "specimen-date", donorAge: "donor-age", bodySites: "body-site", minVolumeMl: "volume", minTotalVolumeMl: "volume",
-  maxFreezeThawCycles: "freeze-thaw-cycles", maxHoursToProcessing: "hours-to-processing", analyses: "analyses", availableNow: undefined,
+  maxFreezeThawCycles: "freeze-thaw-cycles", maxHoursToProcessing: "hours-to-processing", analyses: "analyses", tubes: undefined,
 };
 
 /**
@@ -112,6 +112,8 @@ export async function coverage(db: DuckDBConnection, query: Query, { capabilitie
     for (const field of Object.keys(NEEDS) as (keyof typeof NEEDS)[]) {
       if (group[field] === undefined || (records(NEEDS[field]) && (field !== "timing" || placed))) continue;
       undetermined.push({ path: `${path}.${field}`, why: "not-recorded" });
+      // Draws on so many days are at least that many specimens.
+      if (field === "minDraws" && tubesFor(group) > 1) kept.tubes = tubesFor(group) as NonNullable<SpecimenGroup["tubes"]>;
       delete kept[field];
     }
     for (const type of group.types) {

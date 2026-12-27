@@ -1,4 +1,4 @@
-import { Query, summarize, type Clock, type Concept, type QueryResult } from "@fbs/contracts";
+import { Query, summarize, tubesPerPatient, type Clock, type Concept, type QueryResult } from "@fbs/contracts";
 import { z } from "zod";
 import { problems, reason, render, resolve, shortName, type Search } from "./answer.ts";
 import { Finding, findEvidence } from "./evidence.ts";
@@ -6,7 +6,7 @@ import { paperUrl, type Literature } from "./literature.ts";
 import { breakdownTable, catalogue, fitting, offer, type BreakdownTable, type Catalogue, type SiteOffer } from "./offer.ts";
 import type { HubClient } from "./hub-client.ts";
 import type { Model, ModelRequest } from "./model.ts";
-import { BODY_SITES, describe, EVENTS, fields, groupNames, SPECIMEN_TYPES, specimenName, unknownCodes, type Field } from "./vocabulary.ts";
+import { BODY_SITES, describe, EVENTS, fields, SPECIMEN_TYPES, specimenName, unknownCodes, type Field } from "./vocabulary.ts";
 
 /** Hospitals answer within the hub's deadline, so this only guards against a hub that never finishes. */
 const WAIT_MS = 40_000;
@@ -63,7 +63,7 @@ export type SearchEvent =
   | { type: "literature"; state: "searching" | "failed"; terms: string[] }
   | { type: "literature"; state: "done"; terms: string[]; papers: number; findings: Cited[]; unsettled: string }
   | { type: "design"; choices: Choice[] }
-  | { type: "search"; number: number; id: string; query: Query; fields: Field[]; label: string; assumed: string[]; need: Need | null; groups: string[]; addOns: ReturnType<typeof fitting> }
+  | { type: "search"; number: number; id: string; query: Query; fields: Field[]; label: string; assumed: string[]; need: Need | null; perPatient: number | null; addOns: ReturnType<typeof fitting> }
   /** Sent each time a hospital's state changes. */
   | { type: "sites"; number: number; rows: Row[]; result: QueryResult; breakdown?: BreakdownTable }
   /** `options` compares searches with each other, and `suggested` is the number of the one that fits the goal best. */
@@ -94,7 +94,7 @@ const list = (entries: Concept[]) => entries.map((e) =>
 const SYSTEM = `You help scientists find human specimens of any kind held in hospital biobanks. They are experts, such as assay developers, translational scientists and pharma buyers. You help them decide which specimens their study needs, turn that into queries for the hospitals, and say what the counts mean for the study. The page draws the evidence, your design, the queries and every count.
 
 # Asking the hospitals
-The search_hospitals tool sends one query to every hospital. Everything in it must be true of a patient, and they need at least one specimen in every specimen group. Leave out whatever the researcher didn't ask for.
+The search_hospitals tool sends one query to every hospital. Everything in it must be true of a patient, and they need enough specimens in stock for every specimen group at once. One specimen can't fill two groups. Leave out whatever the researcher didn't ask for.
 
 - intendedUse: what the specimens are for. Hospitals count only specimens that the patient's consent and the hospital's own terms allow for all of it. Always name either academic-research or commercial-research: commercial if the researcher works for a company or is making a product, otherwise academic. Add ai-training if they will train or test a model on the specimens or data from them, and genetic-research if they will sequence or genotype DNA, which includes sequencing tumor DNA in plasma. If they didn't say who they work for, put your choice in "assumed" of the first query, whatever is said about "assumed" below.
 - has: every event listed must be on record. One event with several codes means any of them. A code also covers narrower ones, such as type 2 diabetes under diabetes.
@@ -105,7 +105,7 @@ The search_hospitals tool sends one query to every hospital. Everything in it mu
 - donorAge is the age at collection. Only multiples of 5, and 18, work.
 - Several types in one specimen group mean any of them, and give one merged count. Separate groups mean the patient has all of them. If the researcher named several types that would each do, such as CSF or plasma, send one query for each, so that they can see how many there are of either.
 - breakdown splits each hospital's patient count one way: by specimen type, collection year, donor age or sex. Add the one that would most help the researcher judge the specimens, such as donor age for a disease of old age, or specimen type when the search allows several. Leave it out if none helps. Each group has its own noise, so groups don't add up to the count. The page draws it.
-- minTotalVolumeMl is how much each patient's specimens in a group must add up to, over several tubes. minVolumeMl is for one tube. "5 mL per patient" is a total. minDraws is on how many different days they were collected: use it for serial or repeat samples, in one specimen group, not as several groups. Both include used-up specimens, so add availableNow when the researcher wants to order.
+- minTotalVolumeMl is how much each patient's specimens in a group must add up to, over several tubes. minVolumeMl is for one tube. "5 mL per patient" is a total. minDraws is on how many different days they were collected: use it for serial or repeat samples, in one specimen group, not as several groups. Each draw gives one tube, so two serial draws are minDraws 2. tubes is how many separate tubes each patient must have to use up, whenever they were collected, such as two for running an assay twice. One is assumed, so leave it out unless the researcher needs more.
 - minVolumeMl, maxFreezeThawCycles, maxHoursToProcessing and analyses (already done on the specimen) filter specimens. A specimen with no such record doesn't match.
 - Healthy donors are the observation "Well adult". Don't use "lacks" for them, because having no diagnosis on record doesn't show that someone is healthy.
 
@@ -119,7 +119,7 @@ ${list(SPECIMEN_TYPES)}
 Body sites, for tissue
 ${list(BODY_SITES)}
 
-A count of specimens is a count of physical samples, such as tubes or blocks, so samples at different hospitals simply add up. A count of patients is of people. Specimens and available count only the samples that fit the query's specimen groups. In a before-and-after query, that count does not show that any patient still has both. Set availableNow in every specimen group of every query, so that patients are people who still have every sample in stock. Leave it out only if the researcher asks what hospitals ever collected. With several specimen groups, that patient count is the number of complete sets, which is what the researcher can order. availableByGroup in a result gives the available specimens in each specimen group, in the query's order.
+A count of specimens is a count of physical samples, such as tubes or blocks, so samples at different hospitals simply add up. A count of patients is of people. Only samples in stock count. The patient count is people who can give everything the query asks for, so with several specimen groups it is the number of complete sets. The specimen count is what those patients give together: the tubes asked for per patient, times the patients. Hospitals may hold more tubes from the same people, and don't say how many. With minTotalVolumeMl there is no specimen count, because the number of tubes that volume takes differs per patient, so give patients.
 
 Send all the queries you need in one reply, so that hospitals answer them together. Use as few as the question needs, and never more than ${MAX_SEARCHES} for one question. Use several only to compare things the researcher asked to compare, or to show what a limit costs. Never vary a query to work out a count a hospital withheld.
 
@@ -144,7 +144,7 @@ Ask one short question back, without searching, only if you can't tell which dis
 A design question that needs no counts, such as which tube to use, needs no hospital search. Answer it from the findings.
 
 # What the hospitals can't tell you yet
-Each hospital returns three counts: patients, specimens, and specimens available now, and the one breakdown you asked for. It returns no list and no results for anyone. Tube type, the stage or severity of a disease, whether tissue is tumor or normal, who responded or relapsed, and consent for one particular study can't be asked about. If the researcher needs one of these, search for the part that can be asked and say plainly which part was not checked. If the disease or specimen itself is not listed above, don't search. Say it can't be searched yet, and offer the closest listed ones in "next". If a lesser part of the question is not listed, search without it and say so. If no hospital can give a count, put the same search with the strictest limit taken away first in "next".
+Each hospital returns two counts, patients and the specimens they can give for this query, and the one breakdown you asked for. It returns no list and no results for anyone. Tube type, the stage or severity of a disease, whether tissue is tumor or normal, who responded or relapsed, and consent for one particular study can't be asked about. If the researcher needs one of these, search for the part that can be asked and say plainly which part was not checked. If the disease or specimen itself is not listed above, don't search. Say it can't be searched yet, and offer the closest listed ones in "next". If a lesser part of the question is not listed, search without it and say so. If no hospital can give a count, put the same search with the strictest limit taken away first in "next".
 
 # Prices and add-ons
 Each hospital publishes a price, a time to shipping and permitted uses for its specimens. They are at the end, and the page's table shows them, so write about them only if the researcher asks about cost, time or use. You can see the figures to compare them, but never type them. Write [[terms.HOSPITAL_ID.CODE]] instead, which reads like "$85 per specimen, about 21 days".
@@ -154,19 +154,19 @@ Some analyses and data can be ordered with specimens at extra cost. Mention an a
 # Writing the answer
 The page already shows the findings, your design, the queries, your assumptions, and a table of every hospital's counts and reasons. Don't repeat them. Your last message is JSON.
 
-"answer" says what the researcher should take from the results. They think in physical specimens they can get, so lead with how many are available and where, and give patients second. For a query with several specimen groups, lead with patients instead, as people with a complete set. For a plain request, write one or two short sentences, at most about 40 words: what the counts mean, then the one limit that matters most, if there is one. For a goal, write up to three sentences, at most about 70 words: whether the available specimens make the study feasible and with which option, what the evidence-based limits cost, and what they still have to confirm. If they said how many they need, or a finding shows how many similar studies used, say whether the counts look sufficient, going by the available specimens if they need them now. Take a position where the evidence allows one. Don't describe the search, list the hospitals one by one, or end with an offer or a question. No headings, tables, lists, HTML or links. If the researcher asks something that needs no search, answer it as briefly.
+"answer" says what the researcher should take from the results. They think in physical specimens they can get, so lead with how many are available and where, and give patients second. For a query with several specimen groups, lead with patients instead, as people with a complete set. For a plain request, write one or two short sentences, at most about 40 words: what the counts mean, then the one limit that matters most, if there is one. For a goal, write up to three sentences, at most about 70 words: whether the available specimens make the study feasible and with which option, what the evidence-based limits cost, and what they still have to confirm. If they said how many they need, or a finding shows how many similar studies used, say whether the counts look sufficient. Take a position where the evidence allows one. Don't describe the search, list the hospitals one by one, or end with an offer or a question. No headings, tables, lists, HTML or links. If the researcher asks something that needs no search, answer it as briefly.
 
 "options" sets two or more of this question's searches side by side, when the researcher has a real choice between them, such as strict handling or more patients. The page adds the counts. In "tradeoff", say what they gain and give up. Put the number of the option that fits the goal best in "suggested", or null if it is a close call. A comparison group is not an option. With one new search or none, leave "options" empty.
 
 "next" holds up to three follow-ups the researcher could send as they are, each under 60 characters. Each must be a search that would help their goal and that the query can express, such as narrower timing or another specimen type. Any limit in it must be one of the values the query allows. Leave it empty if nothing useful comes to mind.
 
 Never type a figure. Write a reference and the page puts in the figure with its citation:
-- [[1.HOSPITAL_ID.patients]], and also .specimens, .available, .date (when its data was last refreshed) and .name (the hospital's name)
-- [[1.total.patients]], [[1.total.specimens]] and [[1.total.available]] for all hospitals together. When several hospitals gave a count, the patients total is shown as "up to ≈N", because one person can be in two hospitals, so write neither "up to" nor "about" before it: "[[1.total.patients]] patients have serum from before treatment." When only one did, cite that hospital instead of the total. When none did, there is no total: say that no hospital could give a count.
+- [[1.HOSPITAL_ID.patients]], and also .specimens, .date (when its data was last refreshed) and .name (the hospital's name)
+- [[1.total.patients]] and [[1.total.specimens]] for all hospitals together. When several hospitals gave a count, the patients total is shown as "up to ≈N", because one person can be in two hospitals, so write neither "up to" nor "about" before it: "[[1.total.patients]] patients have serum from before treatment." When only one did, cite that hospital instead of the total. When none did, there is no total: say that no hospital could give a count.
 - [[paper.2]] for the second finding, which reads like "Meddeb 2019" and links to the paper. Put it in brackets after the statement it supports.
 The first part of a hospital reference is the search number. Numbers run on through the conversation, and earlier results can still be cited. You can describe a breakdown in words and name its groups, such as 60 to 69, but its counts can't be cited. Search again only if the new question needs it.
 
-Do not write percentages, differences or sums, because they can't be cited. You may repeat a number from a finding's quote, next to its reference, but never mix it up with a hospital's count. Write small numbers of things, such as three hospitals, as words. You may repeat a number the researcher used or one from a query, such as an age limit. Check every statement about a hospital against its status: only "answered" is a count. "too-few" means the hospital has fewer than about 20 matching patients, possibly none, and won't say which, so call it "too few to show" and never "none". "indeterminate" means the hospital can't check every condition, and "undetermined" lists which: it doesn't record them, or records them in another unit. "upTo" is its count without those conditions, or with the wider codes in "usedInstead", so the hospital has about that many at most, and possibly none. Say what it couldn't check whenever you mention it. If "upTo" is null, nothing is known about how many it has. The total leaves these hospitals out. If a wider code would let more hospitals answer, put that search in "next". "declined" with "intended-use" means the hospital doesn't offer these specimen types for that use, whoever the patients are. If you assumed the use that it declined, say so in the answer, because the researcher can change it. Hospitals add a little random noise to every count and round it to the nearest 10, so counts are approximate. The page writes ≈ before each one, so don't write "about" before a reference, and don't read anything into small differences. A patient count can be off by about 10. A specimen count carries more noise, and can be off by about 100 at a large hospital and 40 at a small one. A hospital also counts only so many specimens per patient, so specimen counts for broad questions can be low.
+Do not write percentages, differences or sums, because they can't be cited. You may repeat a number from a finding's quote, next to its reference, but never mix it up with a hospital's count. Write small numbers of things, such as three hospitals, as words. You may repeat a number the researcher used or one from a query, such as an age limit. Check every statement about a hospital against its status: only "answered" is a count. "too-few" means the hospital has fewer than about 20 matching patients, possibly none, and won't say which, so call it "too few to show" and never "none". "indeterminate" means the hospital can't check every condition, and "undetermined" lists which: it doesn't record them, or records them in another unit. "upTo" is its count without those conditions, or with the wider codes in "usedInstead", so the hospital has about that many at most, and possibly none. Say what it couldn't check whenever you mention it. If "upTo" is null, nothing is known about how many it has. The total leaves these hospitals out. If a wider code would let more hospitals answer, put that search in "next". "declined" with "intended-use" means the hospital doesn't offer these specimen types for that use, whoever the patients are. If you assumed the use that it declined, say so in the answer, because the researcher can change it. Hospitals add a little random noise to every count and round it to the nearest 10, so counts are approximate. The page writes ≈ before each one, so don't write "about" before a reference, and don't read anything into small differences. A patient count can be off by about 10, and a specimen count by that times the tubes per patient.
 
 Write everything the researcher reads in plain words and the active voice, with a person or hospital as the subject: "Two hospitals have plasma from before treatment", not "Plasma from before treatment was found at two hospitals". Avoid stacked nouns, inverted clauses, colons and dashes.
 
@@ -196,7 +196,7 @@ const findingsForModel = (findings: Cited[]) =>
 
 /** What the model sees of a result: exactly what the hospitals released. */
 const forModel = (number: number, { query, result }: Search) =>
-  JSON.stringify({ search: number, query: describe(query), hospitals: result.sites.map(({ siteId, ...rest }) => ({ id: siteId, ...rest })), total: { ...result.total, available: resolve([{ id: "", query, result }], "1", "total", "available") } });
+  JSON.stringify({ search: number, query: describe(query), hospitals: result.sites.map(({ siteId, ...rest }) => ({ id: siteId, ...rest })), total: result.total });
 
 export interface SearchConfig {
   hub: HubClient;
@@ -347,7 +347,7 @@ async function* ask({ hub, clock }: Pick<SearchConfig, "hub" | "clock">, { addOn
   for (const [i, { query, ...rest }] of calls.entries()) {
     const id = ids[i]!;
     searches.push({ id, query, result: summarize(id, []) });
-    yield { type: "search", number: from + i + 1, id, query, fields: fields(query), groups: groupNames(query), addOns: fitting(query, addOns), ...rest };
+    yield { type: "search", number: from + i + 1, id, query, fields: fields(query), perPatient: tubesPerPatient(query.specimenGroups), addOns: fitting(query, addOns), ...rest };
   }
   const until = clock.now().getTime() + WAIT_MS;
   const open = new Map(calls.map((_, i) => [from + i + 1, ""]));

@@ -13,7 +13,7 @@ const request: QueryRequest = {
   requester: "r@example.org",
   purpose: "feasibility",
   query: {
-    version: 3, intendedUse: ["academic-research"],
+    version: 4, intendedUse: ["academic-research"],
     has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
     indexEvent: { type: "measurement", codes: [{ system: "SNOMED", code: "399409002" }] },
     specimenGroups: [{ types: [plasma], timing: { when: "before" } }],
@@ -23,7 +23,7 @@ const manifest = (name: string, dated: boolean): SiteManifest => ({
   contractVersion: 2, name, dataAsOf: "2026-12-01", addOns: [], terms: [],
   capabilities: ["diagnosis", "specimen-type", "specimen-date", ...(dated ? ["measurement" as const] : [])],
 });
-const answered = { status: "answered", patients: 40, specimens: 90, availableSpecimens: 50, dataAsOf: "2026-12-01" };
+const answered = { status: "answered", patients: 40, specimens: 90, dataAsOf: "2026-12-01" };
 
 test("hub", async (t) => {
   const hub = generateKeyPairSync("ed25519");

@@ -1,25 +1,14 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { breakdownGroups, type Breakdown, type Code, type EventType, type Query, type RecordedEvent } from "@fbs/contracts";
-import { GROUPS_PER_PATIENT, perGroup } from "./gate.ts";
+import { breakdownGroups, tubesFor, type Breakdown, type Code, type EventType, type Query, type RecordedEvent } from "@fbs/contracts";
+import { GROUPS_PER_PATIENT } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
 import type { Step } from "./tracer.ts";
-
-/** Exact, so for the release gate only. */
-export interface RawCounts {
-  patients: number;
-  specimens: number;
-  availableSpecimens: number;
-  /** Available specimens per specimen group. */
-  byGroup: number[];
-}
 
 type Param = string | number;
 
 interface Compiled {
   /** The named subqueries, in the order they can run. */
   parts: { name: string; sql: string }[];
-  /** Counts what the last part found. */
-  count: string;
   params: Param[];
 }
 
@@ -35,15 +24,11 @@ const EVENTS: Record<EventType, { table: string; concept: string; date: string }
   observation: { table: "observation", concept: "observation_concept_id", date: "observation_date" },
 };
 
-export interface Rules {
-  /** One patient adds at most this many to each specimen count, because the noise that hides them has to be as large. */
-  maxPerPatient: number;
-  /** Specimen types the hospital doesn't offer for the intended use. */
-  notOffered: Code[];
-}
+/** Counts what the last part found. */
+const COUNT = "SELECT count(DISTINCT person_id)::INT FROM matched_specimens";
 
-/** Turns a question into parameterised SQL over the store. */
-function compile(query: Query, { maxPerPatient, notOffered }: Rules): Compiled {
+/** Turns a question into parameterised SQL over the store. notOffered lists specimen types the hospital doesn't offer for the intended use. */
+function compile(query: Query, notOffered: Code[]): Compiled {
   const params: Param[] = [];
   const bind = (value: Param) => `$${params.push(value)}`;
 
@@ -98,48 +83,42 @@ function compile(query: Query, { maxPerPatient, notOffered }: Rules): Compiled {
     if (group.maxFreezeThawCycles !== undefined) tests.push(`inv.freeze_thaw_cycles <= ${bind(group.maxFreezeThawCycles)}`);
     if (group.maxHoursToProcessing !== undefined) tests.push(`inv.hours_to_processing <= ${bind(group.maxHoursToProcessing)}`);
     for (const analysis of analyses ?? []) tests.push(`s.specimen_id IN (SELECT specimen_id FROM specimen_analysis WHERE analysis = ${bind(analysis)})`);
-    if (group.availableNow) tests.push("inv.is_available");
     for (const use of query.intendedUse) tests.push(`s.specimen_id IN (SELECT specimen_id FROM specimen_permitted_use WHERE permitted_use = ${bind(use)})`);
     // Exactly these types, not narrower ones, as in the published terms.
     if (notOffered.length > 0) tests.push(`s.specimen_concept_id NOT IN (
           SELECT concept_id FROM concept WHERE (vocabulary_id, concept_code) IN (${codeList(notOffered)}))`);
-    // A tube that was split is history; only its aliquots can still be requested.
-    tests.push(`s.specimen_id NOT IN (
-          SELECT parent_specimen_id FROM specimen_inventory WHERE parent_specimen_id IS NOT NULL)`);
+    // Aliquots are specimens of their own, and a tube that was split still counts while something is left in it.
+    tests.push("inv.is_available");
     // What a patient's specimens have to come to together, once everything above has picked them. Rounded, or 0.1 mL fifty times falls short of 5.
     const together: string[] = [];
     if (group.minTotalVolumeMl !== undefined) together.push(`round(sum(inv.volume_ml) OVER (PARTITION BY s.person_id), 6) >= ${bind(group.minTotalVolumeMl)}`);
     if (group.minDraws !== undefined) together.push(`count(DISTINCT s.specimen_date) OVER (PARTITION BY s.person_id) >= ${bind(group.minDraws)}`);
     parts.push({ name: `group_${i}`, sql: `
-      SELECT s.person_id, s.specimen_id, inv.is_available
+      SELECT s.person_id, s.specimen_id
       FROM specimen s
       JOIN cohort USING (person_id) ${eventJoin}
       JOIN specimen_inventory inv USING (specimen_id)
       WHERE ${tests.join("\n        AND ")}${together.length > 0 ? `\n      QUALIFY ${together.join("\n        AND ")}` : ""}` });
     return `group_${i}`;
   });
-  parts.push({ name: "matched", sql: groups.map((g) => `SELECT DISTINCT person_id FROM ${g}`).join("\nINTERSECT\n") });
-  // UNION, not UNION ALL: a specimen that fits two groups is still one specimen.
+  // Which groups each specimen fits, as bits.
+  const fits = `SELECT person_id, specimen_id, sum(fits) AS fits FROM (${groups.map((g, i) => `SELECT *, ${1 << i} AS fits FROM ${g}`).join(" UNION ALL ")}) GROUP BY ALL`;
+  // Everyone needs enough specimens for all groups at once. That works out if, for every choice of groups,
+  // the specimens that fit any of them are at least as many as those groups need together (Hall's theorem).
+  const needs = query.specimenGroups.map(tubesFor);
+  const enough = Array.from({ length: 2 ** groups.length - 1 }, (_, i) => i + 1).map((chosen) =>
+    `count(*) FILTER (fits::INT & ${chosen} > 0) >= ${needs.reduce((sum, n, i) => (chosen & (1 << i) ? sum + n : sum), 0)}`);
+  parts.push({ name: "matched", sql: `
+      SELECT person_id FROM (${fits})
+      GROUP BY person_id
+      HAVING ${enough.join("\n        AND ")}` });
   parts.push({ name: "matched_specimens", sql: `
-      SELECT * FROM (
-      ${groups.map((g) => `SELECT * FROM ${g}`).join(" UNION ")})
+      SELECT DISTINCT person_id, specimen_id FROM (${groups.map((g) => `FROM ${g}`).join(" UNION ALL ")})
       SEMI JOIN matched USING (person_id)` });
-
-  const count = `
-    SELECT count(*)::INT AS patients,
-           coalesce(sum(least(n, ${maxPerPatient})), 0)::INT AS specimens,
-           coalesce(sum(least(n_available, ${maxPerPatient})), 0)::INT AS "availableSpecimens",
-           [${groups.map((g) => `(
-             SELECT coalesce(sum(least(n, ${perGroup(maxPerPatient, groups.length)})), 0)::INT
-             FROM (SELECT count(*) AS n FROM ${g} SEMI JOIN matched USING (person_id) WHERE is_available GROUP BY person_id))`).join(", ")}] AS "byGroup"
-    FROM (
-      SELECT count(*) AS n, count(*) FILTER (is_available) AS n_available
-      FROM matched_specimens GROUP BY person_id)`;
-  return { parts, count, params };
+  return { parts, params };
 }
 
-const counts = async (db: DuckDBConnection, sql: string, params: Param[]) =>
-  (await db.runAndReadAll(sql, params)).getRowObjectsJson()[0] as unknown as RawCounts;
+const patients = async (db: DuckDBConnection, sql: string, params: Param[]) => (await db.runAndReadAll(sql, params)).getRows()[0]![0] as number;
 
 /** What each breakdown splits by, for one specimen. NULL means the last group. */
 const SPLITS: Record<Breakdown, string> = {
@@ -173,22 +152,22 @@ const groupCounts = async (db: DuckDBConnection, sql: string, params: Param[]) =
 
 /** Exact patients per group. For the release gate only. */
 export async function runBreakdown(db: DuckDBConnection, query: Query, notOffered: Code[], by: Breakdown, dataAsOf: string): Promise<Map<string, number>> {
-  const { parts, params } = compile(query, { maxPerPatient: 1, notOffered });
+  const { parts, params } = compile(query, notOffered);
   return groupCounts(db, `WITH ${parts.map((p) => `${p.name} AS (${p.sql})`).join(",\n")} ${breakdownSql(by, dataAsOf)}`, params);
 }
 
-/** The whole question as one statement. */
-export async function runQuery(db: DuckDBConnection, query: Query, rules: Rules): Promise<RawCounts> {
-  const { parts, count, params } = compile(query, rules);
-  return counts(db, `WITH ${parts.map((p) => `${p.name} AS (${p.sql})`).join(",\n")} ${count}`, params);
+/** Patients who fit the whole question, in one statement. Exact, so for the release gate only. */
+export async function runQuery(db: DuckDBConnection, query: Query, notOffered: Code[]): Promise<number> {
+  const { parts, params } = compile(query, notOffered);
+  return patients(db, `WITH ${parts.map((p) => `${p.name} AS (${p.sql})`).join(",\n")} ${COUNT}`, params);
 }
 
 /**
  * The same SQL, but each named subquery runs alone into a temporary table so that
  * it can be timed. A little slower, and only for tracing.
  */
-export async function runQueryInSteps(db: DuckDBConnection, query: Query, rules: Rules, step: Step): Promise<RawCounts> {
-  const { parts, count, params } = compile(query, rules);
+export async function runQueryInSteps(db: DuckDBConnection, query: Query, notOffered: Code[], step: Step): Promise<number> {
+  const { parts, params } = compile(query, notOffered);
   const last = parts.pop()!;
   const save = ({ name, sql }: Compiled["parts"][number]) => {
     const own: Param[] = [];
@@ -197,9 +176,9 @@ export async function runQueryInSteps(db: DuckDBConnection, query: Query, rules:
   };
   try {
     for (const part of parts) await step(part.name, "sql", readable(part.sql, params), () => save(part));
-    return await step(last.name, "sql", `${readable(last.sql, params)};\n\n${readable(count, params)}`, async () => {
+    return await step(last.name, "sql", `${readable(last.sql, params)};\n\n${COUNT}`, async () => {
       await save(last);
-      return counts(db, count, []);
+      return patients(db, COUNT, []);
     });
   } finally {
     for (const { name } of [...parts, last]) await db.run(`DROP TABLE IF EXISTS temp.${name}`);

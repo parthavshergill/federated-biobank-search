@@ -128,9 +128,9 @@ export const page = String.raw`<!doctype html>
       <div class="bar"><h2>sites</h2></div>
       <div class="scroll"><table>
         <thead><tr>
-          <th scope="col" style="width: 14%">site<th scope="col" style="width: 22%">name<th scope="col" style="width: 12%">connection
-          <th scope="col" style="width: 11%">last contact<th scope="col" style="width: 11%">query<th scope="col" style="width: 10%">patients
-          <th scope="col" style="width: 10%">specimens<th scope="col" style="width: 10%">available
+          <th scope="col" style="width: 14%">site<th scope="col" style="width: 22%">name<th scope="col" style="width: 14%">connection
+          <th scope="col" style="width: 13%">last contact<th scope="col" style="width: 13%">query<th scope="col" style="width: 12%">patients
+          <th scope="col" style="width: 12%">specimens
         </tr></thead>
         <tbody id="sites"></tbody>
         <tfoot id="total"></tfoot>
@@ -171,7 +171,7 @@ export const page = String.raw`<!doctype html>
   // ---- The question ----
   const plasma = { system: "SNOMED", code: "119361006" };
   const query = {
-    version: 3,
+    version: 4,
     intendedUse: ["academic-research"],
     has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
     indexEvent: { type: "measurement", codes: [{ system: "SNOMED", code: "399409002" }] },
@@ -228,7 +228,7 @@ export const page = String.raw`<!doctype html>
   const loadSites = async () => { sites = await call("/api/sites"); draw(); };
 
   const said = (s) => s.status === "answered"
-    ? "answered " + [s.patients, s.specimens, s.availableSpecimens].map((n) => n === null ? "too few" : number(n)).join(" / ")
+    ? "answered " + [s.patients, s.specimens].filter((n) => n !== null).map(number).join(" / ")
     : s.status.replaceAll("-", " ");
 
   /** Turns what the hub reports into things that happened at a time. */
@@ -315,12 +315,11 @@ export const page = String.raw`<!doctype html>
         make("th", { scope: "row" }, r.siteId), make("td", {}, r.name),
         make("td", { className: r.connected ? "" : "failed" }, r.connected ? "connected" : "disconnected"), make("td", {}, r.contact),
         make("td", { className: looks(r.status) }, r.status.replaceAll("-", " ")),
-        make("td", {}, counted ? about(counted.patients) : ""), make("td", {}, counted ? about(counted.specimens) : ""),
-        make("td", {}, counted ? (counted.availableSpecimens === null ? "too few" : about(counted.availableSpecimens)) : ""));
+        make("td", {}, counted ? about(counted.patients) : ""), make("td", {}, counted && counted.specimens !== null ? about(counted.specimens) : ""));
     }));
     const counted = rows.map((r) => r.result).filter((r) => r?.status === "answered");
     const sum = (key) => about(counted.reduce((n, r) => n + r[key], 0));
-    const total = ["total", "", "", "", run ? counted.length + " of " + run.work.size : "", counted.length ? "up to " + sum("patients") : "", counted.length ? sum("specimens") : "", ""];
+    const total = ["total", "", "", "", run ? counted.length + " of " + run.work.size : "", counted.length ? "up to " + sum("patients") : "", counted.length ? sum("specimens") : ""];
     fill($("total"), total, () => [make("tr", {}, ...total.map((text, i) => make(i ? "td" : "th", {}, text)))]);
   }
 
