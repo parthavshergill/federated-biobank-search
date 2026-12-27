@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { SiteReply } from "./answer.ts";
+import { Task } from "./task.ts";
 
 /**
  * How a site worked on one question, step by step, for the dev console.
@@ -17,6 +19,11 @@ export const Trace = z.strictObject({
     start: z.number().nonnegative(),
     ms: z.number().nonnegative(),
   })).min(1).max(20),
+  /**
+   * What the site says it wrote to its own audit log for this question. Only its copy:
+   * the hub can't read the log. Missing from traces saved before sites sent it.
+   */
+  audit: z.strictObject({ at: z.iso.datetime(), task: Task, reply: SiteReply }).optional(),
 });
 export type Trace = z.infer<typeof Trace>;
 export type TraceStep = Trace["steps"][number];
