@@ -39,7 +39,7 @@ export const page = String.raw`<!doctype html>
   #left section:last-child, #right section:last-child { border-bottom: 0; }
   #question { margin: 8px 0 0; font: 18px/1.4 var(--serif); }
   #note { color: var(--red); }
-  #execution { flex: 1 1 100%; border-top: 1px solid var(--rule); border-bottom: 0; }
+  #execution, #audit { flex: 1 1 100%; border-top: 1px solid var(--rule); border-bottom: 0; }
 
   .waiting { color: var(--muted); } .running { color: var(--blue); } .failed { color: var(--red); }
 
@@ -100,6 +100,13 @@ export const page = String.raw`<!doctype html>
   #detail > :first-child { flex: 0 0 240px; }
   #detail > :last-child { flex: 1 1 480px; min-height: 240px; }
   #durations div { display: flex; justify-content: space-between; }
+
+  #entries > * { padding: 5px 0; border-bottom: 1px solid var(--rule); font: 12px/18px var(--mono); }
+  #entries summary { display: flex; cursor: pointer; }
+  #entries .id { flex: 0 0 120px; font-weight: 500; }
+  #entries .line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #entries pre { padding: 8px 0 8px 120px; }
+  #entries [open] .line { visibility: hidden; }
 </style>
 </head>
 <body>
@@ -146,6 +153,10 @@ export const page = String.raw`<!doctype html>
       <div class="scroll"><h2 id="stepKind"></h2><pre id="stepText"></pre></div>
     </div>
   </section>
+  <section id="audit">
+    <div class="bar"><h2>audit log</h2></div>
+    <div id="entries"></div>
+  </section>
 </main>
 <script type="module">
   const $ = (id) => document.getElementById(id);
@@ -166,8 +177,9 @@ export const page = String.raw`<!doctype html>
     indexEvent: { type: "measurement", codes: [{ system: "SNOMED", code: "399409002" }] },
     specimenGroups: [{ types: [plasma], timing: { when: "before" } }, { types: [plasma], timing: { when: "after" } }],
   };
-  // Keep each code on one line.
-  $("ir").textContent = JSON.stringify(query, null, 2).replace(/\{\s+("system": "\w+"),\s+("code": "[\d-]+")\s+\}/g, "{ $1, $2 }");
+  /** Indented, with each code on one line. */
+  const pretty = (value) => JSON.stringify(value, null, 2).replace(/\{\s+("system": "\w+"),\s+("code": "[\d-]+")\s+\}/g, "{ $1, $2 }");
+  $("ir").textContent = pretty(query);
 
   // ---- The steps of a site's work: name, x, y, width ----
   const STEPS = [
@@ -239,10 +251,11 @@ export const page = String.raw`<!doctype html>
       if (claimedAt) events.push({ t: claimed, from: "hub", to: siteId, claim: true, reply: true, call: "200", body: "SignedTask" });
       if (claimedAt && answeredAt) events.push({ t: answered, from: siteId, to: "hub", answer: true, call: "POST /site/tasks/:id/answer", body: said(known) });
       if (trace) {
-        events.push({ t: since(tracedAt), from: siteId, to: "hub", call: "POST /site/tasks/:id/trace", body: "step, text, start, duration" });
+        events.push({ t: since(tracedAt), from: siteId, to: "hub", call: "POST /site/tasks/:id/trace", body: trace.audit ? "steps, audit" : "steps" });
         // The two clocks differ, so centre the site's work between handing out the task and getting the answer.
         const last = trace.steps.at(-1), spare = Math.max(0, answered - claimed - last.start - last.ms) / 2;
         site.steps = trace.steps.map((s) => ({ ...s, from: claimed + spare + s.start, to: claimed + spare + s.start + s.ms }));
+        site.entry = trace.audit;
       }
     }
     events.sort((a, b) => a.t - b.t);
@@ -289,6 +302,7 @@ export const page = String.raw`<!doctype html>
     drawSites(rows);
     drawSequence(seen, ended);
     drawExecution(rows);
+    drawAudit();
   }
 
   /** Hospitals add noise to every count and round it. */
@@ -415,6 +429,20 @@ export const page = String.raw`<!doctype html>
     $("head").style.left = percent(shown - from) + "%";
     $("scrub").value = idle ? 1000 : Math.round(percent(shown - from) * 10);
     $("now").textContent = idle ? "" : (shown / 1000).toFixed(3) + " s";
+  }
+
+  /** What each site wrote in its own audit log about this question, as the copy in its trace says. */
+  function drawAudit() {
+    const written = sites.map(({ siteId }) => {
+      const { steps = [], entry } = run?.work.get(siteId) ?? {};
+      return [siteId, phase(steps.find((s) => s.name === "audit")) === "done" ? entry : undefined];
+    });
+    fill($("entries"), written, () => written.map(([siteId, entry]) => {
+      const id = make("span", { className: "id" }, siteId);
+      if (!entry) return make("div", {}, id);
+      return make("details", {}, make("summary", {}, id, make("span", { className: "line" }, entry.at + "  " + JSON.stringify(entry.reply))),
+        make("div", { className: "scroll" }, make("pre", {}, pretty(entry))));
+    }));
   }
 
   // ---- Doing ----

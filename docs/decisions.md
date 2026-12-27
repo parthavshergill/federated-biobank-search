@@ -210,6 +210,11 @@ so a site sends them only if its own settings say its data is synthetic. The hub
 on, and the site logs each trace before sending it. The trace has step names, SQL and times, never
 rows or counts.
 
+**The console shows copies of audit entries, not the audit log.** The log belongs to the hospital, and the
+hub has no way to read it. A synthetic site adds a copy of the entry it just wrote to its trace, and logs that
+it did. It is what the hospital says it stored, not proof. It names who asked and why, like the entry. There is no list of recent entries: the site is
+public, and it would show other people's questions.
+
 **Traced sites run the query one step at a time.** DuckDB merges the steps of a single statement,
 so they can't be timed apart. A traced site puts each step in a temporary table instead. Same SQL
 and same answer (tested), a little slower. Other sites run the single statement.

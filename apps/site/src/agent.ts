@@ -69,12 +69,13 @@ export async function runAgent({ siteId, answerer, hub, hubPublicKey, audit, clo
       reply = { status: error instanceof TemporaryError ? "try-again" : "failed" };
     }
     // Written before the reply leaves, so nothing is released unrecorded.
-    await step("audit", "code", "audit.append({ at, task, reply })", () => audit.append({ at: clock.now().toISOString(), task, reply }));
+    const entry = { at: clock.now().toISOString(), task, reply };
+    await step("audit", "code", "audit.append({ at, task, reply })", () => audit.append(entry));
     await hub.reply(task.id, reply);
 
     if (!trace || reply.status === "failed" || reply.status === "try-again") return;
-    await audit.append({ at: clock.now().toISOString(), taskId: task.id, trace: { steps: trace.steps } });
+    await audit.append({ at: clock.now().toISOString(), taskId: task.id, trace: { steps: trace.steps }, auditCopySent: true });
     // The answer is already in, so a lost trace is not worth reconnecting for.
-    await hub.sendTrace(task.id, { steps: trace.steps }).catch((error: Error) => console.error(`${siteId}: trace not sent: ${error.message}`));
+    await hub.sendTrace(task.id, { steps: trace.steps, audit: entry }).catch((error: Error) => console.error(`${siteId}: trace not sent: ${error.message}`));
   }
 }

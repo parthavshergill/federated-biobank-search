@@ -28,7 +28,8 @@ export function createApp(config: HubConfig): Hono {
     return result ? c.json(result) : c.json({ error: "no such query" }, 404);
   });
 
-  // For the dev console. Exact times hint at hidden counts, so close this before real data goes in.
+  // For the dev console. Exact times hint at hidden counts, and the audit copies
+  // name who asked and why, so close this before real data goes in.
   app.get("/api/queries/:id/timeline", async (c) => {
     const id = z.uuid().safeParse(c.req.param("id"));
     const timeline = id.success ? await hub.timeline(id.data) : undefined;

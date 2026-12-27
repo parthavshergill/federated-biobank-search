@@ -6,7 +6,7 @@ import type { RefusalReason, SignedTask, SiteReply, Task, Trace } from "@fbs/con
 export type AuditEntry = { at: string } & (
   | { task: Task; reply: SiteReply }
   | { refused: RefusalReason; signed: SignedTask }
-  | { taskId: string; trace: Trace }
+  | { taskId: string; trace: Pick<Trace, "steps">; /** The trace carried a copy of this question's entry. */ auditCopySent: true }
   | { loaded: BuildSummary }
 );
 

@@ -153,6 +153,8 @@ export class Hub {
   }
 
   async trace(siteId: string, taskId: string, trace: Trace): Promise<boolean> {
+    const about = trace.audit?.task;
+    if (about && (about.id !== taskId || about.siteId !== siteId)) return false;
     return this.#config.store.saveTrace(siteId, taskId, trace, this.#config.clock.now());
   }
 }
