@@ -5,7 +5,7 @@ import { problems, reason, render, shortName, type Search } from "./answer.ts";
 import { Finding, findEvidence } from "./evidence.ts";
 import { paperUrl, type Literature } from "./literature.ts";
 import { breakdownTable, catalogue, fitting, offer, type BreakdownTable, type Catalogue, type SiteOffer } from "./offer.ts";
-import { pieceList, saidAmount, toSpec, View, viewProblems } from "./view.ts";
+import { digits, pieceList, saidAmount, toSpec, View, viewProblems } from "./view.ts";
 import type { HubClient } from "./hub-client.ts";
 import type { Model, ModelRequest } from "./model.ts";
 import { BODY_SITES, describe, EVENTS, fields, SPECIMEN_TYPES, specimenName, unknownCodes, type Field } from "./vocabulary.ts";
@@ -235,7 +235,9 @@ export async function* search({ hub, model, literature, clock }: SearchConfig, h
   }
   messages.push({ role: "user", content: context + question });
   const earlier = { searches: searches.length, findings: findings.length };
-  const asked = [...history.map((t) => t.question), question], userText = asked.join("\n");
+  const asked = [...history.map((t) => t.question), question];
+  // "Two hundred" may come back as 200.
+  const userText = [...asked, ...asked.map(digits)].join("\n");
   let view: View | null = null, looked = false;
 
   for (let turn = 0; turn < MAX_TURNS; turn++) {

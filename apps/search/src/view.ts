@@ -139,7 +139,7 @@ const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "e
 const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
 const valueOf = (word: string) => (/^an?$/.test(word) ? 1 : WORDS.includes(word) ? WORDS.indexOf(word) : TENS.includes(word) ? TENS.indexOf(word) * 10 : Number(word));
 /** "1,500", "1.5k" and "fifteen hundred" are written many ways, so all become plain digits. */
-const digits = (text: string) => text.toLowerCase().replace(/(\d),(?=\d{3})/g, "$1").replace(/(\d+(?:\.\d+)?)\s?k\b/g, (_, n: string) => String(Math.round(Number(n) * 1000)))
+export const digits = (text: string) => text.toLowerCase().replace(/(\d),(?=\d{3})/g, "$1").replace(/(\d+(?:\.\d+)?)\s?k\b/g, (_, n: string) => String(Math.round(Number(n) * 1000)))
   .replace(new RegExp(`\\b(an?|${[...WORDS, ...TENS.filter(Boolean)].join("|")}|\\d+)\\s+(hundred|thousand)\\b`, "g"), (_, n: string, of: string) => String(valueOf(n) * (of === "hundred" ? 100 : 1000)))
   .replace(new RegExp(`\\b(${[...WORDS.slice(2), ...TENS.filter(Boolean)].join("|")})\\b`, "g"), (n) => String(valueOf(n)));
 
