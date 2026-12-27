@@ -82,21 +82,21 @@ function Listings({ catalog }: { catalog: Catalog }) {
   return (
     <div className="split">
       <div className="facets">
-        <label className="field">Biobank name<input type="search" value={filters.name} onChange={(e) => setFilters({ name: e.target.value })} /></label>
-        {facet("Permitted use", "use", all.uses.map((key) => [key, useName(key)]), true)}
+        <label className="field">Name<input type="search" value={filters.name} onChange={(e) => setFilters({ name: e.target.value })} /></label>
+        {facet("Use", "use", all.uses.map((key) => [key, useName(key)]), true)}
         {facet("Specimen", "specimen", [...all.specimens].map(([key, s]) => [key, s.name]))}
         {facet("Diagnosis", "record", [...all.records].map(([key, r]) => [key, r.name]))}
-        {facet(`Arrives within${star}`, "within", WITHIN.map((days) => [String(days), `${days} days`]))}
+        {facet(`Arrival${star}`, "within", WITHIN.map((days) => [String(days), `≤ ${days} days`]))}
         {facet(`Accreditation${star}`, "accreditation", [...accreditations.map((a) => [a, a] as const), ["none", "None"]])}
-        {facet("Lab service", "service", services.map((s) => [s, s]))}
+        {facet("Services", "service", services.map((s) => [s, s]))}
       </div>
       <main>
         <div className="title"><h1>{titleOf(choice, all)}</h1><span>{rows.length} of {biobanks.length} biobanks</span></div>
         <div className="scroll">
           <table className="listings">
             <thead><tr>
-              {head("name", "Biobank", false)}{head("available", "Patients with stock")}{head("price", filters.specimen ? "Price" : "Price from", false)}{head("arrival", `Arrives in, days${star}`, false)}
-              {head("approved", `Approved${star}`)}{head("passed", `Passed checks${star}`)}{head("accreditation", `Accreditation${star}`)}
+              {head("name", "Biobank", false)}{head("available", "Patients")}{head("price", "Price", false)}{head("arrival", `Arrival${star}`, false)}
+              {head("approved", `Approved${star}`)}{head("passed", `Passed${star}`)}{head("accreditation", `Accreditation${star}`)}
             </tr></thead>
             <tbody>{rows.map((r) => {
               const { siteId, name, addOns, service } = r.biobank, isOpen = open.has(siteId);
@@ -105,22 +105,22 @@ function Listings({ catalog }: { catalog: Catalog }) {
                   <th scope="row"><button type="button" className="name" aria-expanded={isOpen} onClick={() => flip(siteId)}><svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M2 0l5 4.5L2 9z" /></svg>{name}</button></th>
                   <td><span className="pair"><span className="num">{number(r.available)}</span><Bar n={r.available} of={most} /></span></td>
                   <td>{usd(r.price)}</td>
-                  <td>{r.days && <span className="pair"><span className="nowrap">{r.days.from} to {r.days.to}</span><span className="track"><i className="fill" style={{ left: width(r.days.from, longest), width: width(r.days.to - r.days.from, longest) }} /></span></span>}</td>
+                  <td>{r.days && <span className="pair"><span className="nowrap">{r.days.from} to {r.days.to} days</span><span className="track"><i className="fill" style={{ left: width(r.days.from, longest), width: width(r.days.to - r.days.from, longest) }} /></span></span>}</td>
                   <td>{r.approved !== undefined && `${r.approved}%`}</td><td>{r.passed !== undefined && `${r.passed}%`}</td>
                   <td>{service && (r.accreditations.join(", ") || <span className="none">None</span>)}</td>
                 </tr>,
                 isOpen && (
                   <tr key={`${siteId} lots`}><td colSpan={7} className="more">
                     <div className="facts">
-                      <a href={`/catalog/${encodeURIComponent(siteId)}${addressOf({ use: filters.use, specimen: filters.specimen, record: filters.record })}`}>Open storefront</a>
-                      {service && <span>Minimum order{star} {service.minimumOrder} specimens</span>}
-                      {addOns.length > 0 && <span>Lab services: {addOns.map((a) => a.name).join(", ")}</span>}
+                      <a href={`/catalog/${encodeURIComponent(siteId)}${addressOf({ use: filters.use, specimen: filters.specimen, record: filters.record })}`}>Storefront</a>
+                      {service && <span>Minimum{star} {service.minimumOrder} specimens</span>}
+                      {addOns.length > 0 && <span>Services: {addOns.map((a) => a.name).join(", ")}</span>}
                     </div>
-                    <table><tbody>{r.lots.map((l) => (
+                    <table><thead><tr><th scope="col">Specimen</th><th scope="col">Patients</th><th scope="col">Price</th><th scope="col">Turnaround</th><th /></tr></thead><tbody>{r.lots.map((l) => (
                       <tr key={l.code}>
                         <th scope="row">{names[l.code] ?? l.code}</th>
                         <td><span className="pair"><span className="num">{number(l.patients)}</span><Bar n={l.patients} of={r.lots[0]!.patients} /></span></td>
-                        <td>{usd(l.priceUsd)} per {l.per}</td><td>{l.days} days to prepare</td>
+                        <td>{usd(l.priceUsd)} per {l.per}</td><td>{l.days} days</td>
                         <td className="num"><a className="button" href={requestLink({ ...choice, specimen: l.code }, all, anySpecimen, siteId)}>Request</a></td>
                       </tr>
                     ))}</tbody></table>

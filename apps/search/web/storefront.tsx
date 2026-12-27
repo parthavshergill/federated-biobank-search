@@ -9,6 +9,9 @@ const month = (date: string) => new Date(date).toLocaleDateString("en-US", { mon
 const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 const degrees = (t: number) => `${t < 0 ? "−" : ""}${Math.abs(t)} °C`;
 
+/** One word, and what its figures are if that isn't plain. */
+const Head = ({ name, note }: { name: string; note?: string }) => <h3>{name}{note && <span className="muted">{note}</span>}</h3>;
+
 /** Rows that can be picked, each with its share of the largest. */
 function Picks({ rows, on, onPick }: { rows: { key: string; name: string; n: number }[]; on: string; onPick(key: string): void }) {
   const most = Math.max(...rows.map((r) => r.n));
@@ -67,25 +70,25 @@ export function Storefront({ catalog, biobank }: { catalog: Catalog; biobank: Bi
 
   // The step that depends on the specimen, for the one picked or the one there is most of.
   const lot = lots(biobank, choice, anySpecimen)[0], due = lot && arrival(biobank, lot.days);
-  const steps = service && lot ? [["Review", service.reviewDays], ["Agreement", service.agreementDays], [`Prepare ${lower(names[lot.code] ?? "")}`, lot.days], ["Ship", service.transitDays]] as const : [];
-  const requests = service && [["Approved as asked", service.requests.approved, ""], ["Approved with changes", service.requests.approvedWithChanges, "mid"], ["Declined", service.requests.declined, "red"]] as const;
+  const steps = service && lot ? [["Review", service.reviewDays], ["Agreement", service.agreementDays], ["Prepare", lot.days], ["Ship", service.transitDays]] as const : [];
+  const requests = service && [["Approved", service.requests.approved, ""], ["Changed", service.requests.approvedWithChanges, "mid"], ["Declined", service.requests.declined, "red"]] as const;
   const labs = [...addOns, ...platform], slowest = Math.max(...labs.map((a) => a.turnaroundDays));
   const cold = service?.coldChain;
   const facts: [string, string][] = service ? [
     [`Accreditation${star}`, service.accreditations.map((a) => (a.until ? `${a.name} to ${month(a.until)}` : a.name)).join(", ") || "None"],
-    [`Passed checks on arrival${star}`, `${service.passedChecksPercent}%`],
-    [`First reply${star}`, days(service.firstReplyDays)],
-    [`Minimum order${star}`, `${service.minimumOrder} specimens`],
-    [`Shipments in temperature range${star}`, `${cold!.inRangePercent}%`],
-    [`Median time to processing${star}`, cold!.medianHoursToProcessing ? `${cold!.medianHoursToProcessing} hours` : "Not recorded"],
-    [`Backup power${star}`, `${cold!.backupPowerHours} hours`],
-    [`Temperature logger${star}`, cold!.logger],
-    [`Ships on${star}`, cold!.shipsOn.join(", ")],
-    [`Ships abroad${star}`, service.shipsAbroad],
-    [`New patients${star}`, service.newPatientsPerMonth > 0 ? `${service.newPatientsPerMonth} a month` : "None"],
-    [`Median follow-up${star}`, `${service.medianFollowUpYears} years`],
-    [`Pathology review${star}`, service.pathologyReview],
-    [`Ethics approval needed${star}`, service.ethicsApproval],
+    [`Passed${star}`, `${service.passedChecksPercent}%`],
+    [`Reply${star}`, days(service.firstReplyDays)],
+    [`Minimum${star}`, `${service.minimumOrder} specimens`],
+    [`Temperature${star}`, `${cold!.inRangePercent}% in range`],
+    [`Processing${star}`, cold!.medianHoursToProcessing ? `${cold!.medianHoursToProcessing} hours` : "Not recorded"],
+    [`Backup${star}`, `${cold!.backupPowerHours} hours`],
+    [`Logger${star}`, cold!.logger],
+    [`Shipping${star}`, cold!.shipsOn.join(", ")],
+    [`Export${star}`, service.shipsAbroad],
+    [`Enrollment${star}`, service.newPatientsPerMonth > 0 ? `${service.newPatientsPerMonth} patients a month` : "None"],
+    [`Follow-up${star}`, `${service.medianFollowUpYears} years`],
+    [`Pathology${star}`, service.pathologyReview],
+    [`Ethics${star}`, service.ethicsApproval],
   ] : [];
 
   return (
@@ -105,29 +108,28 @@ export function Storefront({ catalog, biobank }: { catalog: Catalog; biobank: Bi
       <main>
         <div className="title">
           <h1>{biobank.name}</h1>
-          {lot && <a className="button dark" href={requestLink(choice, all, anySpecimen, biobank.siteId)}>Request specimens</a>}
+          {lot && <a className="button dark" href={requestLink(choice, all, anySpecimen, biobank.siteId)}>Request</a>}
         </div>
         <div className="panels">
-          {due && <section className="two"><h3>{due.usual} days from request to arrival{star}</h3>
+          {due && <section className="two"><Head name={`Arrival${star}`} note={`${names[lot.code] ?? lot.code}, ${due.usual} days, usually ${due.from} to ${due.to}`} />
             <div className="timeline">{steps.map(([name, n], i) => <div key={name} style={{ flexGrow: n }}><b className={`s${i}`}>{n}</b><span>{name}</span></div>)}</div>
-            <p className="muted">Most arrive in {due.from} to {due.to} days.</p>
           </section>}
-          {requests && <section><h3>Requests in the last 12 months{star}</h3>
+          {requests && <section><Head name={`Requests${star}`} note="12 months" />
             {requests.map(([name, n, tone]) => <div key={name} className={`count ${tone}`}><span>{name}</span><Bar n={n} of={Math.max(...requests.map((r) => r[1]))} /><span className="num">{n}</span></div>)}
           </section>}
 
           {stock && <>
-            <section><h3>Patients with stock, by specimen</h3><Picks rows={specimens} on={choice.specimen} onPick={pick("specimen")} /></section>
-            <section><h3>Patients with stock, by diagnosis</h3><Picks rows={records} on={choice.record} onPick={pick("record")} />{unrecorded.length > 0 && <p className="muted">Not recorded here: {unrecorded.join(", ")}</p>}</section>
+            <section><Head name="Specimen" note="patients" /><Picks rows={specimens} on={choice.specimen} onPick={pick("specimen")} /></section>
+            <section><Head name="Diagnosis" note="patients" /><Picks rows={records} on={choice.record} onPick={pick("record")} />{unrecorded.length > 0 && <p className="muted">Not recorded: {unrecorded.join(", ")}</p>}</section>
             <div className="stackedpanels">
-              <section><h3>Permitted use</h3><Picks rows={uses} on={choice.use} onPick={pick("use")} /></section>
-              {years && <section><h3>Collection year, all specimens</h3><Histogram label="Patients by collection year" groups={years.groups.toReversed()} values={years.values.toReversed()} /></section>}
-              {ages && <section><h3>Donor age at collection, all specimens</h3><Histogram label="Patients by donor age" groups={ages.groups.slice(0, -1)} values={ages.values.slice(0, -1)} /></section>}
+              <section><Head name="Use" note="patients" /><Picks rows={uses} on={choice.use} onPick={pick("use")} /></section>
+              {years && <section><Head name="Collected" note="all specimens" /><Histogram label="Patients by collection year" groups={years.groups.toReversed()} values={years.values.toReversed()} /></section>}
+              {ages && <section><Head name="Age" note="all specimens" /><Histogram label="Patients by donor age" groups={ages.groups.slice(0, -1)} values={ages.values.slice(0, -1)} /></section>}
             </div>
           </>}
 
-          {cold && <section className="two"><h3>Cold chain{star}</h3><ColdChain chain={cold} names={names} /></section>}
-          <section><h3>Lab services</h3>
+          {cold && <section className="two"><Head name={`Cold chain${star}`} /><ColdChain chain={cold} names={names} /></section>}
+          <section><Head name="Services" />
             {labs.map((a) => (
               <div key={`${platform.includes(a)} ${a.id}`} className="lab"><span>{a.name}</span><span className="num">{usd(a.priceUsd)} per {a.per}</span><Bar n={a.turnaroundDays} of={slowest} /><span className="num muted">{days(a.turnaroundDays)}</span></div>
             ))}
@@ -138,6 +140,3 @@ export function Storefront({ catalog, biobank }: { catalog: Catalog; biobank: Bi
     </div>
   );
 }
-
-/** Lower case, except for abbreviations. */
-const lower = (name: string) => (/^[A-Z][a-z ]/.test(name) ? name[0]!.toLowerCase() + name.slice(1) : name);
