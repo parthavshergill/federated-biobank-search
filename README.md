@@ -124,7 +124,7 @@ pack together in one process with no network or database.
 ## Add a hospital
 
 1. Create `sites/<id>/site.json` and `sites/<id>/mapping.sql`. Set `recordsOnly` from what the hospital collects, not from
-   its rows, `recordsValues` from what its specimen system can record, and never cut the vocabulary down to codes its patients have: that would reveal who has what.
+   its rows, `collectsOnly` and `recordsValues` from what its specimen system can record, and never cut the vocabulary down to codes its patients have: that would reveal who has what.
 2. Run the site image with `build`. It refuses to replace the store if a mapping check fails.
 3. Add `<id>:<token>` to the hub's `SITES` setting and start the site image with that token.
 

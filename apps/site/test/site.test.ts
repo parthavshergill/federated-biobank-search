@@ -31,6 +31,7 @@ const pack: SitePack = {
   recordsOnly: {},
   doesNotRecord: {},
   recordsValues: {},
+  collectsOnly: {},
   alwaysPermitted: [],
   addOns: [],
   terms: [],
@@ -440,6 +441,18 @@ test("the same question gets the same noise and one charge, however it is writte
   assert.deepEqual(await alike(of([snomed("123038009")], { tubeTypes: ["edta"] }), of([snomed("123038009")], { tubeTypes: ["edta"], preservations: ["frozen"] })), [0, 0]);
   // Nobody.
   assert.deepEqual(await alike(of([plasma], { tubeTypes: ["heparin"] }), of([plasma], { tubeTypes: ["citrate", "no-additive"] })), [0, 0]);
+  // Types and body sites that nothing here can be filed under. Blood is then the kinds of blood that are.
+  const colon = snomed("71854001"), breastSite = snomed("76752008"), heart = snomed("80891009");
+  const filed = await Site.open(db, { ...pack, collectsOnly: { specimenTypes: [plasma, serum, tissue, block], bodySites: [colon, breastSite] } }, { noise: keyedNoise("s"), ledger: { spend: async (c) => { charges.push(c); return true; } } });
+  const alikeFiled = async (...queries: Partial<Query>[]) => {
+    charges.length = 0;
+    for (const q of queries) await filed.answer(ask({}, q));
+    const questions = charges.map((c) => c[0]!.question);
+    return questions.map((q) => questions.indexOf(q));
+  };
+  assert.deepEqual(await alikeFiled(of([plasma]), of([plasma, whole]), of([plasma, snomed("119342007"), snomed("122575003")]), of([blood]), of([plasma, serum]), of([blood, whole])), [0, 0, 0, 3, 3, 3]);
+  assert.deepEqual(await alikeFiled(of([tissue], { bodySites: [colon] }), of([tissue, block], { bodySites: [heart, colon] }), of([tissue], { bodySites: [colon, breastSite] })), [0, 0, 2]);
+  assert.deepEqual(await alikeFiled(of([whole]), of([snomed("119342007")], { minVolumeMl: 1 }), of([tissue], { bodySites: [heart] }), { ...of([whole]), has: [breast] }), [0, 0, 0, 0]);
   // How many tubes a total takes differs per patient, so there is no number, even where the total is idle.
   const total = await site.answer(ask({ types: [serum], minVolumeMl: 1, minTotalVolumeMl: 1 }));
   assert.ok(total.status === "answered" && total.specimens === null);

@@ -35,7 +35,8 @@ the store with its mapping, and the column's name in the runner.
 Serum from a serum-separator tube is the same serum whether or not a question also says EDTA, or frozen. So `recordsValues` in `site.json` says which values the hospital's system
 can record for each specimen type, and whether it always does. A question that differs only in what that rules out gets the same noise. Otherwise each such
 wording would be another free look at one count. Take the list from the system, such as the choices in its form, never from the rows: a list that grew with
-them would show when the first such specimen came in. The build fails if a row breaks it.
+them would show when the first such specimen came in. The build fails if a row breaks it. `collectsOnly` does the same for specimen types and body sites,
+so at a hospital that keeps no saliva, plasma or saliva is just plasma.
 
 **A stage is a code, like any other finding.** SNOMED has one per clinical stage and per stage of kidney disease, so staging needs no field of its own. A cancer's stage
 is the one at diagnosis: it stays the same when the cancer spreads later, which is on record as distant metastasis.

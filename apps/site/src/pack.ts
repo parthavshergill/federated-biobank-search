@@ -16,7 +16,7 @@ const recordedValues = <const T extends string>(options: readonly T[]) => z.arra
 
 /**
  * site.json: the per-hospital settings that sit beside mapping.sql in a site pack. After changing doesNotRecord, alwaysPermitted,
- * collectingSince or recordsValues, build the store again: only the build checks that they are true of the data, and the running site trusts them.
+ * collectingSince, collectsOnly or recordsValues, build the store again: only the build checks that they are true of the data, and the running site trusts them.
  */
 const SitePack = z.strictObject({
   siteId: z.string().regex(/^[a-z][a-z0-9-]{1,30}$/),
@@ -29,6 +29,11 @@ const SitePack = z.strictObject({
   recordsOnly: z.partialRecord(EventType, z.array(Code).min(1)).default({}),
   /** Codes finer than the hospital's own, such as a cancer's cell type where only the organ is coded. Same answer, with the count for the closest wider code as an upper limit. */
   doesNotRecord: z.partialRecord(EventType, z.array(Code).min(1)).default({}),
+  /**
+   * The specimen types and body sites that the hospital's specimen system can file something under, exactly as the mapping writes them. A question that also
+   * names others gets the same noise. Without it, each of those is another look at one count. Take it from the system, never from the rows. The build checks it.
+   */
+  collectsOnly: z.strictObject({ specimenTypes: z.array(Code).min(1).optional(), bodySites: z.array(Code).min(1).optional() }).default({}),
   /**
    * Uses that every patient here who allows anything also allows, because one agreement covers them. The build
    * checks it. Naming one can't change a count, so a question gets the same noise with it or without.

@@ -17,6 +17,10 @@
   },
   "alwaysPermitted": ["genetic-research"],
   "collectingSince": 2012,
+  "collectsOnly": {
+    "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "119364003" }, { "system": "SNOMED", "code": "258580003" }, { "system": "SNOMED", "code": "258587000" }, { "system": "SNOMED", "code": "119359002" }, { "system": "SNOMED", "code": "441652008" }, { "system": "SNOMED", "code": "119376003" }],
+    "bodySites": [{ "system": "SNOMED", "code": "76752008" }, { "system": "SNOMED", "code": "39607008" }, { "system": "SNOMED", "code": "71854001" }, { "system": "SNOMED", "code": "41216001" }, { "system": "SNOMED", "code": "15776009" }, { "system": "SNOMED", "code": "15497006" }, { "system": "SNOMED", "code": "39937001" }, { "system": "SNOMED", "code": "12738006" }]
+  },
   "recordsValues": {
     "tubeTypes": [
       { "specimenTypes": [{ "system": "SNOMED", "code": "119364003" }], "values": ["serum-separator"], "always": true },

@@ -9,6 +9,10 @@
     "diagnosis": [{ "system": "SNOMED", "code": "254637007" }, { "system": "SNOMED", "code": "254632001" }, { "system": "SNOMED", "code": "408643008" }]
   },
   "collectingSince": 2012,
+  "collectsOnly": {
+    "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "119364003" }, { "system": "SNOMED", "code": "258580003" }, { "system": "SNOMED", "code": "258587000" }, { "system": "SNOMED", "code": "258566005" }, { "system": "SNOMED", "code": "441673008" }, { "system": "SNOMED", "code": "441652008" }, { "system": "SNOMED", "code": "119376003" }, { "system": "SNOMED", "code": "119359002" }, { "system": "SNOMED", "code": "119339001" }, { "system": "SNOMED", "code": "122575003" }, { "system": "SNOMED", "code": "119342007" }, { "system": "SNOMED", "code": "258450006" }, { "system": "SNOMED", "code": "119332005" }, { "system": "SNOMED", "code": "258500001" }],
+    "bodySites": [{ "system": "SNOMED", "code": "76752008" }, { "system": "SNOMED", "code": "39607008" }, { "system": "SNOMED", "code": "71854001" }, { "system": "SNOMED", "code": "41216001" }, { "system": "SNOMED", "code": "64033007" }, { "system": "SNOMED", "code": "80891009" }, { "system": "SNOMED", "code": "15776009" }, { "system": "SNOMED", "code": "15497006" }, { "system": "SNOMED", "code": "39937001" }, { "system": "SNOMED", "code": "12738006" }, { "system": "SNOMED", "code": "10200004" }]
+  },
   "recordsValues": {
     "tubeTypes": [
       { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }], "values": ["edta", "cfdna-stabilizer", "heparin"], "always": true },

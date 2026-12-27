@@ -11,6 +11,9 @@
   },
   "alwaysPermitted": ["genetic-research"],
   "collectingSince": 2012,
+  "collectsOnly": {
+    "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "119364003" }, { "system": "SNOMED", "code": "258580003" }, { "system": "SNOMED", "code": "258566005" }, { "system": "SNOMED", "code": "122575003" }, { "system": "SNOMED", "code": "258500001" }]
+  },
   "recordsValues": {
     "tubeTypes": [
       { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "258580003" }], "values": ["edta"], "always": true },

@@ -93,6 +93,9 @@ test("the pipeline removes identity and withdrawn consent, and a running site fo
   const settings = JSON.parse(await readFile(join(packDir, "site.json"), "utf8"));
   await writeFile(join(changed.packDir, "site.json"), JSON.stringify({ ...settings, doesNotRecord: { diagnosis: [{ system: "SNOMED", code: "363346000" }] } }));
   await assert.rejects(buildStore(changed), /SNOMED 363346000 is not recorded/); // it has narrower ones
+  const one = [{ system: "SNOMED", code: "76752008" }];
+  await writeFile(join(changed.packDir, "site.json"), JSON.stringify({ ...settings, collectsOnly: { specimenTypes: one } }));
+  await assert.rejects(buildStore(changed), /specimen types are in collectsOnly/);
   await writeFile(join(changed.packDir, "site.json"), JSON.stringify({ ...settings, recordsValues: { tubeTypes: [{ values: ["heparin"] }] } }));
   await assert.rejects(buildStore(changed), /tubeTypes are as recordsValues says/);
   await writeFile(join(changed.packDir, "site.json"), JSON.stringify({ ...settings, recordsValues: { tubeTypes: [{ values: LISTED_VALUES.tubeTypes, always: true }] } }));
