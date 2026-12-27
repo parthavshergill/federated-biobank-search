@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { BREAKDOWN_NEEDS, breakdownGroups, missingCapabilities, type Query, type SiteAnswer, type SiteManifest } from "@fbs/contracts";
+import { BREAKDOWN_NEEDS, breakdownGroups, missingCapabilities, type Query, type SiteAnswer, type SiteManifest, type SpecimenGroup } from "@fbs/contracts";
 import { TemporaryError, type Answerer } from "./agent.ts";
 import { release, releaseBreakdown, releases } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
@@ -14,6 +14,12 @@ const TEMPORARY = /^(Out of Memory|IO) Error:/;
 export interface Privacy {
   noise: Noise;
   ledger: Ledger;
+}
+
+/** A total that any one matching specimen already reaches changes nothing, so it must not get its own noise. */
+function withoutIdleTotal(group: SpecimenGroup): SpecimenGroup {
+  const { minTotalVolumeMl, ...rest } = group;
+  return minTotalVolumeMl !== undefined && minTotalVolumeMl <= (group.minVolumeMl ?? 0) ? rest : group;
 }
 
 /** Answers questions from one hospital's de-identified store. */
@@ -98,11 +104,11 @@ export class Site implements Answerer {
     // asking once per breakdown would give several noisy versions of one count.
     const { breakdown: by, ...rest } = query;
     // A repeated group means nothing, so it must not change a count either.
-    const asked = query.specimenGroups.map(canonical), groups = [...new Set(asked)];
+    const plain = query.specimenGroups.map(withoutIdleTotal), asked = plain.map(canonical), groups = [...new Set(asked)];
     const counted = {
       ...rest,
       intendedUse: query.intendedUse.filter((use) => !this.#pack.alwaysPermitted.includes(use)),
-      specimenGroups: groups.map((g) => query.specimenGroups[asked.indexOf(g)]!),
+      specimenGroups: groups.map((g) => plain[asked.indexOf(g)]!),
     };
     const shape = { groups, allInStock: counted.specimenGroups.every((g) => g.availableNow) };
     // Terms can leave out other types for another use, and that is another question.

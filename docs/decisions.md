@@ -33,7 +33,8 @@ answer". Comparing numbers across units would give a count that looks fine and i
 Ages of 90 and over are one group. Questions use steps of 5 years, plus 18, because free choice of age
 would allow many near-identical questions, which average the noise away. Volumes, handling limits
 and days come from short lists for the same reason, and lab values go to two significant digits. That removes the
-cheap way to ask one thing many times. Many different overlapping questions are still possible, and only a budget stops those.
+cheap way to ask one thing many times. Many different overlapping questions are still possible: neighboring limits, or a second specimen group that asks for less than
+the first, count the same or nearly the same people with new noise. Only a budget stops those.
 
 **Vocabulary is a small stand-in.** Concept ids are local (2 billion and up).
 Loading an Athena export replaces `vocabulary.sql`. Questions carry codes, not ids.

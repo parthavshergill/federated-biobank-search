@@ -294,6 +294,11 @@ test("counts per group follow the group, not its place, and a repeated group cha
     return new Set(charges.slice(-2).map((c) => c[0]!.question)).size;
   };
   assert.deepEqual([await keys(plasma), await keys(plasma, serum)], [1, 2]);
+  // A total that one tube already reaches is the same question, noise included.
+  charges.length = 0;
+  for (const group of [{ minVolumeMl: 1 }, { minVolumeMl: 1, minTotalVolumeMl: 0.5 }, { minVolumeMl: 1, minTotalVolumeMl: 1 }, { minVolumeMl: 1, minTotalVolumeMl: 2 }] as const) await site.answer(ask(group));
+  const questions = charges.map((c) => c[0]!.question);
+  assert.deepEqual(questions.map((q) => questions.indexOf(q)), [0, 0, 0, 3]);
 });
 
 test("one patient adds only so many specimens", async () => {
