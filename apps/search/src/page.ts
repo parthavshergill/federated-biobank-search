@@ -48,11 +48,11 @@ const css = `
   tfoot th, tfoot td { font-weight: 600; }
   .num { text-align: right; } .muted { color: var(--muted); } .small { font-size: 14px; } .run { color: var(--blue); } .failed { color: var(--red); font-weight: 600; }
   tr:target > * { background: var(--fill); }
-  .profile { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 5px 0; }
-  .profile th, .profile td { border: 0; padding-block: 4px; }
+  .receipt { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 5px 0; }
+  .receipt th, .receipt td { border: 0; padding-block: 4px; }
   .wide th, .wide td { white-space: nowrap; padding-right: 16px; } .wide :is(th, td):last-child { white-space: normal; padding-right: 0; }
-  .profile th { width: 116px; color: var(--muted); font-size: 14px; }
-  .profile td:last-child { width: 70px; text-align: right; font-size: 14px; }
+  .receipt th { width: 250px; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+  .receipt td:last-child { width: 150px; text-align: right; font-size: 14px; }
   .groups { max-width: 640px; } .groups td { white-space: nowrap; }
   .groups i { display: inline-block; height: 11px; margin-right: 8px; background: var(--ink); }
   .next { display: grid; gap: 8px; justify-items: start; }
@@ -81,7 +81,7 @@ const css = `
   .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   @media (max-width: 1360px) { :root { --card: 300px; --gap: 40px; } }
   @media (max-width: 1100px) { article { grid-template-columns: minmax(0, 1fr); } #follow { width: auto; } }
-  @media (max-width: 600px) { #home { padding-top: 12vh; } .raw { grid-template-columns: minmax(0, 1fr); } .wide { min-width: 680px; } .profile th { width: 96px; } }
+  @media (max-width: 600px) { #home { padding-top: 12vh; } .raw { grid-template-columns: minmax(0, 1fr); } .wide { min-width: 680px; } .receipt th { width: 34%; } .receipt td:last-child { width: 84px; } }
   @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
   html { scroll-padding-bottom: 80px; }`;
 
@@ -119,16 +119,14 @@ const script = `
   const pretty = (value) => JSON.stringify(value, null, 2)
     .replace(/\\{\\s+("\\w+": [^\\s{\\[,]+),\\s+("\\w+": (?:"[^"]*"|[^\\s{\\[,]+))\\s+\\}/g, "{ $1, $2 }").replace(/\\[\\s+(\\{[^{}]*\\})\\s+\\]/g, "[$1]");
 
-  function profile({ profile, assumed }) {
-    const row = (label, { text, without }) => make("tr", {}, make("th", { scope: "row" }, label), make("td", {}, text),
-      make("td", {}, without && make("button", { type: "button", className: "link", ariaLabel: "Remove: " + text, onclick: () => ask({ query: without }, "Removed: " + text) }, "Remove")));
-    const rows = (label, list) => list.map((c, i) => row(i ? "" : label, c));
-    return table("profile", undefined, [
-      make("tr", {}, make("th", { scope: "row" }, "Intended use"), make("td", {}, profile.use.text), make("td", {}, make("button", { type: "button", className: "link",
-        ariaLabel: "Switch between academic and commercial research", onclick: () => ask({ query: profile.use.other }, "Changed the intended use") }, "Switch"))),
-      ...rows("Patients", profile.patients.length ? profile.patients : [{ text: "Anyone" }]),
-      ...profile.specimens.flatMap((group, i) => rows(profile.specimens.length > 1 ? "Specimen " + (i + 1) : "Specimens", group)),
-      ...rows("We assumed", assumed.map((text) => ({ text: capital(text) }))),
+  /** The query as it is, field by field. */
+  function receipt({ fields, assumed }) {
+    const button = (text, label, query, title) => make("button", { type: "button", className: "link", ariaLabel: label, onclick: () => ask({ query }, title) }, text);
+    const row = (label, value, action) => make("tr", {}, make("th", { scope: "row" }, label), make("td", {}, value), make("td", {}, action));
+    return table("receipt", undefined, [
+      ...fields.map(({ path, value, without, swap }) => row(path, value,
+        swap ? button(swap.value, path + ": " + swap.value, swap.query, path + ": " + swap.value) : without && button("Remove", "Remove: " + without.path, without.query, "Removed: " + without.path))),
+      ...assumed.map((text, i) => row(i ? "" : "We assumed", capital(text))),
     ]);
   }
 
@@ -207,8 +205,7 @@ const script = `
         return make("tr", {}, make("td", {}, make("label", { className: "add", title: a.description }, box,
           make("span", {}, a.name, a.siteId && given.length > 1 && make("span", { className: "muted small" }, make("br"), "From " + a.offeredBy)), make("span", { className: "muted small" }, usd(a.priceUsd) + " per " + a.per))));
       });
-      const from = s.search.profile.specimens.map((g) => g[0].text);
-      const each = "Each patient gives " + (from.length > 1 ? "one of each specimen" : "one specimen");
+      const each = "Each patient gives " + (s.search.query.specimenGroups.length > 1 ? "one of each specimen" : "one specimen");
       const pick = usable.length > 1 && make("select", { ariaLabel: "Search", onchange: (e) => draw(usable[e.target.value]) }, ...usable.map((u, i) => make("option", { value: i, selected: u === s }, u.search.label)));
       aside.replaceChildren(...[pick, make("p", {}, each), table("", ["Hospital", { t: "Patients", c: "num" }], people), offers.length > 0 && table("", ["Add-ons"], offers),
         table("", undefined, [], ["Total", { t: total, c: "num" }]), save, problem, make("p", { className: "small muted" }, "We won't order or charge anything yet.")].filter(Boolean));
@@ -242,7 +239,7 @@ const script = `
   async function ask(input, title, refuse) {
     if (busy) return;
     busy = true;
-    for (const b of document.querySelectorAll("form button, .profile button, .next button, .raw button")) b.disabled = true;
+    for (const b of document.querySelectorAll("form button, .receipt button, .next button, .raw button")) b.disabled = true;
     const body = make("div", { className: "body" }), article = make("article", {}, body), note = make("p", { className: "run", style: "margin: 0" }, input.query ? "Asking the hospitals" : "Reading your question"), answer = make("div", { className: "answer" });
     const searches = new Map();
     body.append(make(main.children.length ? "h2" : "h1", {}, title), note);
@@ -253,7 +250,7 @@ const script = `
     };
     const on = {
       search(e) {
-        const slot = make("div"), section = make("section", { className: "search" }, profile(e), slot);
+        const slot = make("div"), section = make("section", { className: "search" }, receipt(e), slot);
         if (searches.size === 1) { const [first] = searches.values(); first.section.prepend(make("h3", {}, first.search.label)); first.section.before(note); }
         if (searches.size >= 1) section.prepend(make("h3", {}, e.label));
         body.append(section);
@@ -308,7 +305,7 @@ const script = `
     if (!finished) fail("We lost the connection. Please try again.");
     busy = false;
     const full = history.length >= MAX_TURNS;
-    for (const b of document.querySelectorAll("form button, .profile button, .next button, .raw button")) b.disabled = full;
+    for (const b of document.querySelectorAll("form button, .receipt button, .next button, .raw button")) b.disabled = full;
     follow.hidden = full || !main.children.length;
     $("end").hidden = !full;
   }

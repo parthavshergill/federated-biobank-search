@@ -4,7 +4,7 @@ import { firstRow, problems, reason, render, resolve, type Search } from "./answ
 import { breakdownTable, catalogue, fitting, offer, type BreakdownTable, type Catalogue, type SiteOffer } from "./offer.ts";
 import type { HubClient } from "./hub-client.ts";
 import type { Model, ModelRequest } from "./model.ts";
-import { BODY_SITES, describe, EVENTS, profile, SPECIMEN_TYPES, specimenName, unknownCodes, type Profile } from "./vocabulary.ts";
+import { BODY_SITES, describe, EVENTS, fields, SPECIMEN_TYPES, specimenName, unknownCodes, type Field } from "./vocabulary.ts";
 
 /** Hospitals answer within the hub's deadline, so this only guards against a hub that never finishes. */
 const WAIT_MS = 40_000;
@@ -32,7 +32,7 @@ export interface Row {
 
 /** What the page is sent, in order. The last event is an answer or an error. */
 export type SearchEvent =
-  | { type: "search"; number: number; id: string; query: Query; profile: Profile; label: string; assumed: string[]; addOns: ReturnType<typeof fitting> }
+  | { type: "search"; number: number; id: string; query: Query; fields: Field[]; label: string; assumed: string[]; addOns: ReturnType<typeof fitting> }
   /** Sent each time a hospital's state changes. */
   | { type: "sites"; number: number; rows: Row[]; result: QueryResult; breakdown?: BreakdownTable }
   | { type: "answer"; html: string; next: string[]; turn: Turn }
@@ -222,13 +222,13 @@ export async function* run({ hub, clock }: Omit<SearchConfig, "model">, history:
 async function* ask({ hub, clock }: Omit<SearchConfig, "model">, { addOns, terms }: Catalogue, before: Search[], { query, ...rest }: z.infer<typeof SearchCall>, signal: AbortSignal): AsyncGenerator<SearchEvent, Search> {
   const id = await hub.ask(query);
   const number = before.length + 1;
-  yield { type: "search", number, id, query, profile: profile(query), addOns: fitting(query, addOns), ...rest };
+  yield { type: "search", number, id, query, fields: fields(query), addOns: fitting(query, addOns), ...rest };
   let result: QueryResult | undefined;
   for await (result of follow(hub, clock, id, signal)) {
     const first = firstRow(before, number);
     yield {
       type: "sites", number, result, breakdown: breakdownTable(query, result.sites),
-      rows: result.sites.map((s, i) => ({ siteId: s.siteId, number: first + i, reason: reason(s, query), offer: s.status === "answered" ? offer(query, terms[s.siteId]) : undefined })),
+      rows: result.sites.map((s, i) => ({ siteId: s.siteId, number: first + i, reason: reason(s), offer: s.status === "answered" ? offer(query, terms[s.siteId]) : undefined })),
     };
   }
   return { id, query, result: result! };

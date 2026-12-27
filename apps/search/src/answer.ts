@@ -1,7 +1,7 @@
-import { eventsIn, type OfferedAddOn, type Query, type QueryResult, type SiteResult, type Terms } from "@fbs/contracts";
+import type { OfferedAddOn, Query, QueryResult, SiteResult, Terms } from "@fbs/contracts";
 import { Marked } from "marked";
 import type { Catalogue } from "./offer.ts";
-import { codeName, describe, eventName, usesText } from "./vocabulary.ts";
+import { codeText, wording } from "./vocabulary.ts";
 
 /** One question put to the hospitals. Its place in the conversation, from 1, is its number. */
 export interface Search {
@@ -85,7 +85,7 @@ export function problems(markdown: string, searches: Search[], userText: string,
   // Names such as HER2 or COVID-19 are fine, and so is a number the researcher or a query used, such as an age.
   const numbers = (text: string) => (text.match(/(?<![\w.,-])\d[\d,.]*(?![\w-])/g) ?? []).map((n) => n.replace(/[.,]+$/, "").replaceAll(",", ""));
   const bands = (s: Search) => s.result.sites.flatMap((r) => (r.status === "answered" ? (r.breakdown ?? []).map((g) => g.value.replace(/[-+]/g, " ")) : []));
-  const allowed = new Set(numbers([userText, ...searches.map((s) => describe(s.query)), ...searches.flatMap(bands), ...published.addOns.map((a) => `${a.name} ${a.description}`)].join("\n")));
+  const allowed = new Set(numbers([userText, ...searches.map((s) => wording(s.query)), ...searches.flatMap(bands), ...published.addOns.map((a) => `${a.name} ${a.description}`)].join("\n")));
   const loose = numbers(rest).filter((n) => !allowed.has(n));
   if (loose.length > 0) {
     found.push(`These numbers are typed out: ${[...new Set(loose)].join(", ")}. Use a reference for a hospital's figure, and leave out anything you worked out yourself.`);
@@ -93,30 +93,12 @@ export function problems(markdown: string, searches: Search[], userText: string,
   return found;
 }
 
-/** Why a hospital gave no count, in words for a reader. */
-export function reason(site: SiteResult, query: Query): string | undefined {
+/** Why a hospital gave no count: its status and reasons as they came, with codes named. */
+export function reason(site: SiteResult): string | undefined {
   if (site.status === "answered") return undefined;
-  if (site.status === "too-few") return "Fewer than about 20 patients, possibly none";
-  if (site.status === "cannot-answer") {
-    const { missing, codes = [] } = site;
-    const WORDS: Partial<Record<(typeof missing)[number], string>> = {
-      // Results from before hospitals named the codes: it can be named only if there was no other.
-      code: eventsIn(query).length === 1 ? eventName(eventsIn(query)[0]!) : "a diagnosis, drug or test in this search", "donor-age": "donor age", "specimen-type": "specimen type", "specimen-date": "collection dates",
-      "body-site": "where tissue came from", "freeze-thaw-cycles": "how often specimens thawed", "hours-to-processing": "time to processing",
-      analyses: "past analyses", observation: "observations", diagnosis: "diagnoses", treatment: "treatments", procedure: "procedures", measurement: "lab results",
-    };
-    const named = (why: (typeof codes)[number]["why"]) => codes.filter((c) => c.why === why).map(codeName);
-    const list = (items: string[], type: "conjunction" | "disjunction") => new Intl.ListFormat("en", { type }).format(items);
-    const absent = missing.flatMap((m) => (m === "code" && codes.length > 0 ? named("not-recorded") : [WORDS[m] ?? m]));
-    const units = named("other-unit");
-    return [
-      ...(absent.length > 0 ? [`Doesn't record ${list(absent, "disjunction")}`] : []),
-      ...(units.length > 0 ? [`${absent.length > 0 ? "records" : "Records"} ${list(units, "conjunction")} in another unit`] : []),
-    ].join(", and ");
-  }
-  if (site.status === "declined" && site.why) return `Doesn't offer these specimens for ${usesText(query.intendedUse)}`;
-  const words = STATUS_WORDS[site.status];
-  return words[0]!.toUpperCase() + words.slice(1);
+  const why = site.status === "declined" && site.why ? [site.why]
+    : site.status === "cannot-answer" ? [...site.missing, ...(site.codes ?? []).map((c) => `${c.why} ${codeText(c)}`)] : [];
+  return [site.status, ...(why.length > 0 ? [why.join(", ")] : [])].join(": ");
 }
 
 /** The number of a search's first table row. Rows are numbered on through the conversation. */

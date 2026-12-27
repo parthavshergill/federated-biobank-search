@@ -170,7 +170,8 @@ and our code puts in the hospital's number and its citation. A draft with a type
 is sent back, and is not shown if it stays. The check can't catch numbers spelled out as words.
 
 **The model picks codes from a list.** A wrong SNOMED code that exists would quietly count the
-wrong patients. The page also prints each query in words written by our code, so a misreading shows.
+wrong patients. The page also prints each query field by field, with the official name of
+every code, so a misreading shows.
 
 **A plain Claude API loop, not an agent framework.** There is one tool and no files or shell, so
 it fits in the Worker. The model sees only what the hospitals released.
@@ -196,9 +197,13 @@ and same answer (tested), a little slower. Other sites run the single statement.
 one has been silent. Longer than a held request plus 10 seconds counts as disconnected.
 
 **The page draws the results, the model adds a sentence or two.** Counts, prices, reasons and
-the query in words come from code. The model turns a goal into a query, lists what it assumed,
+the query come from code. The model turns a goal into a query, lists what it assumed,
 and closes with a short answer whose figures are references that code fills in. It can misjudge
 a count, but it can't invent one.
+
+**The page shows fields and values as they are.** `has[0].codes` and `commercial-research` read worse than a
+sentence, but a new field or value then shows without any change to the page. Refusals show their reason
+codes the same way. The one addition is a code's official name beside its number.
 
 **A query can run without the model.** Removing a condition, or editing the query, asks the
 hospitals directly. It costs no model call, so it doesn't count towards the daily limit.
