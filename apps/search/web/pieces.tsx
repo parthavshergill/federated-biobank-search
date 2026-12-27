@@ -1,6 +1,7 @@
 import { defineRegistry, JSONUIProvider, Renderer } from "@json-render/react";
 import type { Query } from "@fbs/contracts";
 import { createContext, useContext, type CSSProperties, type ReactNode } from "react";
+import { perPatient } from "../src/answer.ts";
 import { catalog, change } from "../src/view.ts";
 import type { Asked, Entry } from "./conversation.ts";
 import { about, amount, available, inStockOnly, number, total, usd, waiting, wantsSets, type Site } from "./words.ts";
@@ -88,7 +89,7 @@ export function Hospitals({ search, columns, titled }: { search: number; columns
   const { entry, searches } = usePage(), asked = searches.get(search);
   if (!asked?.sites) return <Waiting />;
   const sets = wantsSets(asked), { result, rows } = asked.sites, show = new Set(columns);
-  const groups = sets && show.has("groups") ? asked.search.groups : [], people = !sets && show.has("patients");
+  const groups = sets && show.has("groups") ? asked.search.groups : [], people = !sets && show.has("patients") && perPatient(asked.search.query) > 1;
   const supply = total(asked, (s) => available(asked, s)), patients = total(asked, (s) => (s.status === "answered" ? s.patients : undefined));
   const width = 1 + groups.length + [people, show.has("price"), show.has("shipping")].filter(Boolean).length;
   return (

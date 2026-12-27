@@ -22,7 +22,7 @@ function Step({ entry }: { entry: Entry }) {
 }
 
 /** The query as its fields and values. Every optional one can be taken out without the assistant. */
-function Fields({ asked, busy, onChange }: { asked: Asked; busy: boolean; onChange(query: Query, text: string): void }) {
+function Fields({ asked, assumed, busy, onChange }: { asked: Asked; assumed: string[]; busy: boolean; onChange(query: Query, text: string): void }) {
   const act = (text: string, label: string, onClick: () => void) => <button type="button" className="link" aria-label={label} disabled={busy} onClick={onClick}>{text}</button>;
   return (
     <table className="receipt"><tbody>
@@ -32,7 +32,7 @@ function Fields({ asked, busy, onChange }: { asked: Asked; busy: boolean; onChan
           {without && act("Remove", `Remove ${without.path}`, () => onChange(without.query, `Without ${without.path}`))}
         </td></tr>
       ))}
-      {asked.search.assumed.map((text, i) => <tr key={text}><th scope="row">{i === 0 && "We assumed"}</th><td colSpan={2}>{capital(text)}</td></tr>)}
+      {assumed.map((text, i) => <tr key={text}><th scope="row">{i === 0 && "We assumed"}</th><td colSpan={2} className="assumed">{capital(text)}</td></tr>)}
     </tbody></table>
   );
 }
@@ -47,6 +47,12 @@ function Raw({ asked, busy, onRun }: { asked: Asked; busy: boolean; onRun(query:
   );
 }
 
+/** The searches a page names, in order. In a funnel the last one is where it leads. */
+const restsOn = ({ view }: Entry) => Object.values(view?.spec.elements ?? {}).flatMap(({ type, props }) => {
+  const { search, searches } = props as { search?: number; searches?: number[] };
+  return search ? [search] : type === "Funnel" ? searches!.toReversed() : searches ?? [];
+});
+
 export function Result({ entry, entries, first, busy, full, onAsk, onChange }: {
   entry: Entry; entries: Entry[]; first: boolean; busy: boolean; full: boolean; onAsk(text: string): void; onChange(query: Query, text: string): void;
 }) {
@@ -54,7 +60,8 @@ export function Result({ entry, entries, first, busy, full, onAsk, onChange }: {
   const [picked, setPicked] = useState<number>();
   // Until someone picks, the fields and the card are for the newest change, then what the assistant suggests, then the first search.
   const changes = asked.filter((a) => a.change), planned = asked.filter((a) => !a.change);
-  const base = planned.find((a) => a.search.number === answer?.suggested) ?? planned[0];
+  const counted = (n: number) => planned.find((a) => a.search.number === n && a.sites?.result.total.sitesCounted);
+  const base = planned.find((a) => a.search.number === answer?.suggested) ?? restsOn(entry).map(counted).find(Boolean) ?? planned[0];
   const chosen = asked.find((a) => a.search.number === picked) ?? changes.at(-1) ?? base;
   const done = asked.length > 0 && asked.every((a) => a.sites?.result.complete);
   const Title = first ? "h1" : "h2";
@@ -83,7 +90,7 @@ export function Result({ entry, entries, first, busy, full, onAsk, onChange }: {
         {chosen && <section>
           {asked.some((a) => a.sites?.result.total.sitesCounted) && <p className="small muted">≈ Hospitals add a little random noise to each count, then round it to the nearest 10. A change of 10 patients may be noise alone.</p>}
           {asked.length > 1 && <h3>{chosen.change ?? chosen.search.label}</h3>}
-          <Fields asked={chosen} busy={busy || full} onChange={change} />
+          <Fields asked={chosen} assumed={[...new Set(planned.flatMap((a) => a.search.assumed))]} busy={busy || full} onChange={change} />
         </section>}
         {literature && <div className="small muted">
           {"unsettled" in literature && literature.unsettled && <p>{literature.unsettled}</p>}
