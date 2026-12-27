@@ -289,6 +289,38 @@ describe("random questions get the counts that a much simpler program gets", { c
     }
     t.diagnostic(`${narrower} questions where a wider event fits fewer patients`);
 
+    // What a hospital declares about its values only decides which questions share noise, so any true declaration leaves every count alone.
+    const inUse = store.people.flatMap((p) => p.tubes), kinds = [...new Set(inUse.map((tube) => tube.type))];
+    const kindsAndWider = [...new Set(kinds.flatMap((type) => store.wider.get(type)!.codes))], recordedAs = { tubeTypes: "tubeType", preservations: "preservation", tissueStatuses: "tissueStatus" } as const;
+    const LISTED = Object.keys(recordedAs) as (keyof typeof recordedAs)[];
+    /** True of the store, in random entries. The first one that fits a specimen counts, so each speaks only for what is left. */
+    const declaration = () => Object.fromEntries(d.some(LISTED, 0.8).map((field) => {
+      let left = inUse;
+      return [field, [...d.some(kindsAndWider, 0.3).map((type) => [code(type)]), undefined].map((specimenTypes) => {
+        const under = (tube: Tube) => !specimenTypes || store.wider.get(tube.type)!.codes.includes(key(specimenTypes[0]!));
+        const own = left.filter(under).map((tube) => tube[recordedAs[field]]);
+        left = left.filter((tube) => !under(tube));
+        const more = d.chance(0.3) ? [d.pick(LISTED_VALUES[field])] : [];
+        return { ...(specimenTypes && { specimenTypes }), values: [...new Set([...own.filter((value) => value !== null), ...more])], always: own.length > 0 && !own.includes(null) && d.chance(0.8) };
+      })];
+    })) as SitePack["recordsValues"];
+    let declared = 0;
+    for (let i = 0; i < 4 * QUESTIONS; i++) {
+      const recordsValues = d.chance(0.2) ? pack.recordsValues : declaration(), tube = d.pick(inUse);
+      const group = () => ({
+        types: d.chance(0.5) ? [code(d.pick(store.wider.get(tube.type)!.codes))] : [code(tube.type), code(d.pick(kindsAndWider))],
+        ...Object.fromEntries(d.some(LISTED, 0.6).map((field) => [field, listed(d, LISTED_VALUES[field] as readonly string[], tube[recordedAs[field]])])),
+      });
+      const query = valid({ version: 5, intendedUse: [d.pick(["academic-research", "commercial-research"])], specimenGroups: d.chance(0.3) ? [group(), group()] : [group()] });
+      // Everything counts as recorded, so that a hospital without one of the three still checks it.
+      const all = { ...pack, capabilities: [...new Set([...pack.capabilities, "tube-type", "preservation", "tissue-status"] as const)], recordsValues };
+      if (expectedStatus(store, all, query) !== "counted") continue;
+      const { exact } = await exactly(await Site.open(db, all, privacy), query), patients = count(store, all, query);
+      assert.equal(exact ?? 0, patients, `declared ${JSON.stringify(recordsValues)}, seed ${SEED}, ${JSON.stringify(query)}`);
+      if (patients > 0) declared++;
+    }
+    t.diagnostic(`${declared} questions found somebody whatever the hospital declared`);
+
     // The first and last years a hospital has specimens from, where a limit starts or stops ruling anything out.
     const tubes = store.people.flatMap((p) => p.tubes).filter((tube) => tube.inStock), last = new Date().getUTCFullYear();
     for (const year of [...(pack.collectingSince ? [pack.collectingSince - 1, pack.collectingSince, pack.collectingSince + 1] : []), last - 1, last, last + 1]) for (const range of [{ from: year }, { under: year }]) {

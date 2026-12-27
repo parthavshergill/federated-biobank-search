@@ -20,7 +20,20 @@
       { "system": "SNOMED", "code": "431855005" }, { "system": "SNOMED", "code": "431856006" }, { "system": "SNOMED", "code": "433144002" }, { "system": "SNOMED", "code": "431857002" }, { "system": "SNOMED", "code": "433146000" }
     ]
   },
-  "recordsValues": { "preservations": ["frozen", "formalin-fixed", "dried"], "tissueStatuses": ["tumor", "normal-adjacent", "affected"] },
+  "recordsValues": {
+    "tubeTypes": [
+      { "specimenTypes": [{ "system": "SNOMED", "code": "119364003" }], "values": ["clot-activator"] },
+      { "specimenTypes": [{ "system": "SNOMED", "code": "258580003" }, { "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "258587000" }], "values": ["edta", "heparin", "citrate"] }
+    ],
+    "preservations": [
+      { "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }], "values": ["frozen", "formalin-fixed"], "always": true },
+      { "values": ["frozen", "dried"] }
+    ],
+    "tissueStatuses": [
+      { "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }], "values": ["tumor", "normal-adjacent", "affected"] },
+      { "values": [] }
+    ]
+  },
   "terms": [
     { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }], "priceUsd": 400, "per": "patient", "turnaroundDays": 60, "permittedUses": ["academic-research", "commercial-research", "ai-training"] }
   ],
