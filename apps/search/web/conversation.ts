@@ -1,6 +1,7 @@
 import { useChat } from "@ai-sdk/react";
 import type { Query } from "@fbs/contracts";
 import { DefaultChatTransport } from "ai/ui";
+import type { View } from "../src/view.ts";
 import type { Answer, Asked as Sent, Reading, SearchMessage, Turn } from "../src/agent.ts";
 
 /** One query to the hospitals and what they said. */
@@ -18,7 +19,7 @@ export interface Entry {
   /** The assistant's thoughts and tool calls, in the order they came. */
   steps: SearchMessage["parts"];
   literature?: Reading;
-  view?: Extract<SearchMessage["parts"][number], { type: "tool-show_page"; state: "output-available" }>["output"];
+  view?: View;
   asked: Asked[];
   answer?: Answer;
   error?: string;

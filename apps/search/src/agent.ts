@@ -1,12 +1,11 @@
 import { Query, summarize, tubesPerPatient, type Clock, type Concept, type QueryResult } from "@fbs/contracts";
-import type { Spec } from "@json-render/core";
 import { createUIMessageStream, tool, type InferUIMessageChunk, type ModelMessage, type UIMessage, type UIMessageChunk } from "ai";
 import { z } from "zod";
 import { problems, reason, render, shortName, type Search } from "./answer.ts";
 import { Finding, findEvidence } from "./evidence.ts";
 import { paperUrl, type Literature } from "./literature.ts";
 import { breakdownTable, catalogue, fitting, offer, type BreakdownTable, type Catalogue, type SiteOffer } from "./offer.ts";
-import { digits, pieceList, saidAmount, toSpec, View, viewProblems } from "./view.ts";
+import { digits, pieceList, saidAmount, View, viewProblems } from "./view.ts";
 import type { HubClient } from "./hub-client.ts";
 import { converse, Declined, type Model } from "./model.ts";
 import { BODY_SITES, describe, EVENTS, fields, SPECIMEN_TYPES, specimenName, unknownCodes, type Field } from "./vocabulary.ts";
@@ -68,7 +67,7 @@ export interface Answer { html: string; options: { search: number; label: string
 export type SearchMessage = UIMessage<
   { literature?: boolean; query?: Query; change?: { of: string; text: string } },
   { answer: Answer; error: string },
-  { find_literature: { input: unknown; output: Reading }; show_page: { input: unknown; output: { spec: Spec } }; search_hospitals: { input: unknown; output: Asked } }
+  { find_literature: { input: unknown; output: Reading }; show_page: { input: unknown; output: View }; search_hospitals: { input: unknown; output: Asked } }
 >;
 type Chunk = InferUIMessageChunk<SearchMessage>;
 
@@ -344,7 +343,7 @@ async function* answer({ hub, model, literature, clock }: SearchConfig, history:
       const wrong = viewProblems(input, { queries, findings: findings.length, asked, text: (text) => problems(text, searches, words, offers, findings) });
       if (wrong.length > 0) throw new Error(`The page can't be shown. Send it again with these fixed, and don't repeat queries that were answered${refused.has(toolCallId) ? ". A search sent with it was refused too, so fix that first" : ""}:\n${wrong.join("\n")}`);
       view = input;
-      return { spec: toSpec({ pieces: input.pieces.map((p) => (p.type === "Text" ? { ...p, props: { text: render(p.props.text, searches, offers, findings) } } : p)) }) };
+      return { pieces: input.pieces.map((p) => (p.type === "Text" ? { ...p, props: { text: render(p.props.text, searches, offers, findings) } } : p)) };
     },
     toModelOutput: () => ({ type: "text", value: "Shown." }),
   });

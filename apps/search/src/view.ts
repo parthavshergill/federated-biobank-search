@@ -1,5 +1,3 @@
-import { defineCatalog, validateSpec, type Spec } from "@json-render/core";
-import { schema } from "@json-render/react/schema";
 import { Query } from "@fbs/contracts";
 import { z } from "zod";
 import { covers } from "./vocabulary.ts";
@@ -50,10 +48,7 @@ const PIECES = {
 type Name = keyof typeof PIECES;
 
 const piece = <N extends Name>(type: N) => z.strictObject({ id: Id, type: z.literal(type), props: PIECES[type].props as (typeof PIECES)[N]["props"], children: z.array(Id).max(8) });
-/**
- * A page as the model writes it. json-render's own schema leaves the props open, lets any of them be an
- * expression and adds actions of its own, so the model gets this stricter one, and code turns it into a spec.
- */
+/** A page as the model arranges it. */
 export const View = z.strictObject({
   pieces: z.array(z.discriminatedUnion("type", [
     piece("Stack"), piece("Columns"), piece("Text"), piece("Hospitals"), piece("Compare"), piece("Funnel"), piece("Need"), piece("Breakdown"), piece("TryLimit"), piece("Design"), piece("Papers"), piece("Button"),
@@ -61,34 +56,10 @@ export const View = z.strictObject({
 });
 export type View = z.infer<typeof View>;
 
-export const catalog = defineCatalog(schema, {
-  components: Object.fromEntries(Object.entries(PIECES).map(([name, { holds, props, description }]) => [
-    // A button's action goes into "on", where json-render expects it.
-    name, { props: name === "Button" ? z.strictObject({ label: z.string() }) : props, description, ...(holds && { slots: ["default"] }), ...(name === "Button" && { events: ["press"] }) },
-  ])) as { [N in Name]: { props: N extends "Button" ? z.ZodObject<{ label: z.ZodString }> : (typeof PIECES)[N]["props"]; description: string; slots?: string[]; events?: string[] } },
-  actions: {
-    ask: { params: z.strictObject({ question: z.string() }), description: "Ask the assistant." },
-    change: { params: z.strictObject({ search: z.int(), path: z.string(), value: Value }), description: "Run a search again with one field changed." },
-  },
-});
-
 export const pieceList = Object.entries(PIECES).map(([name, { description }]) => `- ${name}: ${description}`).join("\n");
 
 /** What a change does, from the change itself, so that a button can't promise something else. */
 export const changeName = (path: string, value: z.infer<typeof Value>) => (value === null ? `Without ${path}` : `${path}: ${value}`);
-
-/** The page as json-render draws it. */
-export function toSpec({ pieces }: View): Spec {
-  return {
-    root: pieces[0]!.id,
-    elements: Object.fromEntries(pieces.map(({ id, type, props, children }) => {
-      if (type !== "Button") return [id, { type, props, children }];
-      const { press } = props;
-      const [label, params] = press.name === "ask" ? [press.label, { question: press.question }] : [changeName(press.path, press.value), { search: press.search, path: press.path, value: press.value }];
-      return [id, { type, props: { label }, children, on: { press: { action: press.name, params } } }];
-    })),
-  };
-}
 
 type Tree = { [key: string]: unknown } | unknown[];
 /** The query with one value put in or, with null, taken out. Undefined if the result can't be asked. */
@@ -181,12 +152,10 @@ export function viewProblems(view: View, { queries, findings, asked, text }: Kno
   // Every piece but the first held once, and none held by itself further down, makes a tree.
   if (new Set(held).size < held.length || held.includes(ids[0]!)) wrong.push("Each piece can stand in one place only, and the first in none.");
   for (const { id, type, children } of pieces) if (!PIECES[type].holds && children.length > 0) wrong.push(`${id} is a ${type}, which can't hold pieces.`);
+  wrong.push(...held.filter((id) => !ids.includes(id)).map((id) => `There is no piece ${id}.`));
   const reached = new Set<string>(), walk = (id: string) => { if (!reached.has(id)) { reached.add(id); pieces.find((p) => p.id === id)?.children.forEach(walk); } };
   walk(ids[0]!);
   if (wrong.length === 0 && ids.some((id) => !reached.has(id))) wrong.push(`Nothing holds ${ids.filter((id) => !reached.has(id)).join(", ")}.`);
-  const spec = toSpec(view), checked = catalog.validate(spec);
-  if (!checked.success) wrong.push(z.prettifyError(checked.error!));
-  wrong.push(...validateSpec(spec).issues.filter((i) => i.severity === "error").map((i) => i.message));
 
   const search = (n: number) => { if (!queries[n - 1]) wrong.push(`There is no search ${n}.`); return queries[n - 1]; };
   const limits = new Set(pieces.flatMap((p) => (p.type === "TryLimit" ? [`${p.props.search} ${p.props.path}`] : [])));

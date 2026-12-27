@@ -36,9 +36,9 @@ function Raw({ asked, busy, onRun }: { asked: Asked; busy: boolean; onRun(query:
 }
 
 /** The searches a page names, in order. In a funnel the last one is where it leads. */
-const restsOn = ({ view }: Entry) => Object.values(view?.spec.elements ?? {}).flatMap(({ type, props }) => {
-  const { search, searches } = props as { search?: number; searches?: number[] };
-  return search ? [search] : type === "Funnel" ? searches!.toReversed() : searches ?? [];
+const restsOn = ({ view }: Entry) => (view?.pieces ?? []).flatMap(({ type, props }) => {
+  const { search, searches = [] } = props as { search?: number; searches?: number[] };
+  return search ? [search] : type === "Funnel" ? searches.toReversed() : searches;
 });
 
 export function Result({ entry, entries, first, busy, full, onAsk, onChange }: {

@@ -259,9 +259,10 @@ tool takes no input. So no count can reach a search term. Each finding needs a q
 in the abstract, and its link comes from PubMed's record, so a paper can't be made up. PubMed is free
 and keeps the terms as short keywords. Claude's own web search cites whole web pages and costs a fee per search.
 
-**React and Vite, and no more.** The page has one component for each kind of event the server sends. A library that
-lets the model lay out the screen would be larger than the page and give up the fixed, checked results.
-Nor is the answer streamed word by word, because every figure in it is checked first.
+**The model arranges the page, code draws it.** The model picks from twelve pieces, such as a funnel, a comparison or a
+study design, and puts them in order. A piece only names a search or a finding, and code fills in every figure. Code also checks
+the arrangement before it is shown. json-render did the same with a library, but its open format needed a stricter
+one on top, and it made the page larger. The answer isn't streamed word by word, because every figure in it is checked first.
 
 **The AI SDK runs the agent.** It calls the model, runs the tools, repeats, and streams each step to the page, inside the
 Worker and straight to Claude's API. Anthropic's hosted sessions keep the conversation until it is deleted, which rules out zero

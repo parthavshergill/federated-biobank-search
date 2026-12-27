@@ -1,7 +1,6 @@
-import { defineRegistry, JSONUIProvider, Renderer } from "@json-render/react";
 import { tubesPerPatient, type Query } from "@fbs/contracts";
 import { createContext, useContext, type CSSProperties, type ReactNode } from "react";
-import { catalog, change, changeName } from "../src/view.ts";
+import { change, changeName, type Choice, type View } from "../src/view.ts";
 import type { Asked, Entry } from "./conversation.ts";
 import { about, amount, available, countsPeople, needsPeople, number, total, usd, waiting, wantsSets, type Site } from "./words.ts";
 
@@ -97,7 +96,7 @@ const same = (a: unknown, b: unknown) => {
   return JSON.stringify(a, sorted) === JSON.stringify(b, sorted);
 };
 interface Limit { search: number; path: string; values: (string | number | boolean | null)[] }
-const limitsOf = ({ view }: Entry) => Object.values(view?.spec.elements ?? {}).flatMap((e) => (e.type === "TryLimit" ? [e.props as unknown as Limit] : []));
+const limitsOf = ({ view }: Entry) => (view?.pieces ?? []).flatMap((e) => (e.type === "TryLimit" ? [e.props] : []));
 const rowsOf = ({ path, values }: Limit, from?: Asked) => (from ? values.map((value) => ({ value, query: change(from.search.query, path, value) })) : []);
 
 /** After someone tries another limit on a search, the pieces about it show that one. */
@@ -245,61 +244,70 @@ const PaperLink = ({ finding }: { finding: Finding }) => <a href={finding.url} t
 /** Several findings can come from one paper. */
 const unique = (findings: Finding[]) => findings.filter((f, i) => findings.findIndex((g) => g.url === f.url) === i);
 
-const { registry } = defineRegistry(catalog, {
-  components: {
-    Stack: ({ children }) => <div className="stack">{children}</div>,
-    Columns: ({ children }) => <div className="columns">{children}</div>,
-    Text: ({ props }) => <Written className="text" html={props.text} />,
-    Hospitals: ({ props }) => <Hospitals {...props} titled={usePage().entry.asked.length > 1} />,
-    Compare: ({ props }) => <Compare numbers={props.searches} />,
-    Funnel: ({ props }) => <Funnel numbers={props.searches} />,
-    Need: ({ props }) => <Need {...props} />,
-    Breakdown: ({ props }) => <Breakdown {...props} />,
-    TryLimit: ({ props }) => <TryLimit {...props} />,
-    Design: ({ props }) => {
-      const { findings } = usePage();
-      return (
-        <table className="design">
-          <thead><tr><th scope="col" colSpan={2}>Study design</th><th scope="col">Why</th></tr></thead>
-          <tbody>{props.choices.map(({ topic, choice, why, papers, checkedBy }, i, all) => (
-            <tr key={choice}>
-              <th scope="row">{all[i - 1]?.topic !== topic && topic}</th>
-              <td>{choice}{!checkedBy && <div className="muted small">Ask the hospital. We can't search on this.</div>}</td>
-              <td>{why}{unique(papers.flatMap((n) => findings.get(n) ?? [])).map((f, j) => <span key={f.number}>{j ? ", " : " "}<PaperLink finding={f} /></span>)}</td>
-            </tr>
-          ))}</tbody>
-        </table>
-      );
-    },
-    Papers: ({ props }) => {
-      const { findings } = usePage();
-      return (
-        <details><summary>Show what the papers say</summary><table className="papers">
-          <thead><tr><th scope="col">What papers found</th><th scope="col">Quote from the abstract</th></tr></thead>
-          <tbody>{props.findings.flatMap((n) => findings.get(n) ?? []).map((f) => <tr key={f.number}><td>{f.claim} <PaperLink finding={f} /><span className="muted small">, {f.paper.journal}</span></td><td className="quote">“{f.quote}”</td></tr>)}</tbody>
-        </table></details>
-      );
-    },
-    Button: ({ props, emit }) => <button type="button" className="plain" disabled={usePage().busy} onClick={() => emit("press")}>{props.label}</button>,
-  },
-  actions: { ask: async () => {}, change: async () => {} },
-});
+function Design({ choices }: { choices: Choice[] }) {
+  const { findings } = usePage();
+  return (
+    <table className="design">
+      <thead><tr><th scope="col" colSpan={2}>Study design</th><th scope="col">Why</th></tr></thead>
+      <tbody>{choices.map(({ topic, choice, why, papers, checkedBy }, i, all) => (
+        <tr key={choice}>
+          <th scope="row">{all[i - 1]?.topic !== topic && topic}</th>
+          <td>{choice}{!checkedBy && <div className="muted small">Ask the hospital. We can't search on this.</div>}</td>
+          <td>{why}{unique(papers.flatMap((n) => findings.get(n) ?? [])).map((f, j) => <span key={f.number}>{j ? ", " : " "}<PaperLink finding={f} /></span>)}</td>
+        </tr>
+      ))}</tbody>
+    </table>
+  );
+}
+
+function Papers({ numbers }: { numbers: number[] }) {
+  const { findings } = usePage();
+  return (
+    <details><summary>Show what the papers say</summary><table className="papers">
+      <thead><tr><th scope="col">What papers found</th><th scope="col">Quote from the abstract</th></tr></thead>
+      <tbody>{numbers.flatMap((n) => findings.get(n) ?? []).map((f) => <tr key={f.number}><td>{f.claim} <PaperLink finding={f} /><span className="muted small">, {f.paper.journal}</span></td><td className="quote">“{f.quote}”</td></tr>)}</tbody>
+    </table></details>
+  );
+}
+
+type Piece = View["pieces"][number];
+
+function Press({ press }: Extract<Piece, { type: "Button" }>["props"]) {
+  const { searches, busy, onAsk, onChange } = usePage();
+  const act = () => {
+    if (press.name === "ask") return onAsk(press.question);
+    const from = searches.get(press.search), query = from && change(from.search.query, press.path, press.value);
+    if (query) onChange(query, changeName(press.path, press.value));
+  };
+  return <button type="button" className="plain" disabled={busy} onClick={act}>{press.name === "ask" ? press.label : changeName(press.path, press.value)}</button>;
+}
+
+/** Draws one piece, and those it holds. The server has checked that they form a tree. */
+function Draw({ piece, pieces }: { piece: Piece; pieces: Piece[] }): ReactNode {
+  const { entry } = usePage();
+  const held = piece.children.map((id) => <Draw key={id} piece={pieces.find((p) => p.id === id)!} pieces={pieces} />);
+  switch (piece.type) {
+    case "Stack": return <div className="stack">{held}</div>;
+    case "Columns": return <div className="columns">{held}</div>;
+    case "Text": return <Written className="text" html={piece.props.text} />;
+    case "Hospitals": return <Hospitals {...piece.props} titled={entry.asked.length > 1} />;
+    case "Compare": return <Compare numbers={piece.props.searches} />;
+    case "Funnel": return <Funnel numbers={piece.props.searches} />;
+    case "Need": return <Need {...piece.props} />;
+    case "Breakdown": return <Breakdown {...piece.props} />;
+    case "TryLimit": return <TryLimit {...piece.props} />;
+    case "Design": return <Design {...piece.props} />;
+    case "Papers": return <Papers numbers={piece.props.findings} />;
+    case "Button": return <Press {...piece.props} />;
+  }
+}
 
 /** The page as the model arranged it. Without one, a plain page of the same pieces. */
 export function Pieces({ page, children }: { page: Page; children?: ReactNode }) {
-  const { entry, searches, onAsk, onChange } = page;
-  const asked = entry.asked.filter((a) => !a.change).map((a) => a.search.number), one = asked[0];
-  const handlers = {
-    ask: (params: Record<string, unknown>) => onAsk(String(params["question"])),
-    change: (params: Record<string, unknown>) => {
-      const { search, path, value } = params as { search: number; path: string; value: string | number | boolean | null };
-      const query = searches.get(search) && change(searches.get(search)!.search.query, path, value);
-      if (query) onChange(query, changeName(path, value));
-    },
-  };
+  const { view, asked: all } = page.entry, asked = all.filter((a) => !a.change).map((a) => a.search.number), one = asked[0];
   return (
     <PageContext value={page}>
-      {entry.view ? <JSONUIProvider key={JSON.stringify(entry.view.spec)} registry={registry} handlers={handlers}><Renderer spec={entry.view.spec} registry={registry} /></JSONUIProvider>
+      {view ? <Draw piece={view.pieces[0]!} pieces={view.pieces} />
         : asked.length > 1 ? <Compare numbers={asked} /> : one && <Hospitals search={one} columns={["patients", "price", "shipping"]} />}
       {children}
     </PageContext>
