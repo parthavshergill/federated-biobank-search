@@ -2,6 +2,7 @@ import { tubesPerPatient, type Query } from "@fbs/contracts";
 import { createContext, useContext, type CSSProperties, type ReactNode } from "react";
 import { change, changeName, type Choice, type View } from "../src/view.ts";
 import type { Asked, Entry } from "./conversation.ts";
+import { Path } from "./path.tsx";
 import { about, amount, available, countsPeople, needsPeople, number, total, usd, waiting, wantsSets, type Site } from "./words.ts";
 
 type Finding = Extract<NonNullable<Entry["literature"]>, { state: "done" }>["findings"][number];
@@ -19,14 +20,14 @@ interface Page {
   onChange(query: Query, text: string): void;
   onAsk(text: string): void;
 }
-const PageContext = createContext<Page | undefined>(undefined);
+export const PageContext = createContext<Page | undefined>(undefined);
 const usePage = () => useContext(PageContext)!;
 
 /** Built by the server, which escapes everything the model wrote. */
 export const Written = ({ html, className }: { html: string; className?: string }) => <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
 
 const nameOf = (asked: Asked, entry: Entry) => asked.change ?? (asked.search.label || entry.title);
-const unitOf = (asked: Asked, people = false) => (people ? "Patients" : wantsSets(asked) ? "Complete sets available" : countsPeople(asked) ? "Patients" : "Specimens available");
+const unitOf = (asked: Asked, people = false) => (people ? "Patients" : wantsSets(asked) ? "Sets available" : countsPeople(asked) ? "Patients" : "Specimens available");
 const Waiting = () => <p className="run">Asking the hospitals</p>;
 
 /** What a hospital has at most, when it can't check every condition. */
@@ -82,7 +83,7 @@ export function Compare({ numbers }: { numbers: number[] }) {
             return <td key={a.search.number} id={`s${a.search.number}-total`} className={fill(a)}>{!a.sites?.result.complete ? "" : t.sites === 0 ? "No count" : amount(t, people)}</td>;
           })}</tr>
           {numbers.some((n) => tradeoffs.has(n)) && <tr className="tradeoff"><td />{asked.map((a) => (
-            <td key={a.search.number} className={fill(a)}>{answer!.suggested === a.search.number && <strong>We suggest this one</strong>}<Written html={tradeoffs.get(a.search.number) ?? ""} /></td>
+            <td key={a.search.number} className={fill(a)}>{answer!.suggested === a.search.number && <strong>Suggested</strong>}<Written html={tradeoffs.get(a.search.number) ?? ""} /></td>
           ))}</tr>}
         </tbody>
       </table>
@@ -122,8 +123,8 @@ export function Hospitals({ search, columns, titled }: { search: number; columns
         <thead><tr>
           <th scope="col">Hospital</th><th scope="col" className="num">{unitOf(asked)}</th>
           {people && <th scope="col" className="num">Patients</th>}
-          {show.has("price") && <th scope="col" className="num">{sets ? "Price per set" : "Price each"}</th>}
-          {show.has("shipping") && <th scope="col" className="num">Ships in</th>}
+          {show.has("price") && <th scope="col" className="num">{sets ? "Price per set" : "Price"}</th>}
+          {show.has("shipping") && <th scope="col" className="num">Turnaround</th>}
         </tr></thead>
         <tbody>{result.sites.map((site) => {
           const offer = rows.find((r) => r.siteId === site.siteId)?.offer;
@@ -153,8 +154,8 @@ const SHADES = ["var(--ink)", "#77777f", "#b9b9c0"];
 /** Which hospital a part of a bar stands for. */
 const Key = ({ sites, shown }: { sites: Site[]; shown(site: Site): number | undefined | boolean }) => <p className="key small">{sites.map((s, i) => !shown(s) ? null : <span key={s.siteId}><i style={{ background: SHADES[i % SHADES.length] }} />{s.name}</span>)}</p>;
 
-/** One bar for each search, split by hospital, so the drop from bar to bar is what a limit costs. */
-function Funnel({ numbers }: { numbers: number[] }) {
+/** One bar for each search, split by hospital, so each bar is what remains after one more limit. */
+export function Funnel({ numbers }: { numbers: number[] }) {
   const { entry, searches, chosen, onChoose } = usePage();
   const asked = numbers.flatMap((n) => searches.get(n) ?? []), sites = asked.find((a) => a.sites)?.sites?.result.sites ?? [];
   if (asked.length === 0) return <Waiting />;
@@ -167,7 +168,7 @@ function Funnel({ numbers }: { numbers: number[] }) {
         return (
           <li key={a.search.number} id={`s${a.search.number}-total`} className={a.search.number === chosen ? "chosen" : undefined}>
             <button type="button" aria-pressed={a.search.number === chosen} onClick={() => onChoose(a.search.number)}>
-              <span>{nameOf(a, entry)}</span>
+              <span><Path text={nameOf(a, entry)} /></span>
               <b>{!a.sites?.result.complete ? <span className="run">Searching</span> : t.sites === 0 ? "No count" : `${amount(t, people)} ${sets ? "sets" : people ? "patients" : "specimens"}`}</b>
               <span className="bar">{sites.map((site, i) => {
                 const found = a.sites?.result.sites.find((s) => s.siteId === site.siteId), n = found && available(a, found, people);
@@ -248,7 +249,7 @@ function Design({ choices }: { choices: Choice[] }) {
   const { findings } = usePage();
   return (
     <table className="design">
-      <thead><tr><th scope="col" colSpan={2}>Study design</th><th scope="col">Why</th></tr></thead>
+      <thead><tr><th scope="col" colSpan={2}>Design</th><th scope="col">Rationale</th></tr></thead>
       <tbody>{choices.map(({ topic, choice, why, papers, checkedBy }, i, all) => (
         <tr key={choice}>
           <th scope="row">{all[i - 1]?.topic !== topic && topic}</th>
@@ -263,8 +264,8 @@ function Design({ choices }: { choices: Choice[] }) {
 function Papers({ numbers }: { numbers: number[] }) {
   const { findings } = usePage();
   return (
-    <details><summary>Show what the papers say</summary><table className="papers">
-      <thead><tr><th scope="col">What papers found</th><th scope="col">Quote from the abstract</th></tr></thead>
+    <details><summary>Evidence</summary><table className="papers">
+      <thead><tr><th scope="col">Finding</th><th scope="col">Quote</th></tr></thead>
       <tbody>{numbers.flatMap((n) => findings.get(n) ?? []).map((f) => <tr key={f.number}><td>{f.claim} <PaperLink finding={f} /><span className="muted small">, {f.paper.journal}</span></td><td className="quote">“{f.quote}”</td></tr>)}</tbody>
     </table></details>
   );
@@ -303,13 +304,10 @@ function Draw({ piece, pieces }: { piece: Piece; pieces: Piece[] }): ReactNode {
 }
 
 /** The page as the model arranged it. Without one, a plain page of the same pieces. */
-export function Pieces({ page, children }: { page: Page; children?: ReactNode }) {
-  const { view, asked: all } = page.entry, asked = all.filter((a) => !a.change).map((a) => a.search.number), one = asked[0];
+export function Pieces() {
+  const { view, asked: all } = usePage().entry, asked = all.filter((a) => !a.change).map((a) => a.search.number), one = asked[0];
   return (
-    <PageContext value={page}>
-      {view ? <Draw piece={view.pieces[0]!} pieces={view.pieces} />
-        : asked.length > 1 ? <Compare numbers={asked} /> : one && <Hospitals search={one} columns={["patients", "price", "shipping"]} />}
-      {children}
-    </PageContext>
+    view ? <Draw piece={view.pieces[0]!} pieces={view.pieces} />
+      : asked.length > 1 ? <Compare numbers={asked} /> : one && <Hospitals search={one} columns={["patients", "price", "shipping"]} />
   );
 }

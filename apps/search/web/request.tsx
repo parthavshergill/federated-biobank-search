@@ -78,7 +78,7 @@ export function RequestCard({ asked: { search, sites }, need, name, uncounted }:
         </table>
         <Cost lines={lines} total={state.saved.estimateUsd} />
         <p className="small muted">We haven't ordered or charged anything.</p>
-        <button type="button" className="link" onClick={() => setState({})}>Change and save again</button>
+        <button type="button" className="link" onClick={() => setState({})}>Edit</button>
       </aside>
     );
   }
@@ -108,7 +108,7 @@ export function RequestCard({ asked: { search, sites }, need, name, uncounted }:
         })}</tbody>
       </table>}
       <Cost lines={lines} total={total} />
-      <button type="button" className="main" disabled={everyone === 0 || state.saving} onClick={() => void save()}>Save request</button>
+      <button type="button" className="main" disabled={everyone === 0 || state.saving} onClick={() => void save()}>Save</button>
       {state.problem && <p className="failed small" role="alert">{state.problem}</p>}
       <p className="small muted">We won't order or charge anything yet.</p>
     </aside>

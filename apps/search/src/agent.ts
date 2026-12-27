@@ -5,7 +5,7 @@ import { problems, reason, render, shortName, type Search } from "./answer.ts";
 import { Finding, findEvidence } from "./evidence.ts";
 import { paperUrl, type Literature } from "./literature.ts";
 import { breakdownTable, catalogue, fitting, offer, type BreakdownTable, type Catalogue, type SiteOffer } from "./offer.ts";
-import { digits, pieceList, saidAmount, View, viewProblems } from "./view.ts";
+import { funnel, digits, pieceList, saidAmount, View, viewProblems } from "./view.ts";
 import type { HubClient } from "./hub-client.ts";
 import { converse, Declined, type Model } from "./model.ts";
 import { BODY_SITES, describe, EVENTS, fields, SPECIMEN_TYPES, specimenName, unknownCodes, type Field } from "./vocabulary.ts";
@@ -15,6 +15,8 @@ const WAIT_MS = 40_000;
 const POLL_MS = 300;
 const MAX_SEARCHES = 6;
 const MAX_TURNS = 10;
+/** An answer longer than this goes back once to be shortened. The model is asked for 60. */
+const MAX_WORDS = 80;
 const LOST = "An earlier result is no longer there. Please start a new search.";
 
 /** How many the researcher said they need. */
@@ -65,7 +67,7 @@ export interface Answer { html: string; options: { search: number; label: string
 
 /** What the page is sent: thoughts and tool calls as they happen, then an answer or an error. */
 export type SearchMessage = UIMessage<
-  { literature?: boolean; query?: Query; change?: { of: string; text: string } },
+  { literature?: boolean; query?: Query; change?: { of: string; text: string }; /** The search to count one condition at a time. */ funnel?: number },
   { answer: Answer; error: string },
   { find_literature: { input: unknown; output: Reading }; show_page: { input: unknown; output: View }; search_hospitals: { input: unknown; output: Asked } }
 >;
@@ -80,7 +82,7 @@ const SearchCall = z.strictObject({
 
 /** The model's last message. The page draws everything else. */
 const Closing = z.strictObject({
-  answer: z.string().describe("One to three short sentences of markdown, or one short question back."),
+  answer: z.string().describe("Two short sentences of markdown, three at most, and no more than 60 words. Or one short question back."),
   options: z.array(Option).describe("Two or more searches worth weighing against each other. Otherwise empty."),
   suggested: z.int().nullable().describe("The number of the search in options that fits the goal best, or null."),
   next: z.array(z.string()).describe("Up to three short follow-ups, written as the researcher would type them."),
@@ -172,7 +174,7 @@ Some analyses and data can be ordered with specimens at extra cost. Mention an a
 # Writing the answer
 The page you arranged is already there, with every count in it. Don't repeat them. Your last message is JSON.
 
-"answer" says what the researcher should take from the results. They think in physical specimens they can get, so lead with how many are available and where, and give patients second, or leave them out when each gives one specimen, because the number is the same. For a query with several specimen groups, lead with patients instead, as people with a complete set. For a plain request, write one or two short sentences, at most about 40 words: what the counts mean, then the one limit that matters most, if there is one. For a goal, write up to three sentences, at most about 70 words: whether the available specimens make the study feasible and with which option, what the evidence-based limits cost, and what they still have to confirm. If they said how many they need, or a finding shows how many similar studies used, say whether the counts look sufficient. Take a position where the evidence allows one. Say which limit to loosen only if one of your searches shows what that adds. Don't describe the search, list the hospitals one by one, or end with an offer or a question. No headings, tables, lists, HTML or links. If the researcher asks something that needs no search, answer it as briefly.
+"answer" says what the researcher should take from the results. They think in physical specimens they can get, so lead with how many are available and where, and give patients second, or leave them out when each gives one specimen, because the number is the same. For a query with several specimen groups, lead with patients instead, as people with a complete set. For a plain request, write one or two short sentences, at most about 40 words: what the counts mean, then the one limit that matters most, if there is one. For a goal, write two or three sentences, at most 60 words: whether the available specimens make the study feasible and with which option, then the one thing that most limits that, or that they still have to confirm. If they said how many they need, or a finding shows how many similar studies used, say whether the counts look sufficient. Take a position where the evidence allows one. Say which limit to loosen only if one of your searches shows what that adds. The page already shows the design, its papers, each trade-off, and why each hospital gave no count, so leave those out unless they change your conclusion. What a figure you cite leaves unchecked always stays, in the same sentence as the figure. Don't describe the search, go through the hospitals one by one, or end with an offer or a question. No headings, tables, lists, HTML or links. If the researcher asks something that needs no search, answer it as briefly.
 
 "options" sets two or more of this question's searches side by side, when the researcher has a real choice between them, such as strict handling or more patients. The page adds the counts. In "tradeoff", say what they gain and give up. Put the number of the option that fits the goal best in "suggested", or null if it is a close call. A comparison group is not an option. They stand under a Compare piece and are about its searches, so with no Compare on the page leave "options" empty.
 
@@ -184,7 +186,7 @@ Never type a figure. Write a reference and the page puts in the figure with its 
 - [[paper.2]] for the second finding, which reads like "Meddeb 2019" and links to the paper. Put it in brackets after the statement it supports.
 The first part of a hospital reference is the search number. Numbers run on through the conversation, and earlier results can still be cited. You can describe a breakdown in words and name its groups, such as 60 to 69, but its counts can't be cited. Search again only if the new question needs it.
 
-Do not write percentages, differences or sums, because they can't be cited. You may repeat a number from a finding's quote, next to its reference, but never mix it up with a hospital's count. Write small numbers of things, such as three hospitals, as words. You may repeat a number the researcher used or one from a query, such as an age limit. Check every statement about a hospital against its status: only "answered" is a count. "too-few" means the hospital has fewer than about 20 matching patients, possibly none, and won't say which, so call it "too few to show" and never "none". "indeterminate" means the hospital can't check every condition, and "undetermined" lists which: it doesn't record them, or records them in another unit. "upTo" is its count without those conditions, or with the wider codes in "usedInstead", so the hospital has about that many at most, and possibly none. Say what it couldn't check whenever you mention it. If "upTo" is null, nothing is known about how many it has. A reference to its patients or specimens gives the upper limit and reads like "up to ≈340". The total leaves these hospitals out. If a wider code would let more hospitals answer, put that search in "next". "declined" with "intended-use" means the hospital doesn't offer these specimen types for that use, whoever the patients are. If you assumed the use that it declined, say so in the answer, because the researcher can change it. Hospitals add a little random noise to every count and round it to the nearest 10, so counts are approximate. The page writes ≈ before each one, so don't write "about" before a reference, and don't read anything into small differences. A patient count can be off by about 10, and a specimen count by that times the tubes per patient.
+Do not write percentages, differences or sums, because they can't be cited. You may repeat a number from a finding's quote, next to its reference, but never mix it up with a hospital's count. Write small numbers of things, such as three hospitals, as words. You may repeat a number the researcher used or one from a query, such as an age limit. Check every statement about a hospital against its status: only "answered" is a count. "too-few" means the hospital has fewer than about 20 matching patients, possibly none, and won't say which, so call it "too few to show" and never "none". "indeterminate" means the hospital can't check every condition, and "undetermined" lists which: it doesn't record them, or records them in another unit. "upTo" is its count without those conditions, or with the wider codes in "usedInstead", so the hospital has about that many at most, and possibly none. Say what it couldn't check whenever you mention it. If "upTo" is null, nothing is known about how many it has. A reference to its patients or specimens gives the upper limit and reads like "up to ≈340". The total leaves these hospitals out. If a wider code would let more hospitals answer, put that search in "next". "declined" with "intended-use" means the hospital doesn't offer these specimen types for that use, whoever the patients are. If you assumed the use that it declined, say so in the answer in a few words, because the researcher can change it. Hospitals add a little random noise to every count and round it to the nearest 10, so counts are approximate. The page writes ≈ before each one, so don't write "about" before a reference, and don't read anything into small differences. A patient count can be off by about 10, and a specimen count by that times the tubes per patient.
 
 Write everything the researcher reads in plain words and the active voice, with a person or hospital as the subject: "Two hospitals have plasma from before treatment", not "Plasma from before treatment was found at two hospitals". Avoid stacked nouns, inverted clauses, colons and dashes.
 
@@ -247,8 +249,7 @@ const INTERNAL = /\[\[|[a-z]_[a-z]|\b[a-z]{3,}[A-Z][a-z]/;
 /**
  * Passes on thoughts and tool results. The model's own text and tool inputs stay here,
  * because the page may show them only once they are checked. Thoughts go out sentence by
- * sentence, without those that name our
- * internals or a figure the model could have made up.
+ * sentence, without those that name our internals or a figure the model could have made up.
  */
 async function* shown<T>(chunks: AsyncGenerator<UIMessageChunk, T>, safe: (sentence: string) => boolean): AsyncGenerator<Chunk, T> {
   let rest = "";
@@ -296,7 +297,7 @@ async function* answer({ hub, model, literature, clock }: SearchConfig, history:
   const asked = [...history.map((t) => t.question), question];
   // "Two hundred" may come back as 200.
   const userText = [...asked, ...asked.map(digits)].join("\n");
-  let view: View | null = null, looked = false;
+  let view: View | null = null, looked = false, long: z.infer<typeof Closing> | undefined;
 
   /** Queries that may go to the hospitals, by the id of their tool call, with the number each will get. */
   const planned = new Map<string, { number: number; call: z.infer<typeof SearchCall> }>(), refused = new Map<string, string>();
@@ -375,19 +376,27 @@ async function* answer({ hub, model, literature, clock }: SearchConfig, history:
     },
     check(text) {
       const closing = parseClosing(text);
-      if (!closing) return { wrong: 'Your last message must be JSON with "answer", "options", "suggested" and "next".' };
-      const wrong = [
+      const wrong = closing ? [
         ...problems([closing.answer, ...closing.options.map((o) => o.tradeoff)].join("\n\n"), searches, userText, offers, findings),
         // The researcher sends these on as their own words, which the literature step can see. A count must not get in.
         ...problems(closing.next.join("\n"), searches, `${userText}\n${LIMITS}`, offers, findings).map((p) => `In "next": ${p}`),
         ...closing.options.filter((o) => !labels.has(o.search)).map((o) => `Search ${o.search} in "options" is not one of this question's searches.`),
-      ];
-      return wrong.length === 0 ? { value: closing } : { wrong: `The page can't show this answer. Write it again in full with these fixed, and don't mention the correction:\n${wrong.join("\n")}` };
+      ] : ['Your last message must be JSON with "answer", "options", "suggested" and "next".'];
+      if (closing && wrong.length === 0) {
+        const words = render(closing.answer, searches, offers, findings).replace(/<[^>]+>/g, "").trim().split(/\s+/).length;
+        if (long || words <= MAX_WORDS) return { value: closing };
+        long = closing;
+        return { wrong: `"answer" has ${words} words. Write your last message again with an "answer" of at most 60, and don't mention the change. Keep the conclusion, and whatever a figure you cite leaves unchecked. Drop what the page already shows.` };
+      }
+      // A long answer that passed is better than another try at a short one.
+      return long ? { value: long } : { wrong: `The page can't show this answer. Write it again in full with these fixed, and don't mention the correction:\n${wrong.join("\n")}` };
     },
   });
-  const closing = yield* shown(talk, (text) => !INTERNAL.test(text)
+  const checked = yield* shown(talk, (text) => !INTERNAL.test(text)
     // No hospital reports a count below ten, so a lone digit can't be one.
     && problems(text.replace(/(?<![\d.,])\d(?![\d.,]*\d)/g, " "), searches, userText, offers, findings).length === 0);
+  // Shortening can use up the last turn. The long answer still stands.
+  const closing = checked ?? long;
   if (!closing) return yield { type: "data-error", data: "The answer could not be checked against the hospitals' figures, so it is not shown. Please try asking in another way." };
 
   const { answer, suggested } = closing, options = closing.options.length > 1 ? closing.options : [];
@@ -411,13 +420,17 @@ const recall = (hub: HubClient, { searches }: Turn): Promise<Search[]> => Promis
   return { id, query, result };
 }));
 
-/** Runs a query as it is, with no language model. The page can still ask about the result afterwards. */
-export const run = ({ hub, clock }: Pick<SearchConfig, "hub" | "clock">, history: Turn[], query: Query) => stream(async function* (signal) {
-  const searches = (await Promise.all(history.map((turn) => recall(hub, turn)))).flat(), number = searches.length + 1;
+/** Runs a query as it is, or one condition at a time, with no language model. The page can still ask about the results afterwards. */
+export const run = ({ hub, clock }: Pick<SearchConfig, "hub" | "clock">, history: Turn[], query: Query, inSteps = false) => stream(async function* (signal) {
+  const searches = (await Promise.all(history.map((turn) => recall(hub, turn)))).flat(), before = searches.length;
   const offers = catalogue(...await Promise.all([hub.addOns(), hub.sites()]));
-  yield { type: "tool-input-available", toolCallId: "direct", toolName: "search_hospitals", input: null };
-  for await (const output of ask({ hub, clock }, offers, searches, number, { query, label: "", assumed: [], need: null }, signal)) yield { type: "tool-output-available", toolCallId: "direct", output };
-  yield { type: "data-answer", data: { html: "", options: [], suggested: null, next: [], turn: { findings: [], view: null, question: "I changed the query myself and ran it.", answer: "The page shows the new counts.", searches: [{ id: searches.at(-1)!.id, query }] } } };
+  for (const [i, step] of (inSteps ? funnel(query) : [{ label: "", query }]).entries()) {
+    const toolCallId = `direct-${i}`;
+    yield { type: "tool-input-available", toolCallId, toolName: "search_hospitals", input: null };
+    for await (const output of ask({ hub, clock }, offers, searches, before + i + 1, { ...step, assumed: [], need: null }, signal)) yield { type: "tool-output-available", toolCallId, output };
+  }
+  const question = inSteps ? "I counted my query one condition at a time." : "I changed the query myself and ran it.";
+  yield { type: "data-answer", data: { html: "", options: [], suggested: null, next: [], turn: { findings: [], view: null, question, answer: "The page shows the new counts.", searches: searches.slice(before).map(({ id, query }) => ({ id, query })) } } };
 });
 
 /** Puts one query to the hospitals, and tells the page each time one of them answers. Its place in `searches` is `number` - 1. */

@@ -114,7 +114,7 @@ tbody th { font-weight: 400; }
 .bar { position: relative; display: flex; height: 14px; margin-top: 6px; background: var(--fill); } .bar i { display: block; height: 100%; }
 .funnel { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--ink); }
 .funnel li { padding: 10px 0; border-bottom: 1px solid var(--rule); } .funnel li p { margin-top: 6px; }
-.funnel button { display: grid; grid-template-columns: 1fr auto; gap: 0 16px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.funnel button { display: grid; grid-template-columns: minmax(0, 1fr) auto; overflow-wrap: anywhere; gap: 0 16px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .funnel b { font-weight: 600; font-variant-numeric: tabular-nums; } .funnel .bar { grid-column: 1 / -1; } .funnel .chosen button > span:first-child { font-weight: 600; }
 .key { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 10px; color: var(--muted); } .key i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; }
 .need .bar u { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--blue); } .need b { font-weight: 600; }
