@@ -45,7 +45,7 @@ test("the pipeline removes identity and withdrawn consent, and a running site fo
   for (const table of ["condition_occurrence", "drug_exposure", "procedure_occurrence", "measurement"]) {
     assert.deepEqual(await rows(paths.storePath, `SELECT count(*) > 0 AND count(DISTINCT person_id) > 0 FROM ${table} SEMI JOIN person USING (person_id)`), [[true]], table);
   }
-  assert.deepEqual(await rows(paths.storePath, "SELECT max(donor_age), count(*) FILTER (donor_age IS NULL)::INT FROM specimen_inventory"), [[90, 0]]);
+  assert.deepEqual(await rows(paths.storePath, "SELECT max(donor_age), count(*) FILTER (donor_age IS NULL) BETWEEN 1 AND count(*) * 0.05 FROM specimen_inventory"), [[90, true]], "2% of patients gave only a birth year, so their age is unknown and not 90");
   assert.deepEqual(await rows(paths.linkPath, "SELECT min(days_back) >= 1 AND max(days_back) <= 365 AND count(DISTINCT days_back) > 100 FROM person"), [[true]]);
 
   const query: Query = {
@@ -134,9 +134,11 @@ test("a hospital can use its own OMOP vocabulary files", async (t) => {
   assert.ok(expected.length > 0);
   db.closeSync();
   instance.closeSync();
-  const [[stored]] = await rows(paths.storePath, "SELECT count(*)::INT FROM condition_occurrence") as [[number]];
+  // Rows the mapping adds by itself, for what a diabetes code says was damaged, don't come from the files.
+  const added = `(${["127013003", "4855003", "230572002"].map(id).join()})`;
+  const [[stored]] = await rows(paths.storePath, `SELECT count(*)::INT FROM condition_occurrence WHERE condition_concept_id NOT IN ${added}`) as [[number]];
   assert.ok(stored > 0 && stored <= expected.reduce((n, [, count]) => n + Number(count), 0));
-  assert.deepEqual(await rows(paths.storePath, `SELECT DISTINCT condition_concept_id FROM condition_occurrence WHERE condition_concept_id NOT IN (1, ${breast})`), []);
+  assert.deepEqual(await rows(paths.storePath, `SELECT DISTINCT condition_concept_id FROM condition_occurrence WHERE condition_concept_id NOT IN (1, ${breast}) AND condition_concept_id NOT IN ${added}`), []);
   assert.deepEqual(await rows(paths.storePath, `SELECT count(*) > 0 FROM measurement WHERE measurement_concept_id = ${metastasis}`), [[true]]);
 
   await writeConcepts(concepts.filter((c) => c[0] !== breast));

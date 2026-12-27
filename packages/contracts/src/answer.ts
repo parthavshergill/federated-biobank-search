@@ -23,7 +23,7 @@ const Counts = z.strictObject({
     value: z.string().max(20),
     /** Patients with a matching specimen in the group. null means too few to show. */
     patients: Count.min(SMALLEST_COUNT).nullable(),
-  })).min(1).max(30).nullable().optional(),
+  })).min(1).max(60).nullable().optional(),
 });
 export type Counts = z.infer<typeof Counts>;
 

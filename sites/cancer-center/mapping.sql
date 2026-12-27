@@ -13,35 +13,58 @@ INSERT INTO person (person_id, gender_concept_id, person_source_value, birth_dat
 INSERT INTO observation
   SELECT row_number() OVER (), person_id, concept_for('SNOMED', '102512003'), day(date_enrolled) FROM people WHERE subject_type = 'Healthy control';
 
--- Registry topography covers any tumor at that site. Keep malignant ones only
--- (behavior 3, so not in situ). Histology says which kind, where we have a code for it.
+-- Registry topography covers any tumor at that site. Keep malignant ones (behavior 3), and
+-- of those in situ (2) only the ductal breast ones. Histology says which kind, where we have a code for it.
 CREATE TEMP TABLE tumors AS
-  SELECT r.*, row_number() OVER (ORDER BY person_id, date_dx) AS id, person_id, coalesce(concept_for('SNOMED', k.snomed), m.concept_id) AS concept_id
+  SELECT r.*, row_number() OVER (ORDER BY person_id, date_dx) AS id, person_id, CASE WHEN behavior = '2' THEN concept_for('SNOMED', '109889007') ELSE coalesce(concept_for('SNOMED', k.snomed), m.concept_id) END AS concept_id
   FROM native('registry') r JOIN people USING (mrn)
-  LEFT JOIN (VALUES ('C34', '8041', '254632001'), ('C34', '8140', '254637007'), ('C50', '8500', '408643008'), ('C42', '9861', '91861009'), ('C42', '9732', '109989006'), ('C44', '8720', '93655004')) k(organ, histology, snomed)
+  LEFT JOIN (VALUES ('C34', '8041', '254632001'), ('C56', '8441', '1259384008'), ('C34', '8140', '254626006'), ('C50', '8500', '408643008'), ('C42', '9861', '91861009'), ('C42', '9732', '109989006'), ('C44', '8720', '93655004'),
+             ('C64', '8312', '702391001'), ('C10', '8070', '716659002'), ('C77', '9650', '118599009'), ('C77', '9680', '109969005'), ('C77', '9690', '308121000'),
+             ('C77', '9673', '443487006'), ('C42', '9823', '92814006'), ('C42', '9811', '91857003'), ('C42', '9875', '92818009'), ('C42', '9989', '109995007'),
+             ('C41', '9180', '307576001'), ('C38', '9050', '109378008'), ('C71', '9440', '393563007'), ('C74', '9500', '432328008'), ('C44', '8247', '253001006'),
+             ('C16', '8936', '420120006'), ('C34', '8070', '723301009'),
+             ('C34', '8046', '254637007')) k(organ, histology, snomed)
     ON k.organ = left(topography, 3) AND k.histology = r.histology
   LEFT JOIN icd10cm_map m ON m.prefix = icd10cm_prefix(topography)
-  WHERE behavior = '3' AND coalesce(k.snomed, m.prefix) IS NOT NULL;
+  WHERE (behavior = '3' AND coalesce(k.snomed, m.prefix) IS NOT NULL) OR (behavior = '2' AND left(topography, 3) = 'C50' AND r.histology = '8500');
 INSERT INTO condition_occurrence SELECT id, person_id, concept_id, day(date_dx) FROM tumors;
 
 INSERT INTO drug_exposure
-  SELECT id, person_id, c.concept_id, day(date_systemic)
-  FROM tumors JOIN concept c ON c.domain_id = 'Drug' AND upper(c.concept_name) = systemic_agent;
+  SELECT row_number() OVER (), person_id, c.concept_id, day(date_started)
+  FROM native('treatment') JOIN people USING (mrn) JOIN concept c ON c.domain_id = 'Drug' AND upper(c.concept_name) = agent;
+
+-- When each line of therapy started, how the tumor responded, and deaths.
+CREATE TEMP TABLE lines AS SELECT DISTINCT person_id, line_no, date_started, best_response, date_response, date_progression FROM native('treatment') JOIN people USING (mrn);
+INSERT INTO observation
+  SELECT -row_number() OVER (), * FROM (
+    SELECT person_id, concept_for('SNOMED', code), day(date_started) FROM lines JOIN (VALUES ('1', '708255002'), ('2', '708256001'), ('3', '708257005')) t(line_no, code) USING (line_no)
+    UNION ALL
+    SELECT person_id, concept_for('SNOMED', code), day(date_response) FROM lines JOIN (VALUES ('CR', '399056007'), ('PR', '399204005')) t(best_response, code) USING (best_response)
+    UNION ALL
+    SELECT person_id, concept_for('SNOMED', '1371415000'), day(date_progression) FROM lines WHERE date_progression IS NOT NULL
+    UNION ALL
+    SELECT DISTINCT person_id, concept_for('SNOMED', '419099009'), day(date_of_death) FROM native('registry') JOIN people USING (mrn) WHERE vital_status = '0');
 
 -- Surgery codes mean different things for each part of the body.
 INSERT INTO procedure_occurrence
   SELECT id, person_id, concept_for('SNOMED', snomed), day(date_surgery)
-  FROM tumors JOIN (VALUES ('C50', '41', '172043006'), ('C18', '30', '23968004'), ('C34', '30', '173171007')) t(organ, code, snomed)
+  FROM tumors JOIN (VALUES ('C50', '41', '172043006'), ('C18', '30', '23968004'), ('C34', '30', '173171007'),
+    ('C16', '40', '53442002'), ('C25', '40', '33149006'), ('C50', '22', '392021009'), ('C53', '40', '236886002'), ('C54', '40', '236886002'), ('C56', '25', '83152002'),
+    ('C61', '50', '90470006'), ('C64', '40', '108022006'), ('C73', '50', '13619001')) t(organ, code, snomed)
     ON organ = left(topography, 3) AND code = surgery_code
   UNION ALL
-  SELECT id, person_id, concept_for('SNOMED', '234336002'), day(date_surgery) FROM tumors WHERE transplant_code = '10';
+  SELECT id, person_id, concept_for('SNOMED', '234336002'), day(date_surgery) FROM tumors WHERE transplant_code = '10'
+  UNION ALL
+  SELECT -id, person_id, concept_for('SNOMED', '1287742003'), day(date_radiation) FROM tumors WHERE date_radiation IS NOT NULL
+  UNION ALL
+  SELECT -1000000000 - id, person_id, concept_for('SNOMED', '367336001'), day(date_chemo) FROM tumors WHERE date_chemo IS NOT NULL;
 
 -- Metastatic at diagnosis, or the first distant recurrence. A recurrence with an
 -- unknown day (YYYYMM) can't be placed before or after a specimen, so it is left out.
 INSERT INTO measurement
   SELECT id, person_id, concept_for('SNOMED', '399409002'),
          CASE WHEN mets_at_dx = '1' THEN day(date_dx) ELSE day(date_distant_recurrence) END, NULL, NULL
-  FROM tumors WHERE mets_at_dx = '1' OR length(date_distant_recurrence) = 8;
+  FROM tumors WHERE behavior = '3' AND (mets_at_dx = '1' OR length(date_distant_recurrence) = 8);
 INSERT INTO measurement
   SELECT -1000000000 - id, person_id, concept_for('SNOMED', code), day(date_dx), NULL, NULL
   FROM tumors JOIN (VALUES ('1', '13104003'), ('2', '60333009'), ('3', '50283003'), ('4', '2640006')) t(stage_group, code) USING (stage_group);
@@ -51,6 +74,11 @@ INSERT INTO measurement
          concept_for('LOINC', CASE summary WHEN '1' THEN 'LA6576-8' ELSE 'LA6577-6' END)
   FROM (SELECT id, person_id, date_dx, unnest(['16112-5', '16113-3', '85319-2']) AS loinc, unnest([er_summary, pr_summary, her2_summary]) AS summary FROM tumors)
   WHERE summary IN ('0', '1');
+INSERT INTO measurement
+  SELECT -2000000000 - row_number() OVER (ORDER BY person_id, loinc), person_id, concept_for('LOINC', loinc), day(date_reported), NULL, concept_for('LOINC', CASE result WHEN 'DETECTED' THEN 'LA6576-8' WHEN 'NOT DETECTED' THEN 'LA6577-6' END)
+  FROM native('molecular') JOIN people USING (mrn)
+  JOIN (VALUES ('FLT3 D835', '92843-2'), ('IDH1 MUT', '100022-3'), ('IDH2 MUT', '100023-1'), ('P16 IHC', '49556-4'), ('ABL1 KD MUT', '55135-8'), ('EGFR MUT', '21665-5'), ('KRAS MUT', '21702-6'), ('ALK FISH', '78205-2'), ('ROS1 MUT', '102038-7'), ('BRAF V600E', '58415-1'), ('BRCA1 MUT', '21636-6'),
+               ('BRCA2 MUT', '38530-2'), ('PIK3CA MUT', '60033-8'), ('TP53 MUT', '21739-8'), ('PD-L1 IHC', '83052-1'), ('MSI IHC', '62862-8'), ('HER2 TISSUE IHC', '18474-7')) t(test, loinc) USING (test);
 
 -- UDF_101 holds the MRN at this site, UDF_102 the hours from collection to freezer, UDF_103 the tube and UDF_104 tumor or normal.
 CREATE TEMP TABLE vials AS
@@ -62,7 +90,9 @@ INSERT INTO specimen (specimen_id, person_id, specimen_concept_id, specimen_date
   LEFT JOIN (VALUES ('Whole Blood', '258580003'), ('Plasma', '119361006'), ('Serum', '119364003'), ('Buffy Coat', '258587000'),
                     ('Bone Marrow', '119359002'), ('FFPE Block', '441652008'), ('Frozen Tissue', '119376003')) t(material_type, code) USING (material_type)
   LEFT JOIN (VALUES ('breast', '76752008'), ('lung', '39607008'), ('colon', '71854001'), ('prostate', '41216001'),
-                    ('pancreas', '15776009'), ('ovary', '15497006'), ('skin', '39937001'), ('brain', '12738006')) o(anatomic_site, code) USING (anatomic_site);
+                    ('pancreas', '15776009'), ('ovary', '15497006'), ('skin', '39937001'), ('brain', '12738006'), ('kidney', '64033007'), ('liver', '10200004'),
+                    ('bladder', '89837001'), ('stomach', '69695003'), ('esophagus', '32849002'), ('oropharynx', '31389004'), ('thyroid', '69748006'), ('cervix', '71252005'),
+               ('uterus', '35039007'), ('rectum', '34402009'), ('testis', '40689003'), ('lymph node', '59441001'), ('muscle', '71616004'), ('bone', '272673000'), ('adrenal', '23451007')) o(anatomic_site, code) USING (anatomic_site);
 
 INSERT INTO specimen_inventory (specimen_id, parent_specimen_id, is_available, volume_ml, freeze_thaw_cycles, hours_to_processing, tube_type, preservation, tissue_status)
   SELECT v.specimen_id, parent.specimen_id, v.vial_status = 'In', v.volume::DOUBLE, v.thaws::INTEGER, v."UDF_102"::DOUBLE,

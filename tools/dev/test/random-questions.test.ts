@@ -273,7 +273,11 @@ describe("random questions get the counts that a much simpler program gets", { c
 
     // A hospital that knows only a wider event can't tell its first or last from the one asked for. Some patients fit only the latter.
     const types = [...new Set(store.people.flatMap((p) => p.tubes.map((tube) => tube.type)))], recorded = new Set(store.people.flatMap((p) => p.entries.map((e) => e.code)));
-    const both = (event: string, wide: string) => store.people.some((p) => p.entries.some((e) => e.code === event) && p.entries.some((e) => e.code !== event && store.wider.get(e.code)!.codes.includes(wide)));
+    // Everyone with a code or a narrower one. Nobody else can fit a question placed around it, so counting among them is enough.
+    const having = new Map<string, Set<Person>>();
+    for (const person of store.people) for (const entry of person.entries) for (const wide of store.wider.get(entry.code)!.codes) having.set(wide, (having.get(wide) ?? new Set()).add(person));
+    const both = (event: string, wide: string) => [...having.get(event)!].some((p) => p.entries.some((e) => e.code !== event && store.wider.get(e.code)!.codes.includes(wide)));
+    const fitting = (around: string, query: Query) => count({ ...store, people: [...having.get(around)!] }, pack, query);
     const rough = [...recorded].flatMap((event) => store.wider.get(event)!.codes.filter((wide) => wide !== event && both(event, wide)).flatMap((wide) => types.flatMap((tube) => (["before", "after"] as const).map((when) => ({ event, wide, tube, when })))));
     let narrower = 0;
     for (const { event, wide, tube, when } of rough) {
@@ -281,8 +285,8 @@ describe("random questions get the counts that a much simpler program gets", { c
       const placed = (around: string) => valid({
         version: 5, intendedUse: ["academic-research"], specimenGroups: [{ types: [code(tube)], timing: { when, event: { type, codes: [code(around)] }, ...(when === "after" && { occurrence: "last" }) } }],
       });
-      const query = placed(event), patients = count(store, pack, query);
-      if (count(store, pack, placed(wide)) >= patients) continue;
+      const query = placed(event), patients = fitting(event, query);
+      if (patients === 0 || fitting(wide, placed(wide)) >= patients) continue;
       const { exact } = await exactly(await Site.open(db, { ...pack, doesNotRecord: { ...pack.doesNotRecord, [type]: [...(pack.doesNotRecord[type] ?? []), code(event)] } }, privacy), query);
       assert.ok(exact === undefined || exact >= patients, `${exact} < ${patients} without ${event}, ${JSON.stringify(query)}`);
       if (++narrower === 5) break;
@@ -293,9 +297,11 @@ describe("random questions get the counts that a much simpler program gets", { c
     const inUse = store.people.flatMap((p) => p.tubes), kinds = [...new Set(inUse.map((tube) => tube.type))];
     const kindsAndWider = [...new Set(kinds.flatMap((type) => store.wider.get(type)!.codes))], recordedAs = { tubeTypes: "tubeType", preservations: "preservation", tissueStatuses: "tissueStatus" } as const;
     const LISTED = Object.keys(recordedAs) as (keyof typeof recordedAs)[];
+    // One of each kind of specimen is enough to say what is true of them all.
+    const distinct = [...new Map(inUse.map((tube) => [JSON.stringify([tube.type, ...LISTED.map((field) => tube[recordedAs[field]])]), tube])).values()];
     /** True of the store, in random entries. The first one that fits a specimen counts, so each speaks only for what is left. */
     const declaration = () => Object.fromEntries(d.some(LISTED, 0.8).map((field) => {
-      let left = inUse;
+      let left = distinct;
       return [field, [...d.some(kindsAndWider, 0.3).map((type) => [code(type)]), undefined].map((specimenTypes) => {
         const under = (tube: Tube) => !specimenTypes || store.wider.get(tube.type)!.codes.includes(key(specimenTypes[0]!));
         const own = left.filter(under).map((tube) => tube[recordedAs[field]]);
