@@ -144,15 +144,16 @@ export const digits = (text: string) => text.toLowerCase().replace(/(\d),(?=\d{3
   .replace(new RegExp(`\\b(${[...WORDS.slice(2), ...TENS.filter(Boolean)].join("|")})\\b`, "g"), (n) => String(valueOf(n)));
 
 const THING = "(?:patients?|people|persons?|adults|women|men|children|donors?|cases|individuals|participants|subjects|samples?|specimens?|tubes?|vials?|aliquots?|blocks?|slides|pairs?|sets?|controls)";
-const KIND = "(?:(?:ffpe|fixed|frozen|fresh|serum|plasma|blood|csf|urine|tissue|tumou?r|dna|rna|matched|paired|healthy|separate|more|different|unique|breast|lung|cancer)\\s+){0,2}";
+// Such as "200 lupus patients". A unit, a comparison or a joining word means that the number belongs to something else.
+const KIND = "(?:(?!(?:years?|yrs?|days?|weeks?|months?|hours?|hrs?|h|ml|µl|ul|mg|g|draws?|visits?|cycles?|or|and|to|in|on|from|of|with|per|for|than|dollars|usd|trial)\\b)[a-z][\\w'-]*\\s+){0,4}?";
 /** Right before something that is counted, unless it is what each patient gives. */
-const COUNTED = new RegExp(`^\\s+${KIND}${THING}\\b(?!\\s+(?:from\\s+each|per|each|apiece)\\b)`);
+const COUNTED = new RegExp(`^(?:\\s*(?:-|–|to)\\s*\\d+)?\\s+(?:of\\s+(?:each|them)\\b|${KIND}${THING}\\b)(?!\\s+(?:from\\s+each|per|each|apiece)\\b)`);
 /** Whether the researcher gave this number as an amount. Any other number, such as an age, a stage or a year, is not one. */
 export function saidAmount(said: string, count: number): boolean {
   const text = digits(said);
   return [...text.matchAll(/(?<![\w.])\d+(?![\w.+%]*[\w+%])/g)].some((m) => {
     const before = text.slice(0, m.index), after = text.slice(m.index + m[0].length);
-    if (Number(m[0]) !== count || /\b(?:aged?|ages|type|stage|grade|phase|since|(?<!\bup )to|over the age of)\s*$/.test(before)) return false;
+    if (Number(m[0]) !== count || /\b(?:aged?|ages|type|stage|grade|phase|since|(?<!\bup )to|over the age of|(?:bmi|hba1c|score|level|count)\s+(?:of|over|under|above|below))\s*$/.test(before)) return false;
     return COUNTED.test(after) || (/(?:\b(?:need|want|require)(?:\s+(?:at least|about|around|up to|over|more than))?|\bn\s*=)\s*$/.test(before) && /^\s*(?:[.,;?!]|$|of\b|from\b|with\b|for\b)/.test(after));
   });
 }

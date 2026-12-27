@@ -366,11 +366,11 @@ test("a page is refused unless every piece stands on something real", () => {
   assert.match(wrong(["Stack", {}, ["gone"]])[0]!, /gone/);
   assert.match(wrong(["Stack", {}], ["Hospitals", { search: 1, columns: [] }])[0]!, /Nothing holds p1/);
   // A number counts only as an amount the researcher named.
-  for (const [said, count] of [["Is 0.5 mL enough?", 5], ["People over 50", 50], ["I need 1500 patients", 150], ["within 30 days", 30], ["65+ patients", 65], ["people aged 40 to 60", 60], ["over the age of 65", 65], ["type 2 diabetes patients", 2], ["at least 2 draws", 2], ["since 2020", 2020], ["need 5 mL", 5], ["stage 3 patients", 3], ["2 tubes from each patient", 2]] as const) {
+  for (const [said, count] of [["Is 0.5 mL enough?", 5], ["People over 50", 50], ["I need 1500 patients", 150], ["within 30 days", 30], ["65+ patients", 65], ["people aged 40 to 60", 60], ["over the age of 65", 65], ["type 2 diabetes patients", 2], ["at least 2 draws", 2], ["since 2020", 2020], ["need 5 mL", 5], ["stage 3 patients", 3], ["BMI over 30 patients", 30], ["HbA1c above 7 patients", 7], ["40 to 60 year old patients", 60], ["3 visits per patient", 3], ["2 tubes from each patient", 2]] as const) {
     known.asked = [said];
     assert.match(wrong(["Need", { search: 1, count, of: "patients" }])[0]!, /never said/, said);
   }
-  for (const [said, count] of [["300 serum samples from people over 60", 300], ["We need over 200 patients", 200], ["Get me 40 pairs", 40], ["two hundred patients", 200], ["1.5k patients", 1500], ["n=80", 80], ["cheapest for 100 FFPE blocks", 100], ["we need 500", 500], ["40 cases and 80 controls", 80], ["up to 60 patients", 60]] as const) {
+  for (const [said, count] of [["300 serum samples from people over 60", 300], ["We need over 200 patients", 200], ["Get me 40 pairs", 40], ["two hundred patients", 200], ["1.5k patients", 1500], ["n=80", 80], ["cheapest for 100 FFPE blocks", 100], ["we need 500", 500], ["40 cases and 80 controls", 80], ["up to 60 patients", 60], ["200 lupus patients", 200], ["CSF and plasma, 200 of each", 200], ["200-300 patients", 200], ["people over 65, 50 of them", 50], ["100 newly diagnosed lung cancer patients", 100]] as const) {
     known.asked = [said];
     assert.deepEqual(wrong(["Need", { search: 1, count, of: "patients" }]), [], said);
   }
