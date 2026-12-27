@@ -129,7 +129,8 @@ pack together in one process with no network or database.
 On Cloudflare, also add one image to `deploy/cloudflare/wrangler.jsonc`.
 
 No hub or site code changes. `tools/dev/test/boundaries.test.ts` fails if platform
-code ever names a hospital.
+code ever names a hospital. `tools/dev/test/holdout.test.ts` checks the platform against a hospital outside `sites/` that
+nobody tunes for, and lists the gaps we know of. Don't fit anything to its data.
 
 ## Not built yet
 
