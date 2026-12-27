@@ -40,8 +40,8 @@ the first, count the same or nearly the same people with new noise. Only a budge
 Loading an Athena export replaces `vocabulary.sql`. One data file, `vocabulary.json`, feeds the hospitals, search and the breakdown groups. Questions carry codes, not ids.
 *Never cut the vocabulary down to what patients have.* A site says which codes it doesn't know, with no noise, so
 a trimmed one would say exactly which diagnoses nobody there has, and so which ones somebody does. Load whole
-vocabularies, and use `recordsOnly` for what a hospital doesn't record, decided from what it collects and not from
-its rows. The build fails if a mapping changes the vocabulary, but it can't tell whether the list itself was trimmed.
+vocabularies, and use `recordsOnly` or `doesNotRecord` for what a hospital doesn't record. List a code because of how the
+hospital codes, never because no patient has it: that would be the same leak. The build fails if a code in `doesNotRecord` has rows. The build fails if a mapping changes the vocabulary, but it can't tell whether the list itself was trimmed.
 
 **Mapping is SQL.** Hospital data teams can read and review it.
 

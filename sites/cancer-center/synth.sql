@@ -6,11 +6,12 @@ CREATE MACRO mrn(i) AS 'CC' || (700000 + i);
 CREATE MACRO compact(d) AS strftime(d, '%Y%m%d');
 
 -- Registry dates are YYYYMMDD text. Topography has no dot. Behavior 2 is in
--- situ, 3 is malignant. Histology 8041 is small cell. The registry knows about
+-- situ, 3 is malignant. Histology 8041 is small cell, 8500 ductal and 8520 lobular. The registry knows about
 -- cancer and its treatment, and nothing else about the patient.
 CREATE TABLE registry AS
   SELECT mrn(p.i) AS mrn, rpad(replace(icd10cm, '.', '')[:4], 4, '9') AS topography,
-         CASE WHEN diagnosis = 'lung-cancer' AND rnd(p.i, 'small') < 0.13 THEN '8041' ELSE '8140' END AS histology,
+         CASE WHEN diagnosis = 'lung-cancer' AND rnd(p.i, 'small') < 0.13 THEN '8041'
+              WHEN p.diagnosis = 'breast-cancer' THEN CASE WHEN rnd(p.i, 'lobular') < 0.2 THEN '8520' ELSE '8500' END ELSE '8140' END AS histology,
          CASE WHEN diagnosis = 'breast-cancer' AND rnd(p.i, 'insitu') < 0.16 THEN '2' ELSE '3' END AS behavior,
          compact(dx_date) AS date_dx,
          CASE WHEN mets.on_date = dx_date THEN '1' ELSE '0' END AS mets_at_dx,

@@ -122,7 +122,7 @@ export interface BuildSummary {
  * running site worker picks up the new store by itself.
  */
 export async function buildStore({ packDir, nativeDir, storePath, linkPath }: BuildPaths): Promise<BuildSummary> {
-  const { alwaysPermitted } = await loadPack(packDir);
+  const { alwaysPermitted, doesNotRecord } = await loadPack(packDir);
   const draft = `${storePath}.draft`;
   await rm(draft, { force: true });
   const quoted = (path: string) => `'${path.replaceAll("'", "''")}'`;
@@ -138,7 +138,13 @@ export async function buildStore({ packDir, nativeDir, storePath, linkPath }: Bu
     await db.run(await readFile(join(packDir, "mapping.sql"), "utf8"));
     // A site says which codes it doesn't know. If the vocabulary followed its patients, that would say what they have.
     if (await vocabularyPrint(db) !== vocabulary) throw new Error("mapping.sql must not change the vocabulary");
-    await checkStore(db, identifiedChecks);
+    await checkStore(db, { ...identifiedChecks, ...Object.fromEntries(Object.values(doesNotRecord).flat().map(({ system, code }) => [`${system} ${code} is not recorded`, `
+      SELECT count(*) FROM (
+        SELECT condition_concept_id AS concept_id FROM condition_occurrence UNION ALL SELECT drug_concept_id FROM drug_exposure
+        UNION ALL SELECT procedure_concept_id FROM procedure_occurrence UNION ALL SELECT measurement_concept_id FROM measurement
+        UNION ALL SELECT observation_concept_id FROM observation
+      ) e JOIN concept_ancestor a ON a.descendant_concept_id = e.concept_id JOIN concept c ON c.concept_id = a.ancestor_concept_id
+      WHERE c.vocabulary_id = '${system}' AND c.concept_code = '${code}'`])) });
 
     await db.run(`ATTACH ${quoted(draft)} AS store; ATTACH ${quoted(linkPath)} AS link; USE store`);
     await runFile(db, "canonical.sql");

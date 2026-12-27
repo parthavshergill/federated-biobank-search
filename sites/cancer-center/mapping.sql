@@ -14,10 +14,11 @@ INSERT INTO observation
   SELECT row_number() OVER (), person_id, concept_for('SNOMED', '102512003'), day(date_enrolled) FROM people WHERE subject_type = 'Healthy control';
 
 -- Registry topography covers any tumor at that site. Keep malignant ones only
--- (behavior 3, so not in situ). For lung, histology also says which kind.
+-- (behavior 3, so not in situ). Histology says which kind of lung or breast cancer.
 CREATE TEMP TABLE tumors AS
   SELECT r.*, row_number() OVER (ORDER BY person_id, date_dx) AS id, person_id,
-         CASE WHEN m.prefix != 'C34' THEN m.concept_id WHEN histology = '8041' THEN concept_for('SNOMED', '254632001') ELSE concept_for('SNOMED', '254637007') END AS concept_id
+         CASE WHEN m.prefix = 'C34' THEN concept_for('SNOMED', CASE histology WHEN '8041' THEN '254632001' ELSE '254637007' END)
+              WHEN m.prefix = 'C50' AND histology = '8500' THEN concept_for('SNOMED', '408643008') ELSE m.concept_id END AS concept_id
   FROM native('registry') r JOIN people USING (mrn)
   JOIN icd10cm_map m ON starts_with(topography, m.prefix)
   WHERE behavior = '3';
