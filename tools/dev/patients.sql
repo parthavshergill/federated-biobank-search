@@ -280,7 +280,236 @@ CREATE TABLE disease AS FROM (VALUES
   ('hepatic-fibrosis',                   '62484002',  'K74.00', 0.45, 30, 80, NULL),
   ('drug-liver-injury',                  '427399008', 'K71.9', 0.55, 25, 85, NULL),
   ('muscle-pain',                        '68962001',  'M79.10', 0.60, 18, 85, NULL),
-  ('stemi',                              '401303003', 'I21.3', 0.30, 40, 90, NULL)
+  ('stemi',                              '401303003', 'I21.3', 0.30, 40, 90, NULL),
+  ('medullary-thyroid-cancer', '255032005', 'C73', 0.5, 25, 75, 'spreads'),
+  ('papillary-thyroid-cancer', '255029007', 'C73', 0.75, 18, 75, 'spreads'),
+  ('wilms-tumor', '302849000', 'C64.9', 0.52, 0, 9, 'spreads'),
+  ('ewing-sarcoma', '307608006', 'C41.9', 0.42, 5, 30, 'spreads'),
+  ('medulloblastoma', '443333004', 'C71.6', 0.4, 1, 25, 'stays'),
+  ('retinoblastoma', '370967009', 'C69.20', 0.5, 0, 5, 'stays'),
+  ('rhabdomyosarcoma', '302847003', 'C49.9', 0.42, 1, 25, 'spreads'),
+  ('hepatoblastoma', '109843000', 'C22.2', 0.38, 0, 5, 'spreads'),
+  ('leiomyosarcoma', '443719001', 'C49.9', 0.65, 35, 80, 'spreads'),
+  ('liposarcoma', '254829001', 'C49.9', 0.42, 40, 85, 'spreads'),
+  ('astrocytoma', '147101000119108', 'C71.9', 0.42, 20, 65, 'stays'),
+  ('oligodendroglioma', '443936004', 'C71.9', 0.45, 28, 65, 'stays'),
+  ('cutaneous-t-cell-lymphoma', '118618005', 'C84.00', 0.42, 40, 85, 'stays'),
+  ('peripheral-t-cell-lymphoma', '109977009', 'C84.40', 0.38, 45, 85, 'stays'),
+  ('marginal-zone-lymphoma', '447100004', 'C88.40', 0.52, 45, 88, 'stays'),
+  ('burkitt-lymphoma', '118617000', 'C83.70', 0.3, 5, 60, 'stays'),
+  ('waldenstrom', '190818004', 'C88.00', 0.4, 50, 90, 'stays'),
+  ('hairy-cell-leukemia', '118613001', 'C91.40', 0.22, 40, 80, 'stays'),
+  ('cmml', '127225006', 'C93.10', 0.36, 55, 90, 'stays'),
+  ('acute-promyelocytic-leukemia', '110004001', 'C92.40', 0.5, 20, 75, 'stays'),
+  ('uveal-melanoma', '1197334002', 'C69.30', 0.47, 35, 85, 'spreads'),
+  ('anal-cancer', '363352004', 'C21.0', 0.65, 45, 85, 'spreads'),
+  ('gallbladder-cancer', '363353009', 'C23', 0.68, 50, 88, 'spreads'),
+  ('laryngeal-cancer', '363429002', 'C32.9', 0.2, 45, 88, 'spreads'),
+  ('nasopharyngeal-cancer', '187692001', 'C11.9', 0.3, 30, 75, 'spreads'),
+  ('thymoma', '444231005', 'C37', 0.5, 40, 80, 'spreads'),
+  ('adrenocortical-carcinoma', '255035007', 'C74.00', 0.6, 30, 75, 'spreads'),
+  ('lobular-breast-cancer', '278054005', 'C50.911', 0.99, 45, 85, 'spreads'),
+  ('pheochromocytoma', '302835009', 'D35.00', 0.52, 25, 75, NULL),
+  ('cervical-dysplasia', '285636001', 'N87.9', 1, 21, 60, NULL),
+  ('lung-nodule', '427359005', 'R91.1', 0.5, 45, 88, NULL),
+  ('actinic-keratosis', '201101007', 'L57.0', 0.42, 50, 92, NULL),
+  ('neutropenia', '303011007', 'D70.9', 0.5, 2, 88, NULL),
+  ('thrombocytopenia', '302215000', 'D69.6', 0.45, 18, 92, NULL),
+  ('hlh', '234437005', 'D76.1', 0.48, 0, 60, NULL),
+  ('pnh', '1963002', 'D59.5', 0.52, 18, 75, NULL),
+  ('ttp', '78129009', 'M31.19', 0.65, 20, 70, NULL),
+  ('autoimmune-hemolytic-anemia', '413603009', 'D59.10', 0.6, 10, 85, NULL),
+  ('g6pd-deficiency', '62403005', 'D55.0', 0.15, 0, 50, NULL),
+  ('factor-v-leiden', '307091009', 'D68.51', 0.55, 18, 75, NULL),
+  ('dic', '67406007', 'D65', 0.48, 20, 90, NULL),
+  ('sickle-cell-trait', '16402000', 'D57.3', 0.5, 0, 60, NULL),
+  ('b12-deficiency', '190634004', 'E53.8', 0.58, 40, 92, NULL),
+  ('meningitis', '7180009', 'G03.9', 0.48, 0, 75, NULL),
+  ('encephalitis', '45170000', 'G04.90', 0.48, 2, 80, NULL),
+  ('endocarditis', '56819008', 'I33.0', 0.35, 25, 85, NULL),
+  ('osteomyelitis', '60168000', 'M86.9', 0.36, 10, 88, NULL),
+  ('cellulitis', '128045006', 'L03.90', 0.45, 10, 92, NULL),
+  ('pseudomonas', '63398001', 'B96.5', 0.45, 5, 90, NULL),
+  ('e-coli', '71057007', 'B96.20', 0.7, 5, 92, NULL),
+  ('staph-aureus', '406602003', 'B95.61', 0.42, 5, 90, NULL),
+  ('zika', '3928002', 'A92.5', 0.6, 15, 60, NULL),
+  ('chikungunya', '111864006', 'A92.0', 0.52, 15, 75, NULL),
+  ('west-nile', '417093003', 'A92.30', 0.42, 30, 85, NULL),
+  ('measles', '14189004', 'B05.9', 0.5, 1, 30, NULL),
+  ('pertussis', '27836007', 'A37.90', 0.5, 0, 60, NULL),
+  ('strep-throat', '43878008', 'J02.0', 0.52, 4, 40, NULL),
+  ('chlamydia', '105629000', 'A56.8', 0.68, 16, 40, NULL),
+  ('gonorrhea', '15628003', 'A54.9', 0.42, 16, 50, NULL),
+  ('herpes-simplex', '88594005', 'B00.9', 0.6, 15, 70, NULL),
+  ('hepatitis-a', '40468003', 'B15.9', 0.42, 15, 70, NULL),
+  ('aspergillosis', '65553006', 'B44.9', 0.45, 25, 80, NULL),
+  ('candidiasis', '78048006', 'B37.9', 0.7, 10, 88, NULL),
+  ('cryptococcosis', '42386007', 'B45.9', 0.3, 25, 70, NULL),
+  ('toxoplasmosis', '187192000', 'B58.9', 0.45, 15, 65, NULL),
+  ('norovirus', '721763002', 'A08.11', 0.52, 1, 90, NULL),
+  ('chagas', '77506005', 'B57.2', 0.5, 25, 75, NULL),
+  ('ntm', '1731000119106', 'A31.0', 0.68, 45, 88, NULL),
+  ('schistosomiasis', '10087007', 'B65.9', 0.4, 10, 60, NULL),
+  ('leishmaniasis', '80612004', 'B55.9', 0.35, 10, 60, NULL),
+  ('membranous-nephropathy', '77182004', 'N05.2', 0.38, 30, 80, NULL),
+  ('minimal-change-disease', '44785005', 'N05.0', 0.45, 2, 65, NULL),
+  ('alport', '770414008', 'Q87.81', 0.45, 3, 50, NULL),
+  ('hyperkalemia', '14140009', 'E87.5', 0.45, 35, 92, NULL),
+  ('hyponatremia', '89627008', 'E87.1', 0.55, 40, 95, NULL),
+  ('hypokalemia', '43339004', 'E87.6', 0.55, 20, 92, NULL),
+  ('microscopic-polyangiitis', '1144805008', 'M31.7', 0.5, 45, 85, NULL),
+  ('egpa', '82275008', 'M30.1', 0.5, 30, 75, NULL),
+  ('takayasu', '239937004', 'M31.4', 0.88, 15, 50, NULL),
+  ('behcet', '310701003', 'M35.2', 0.5, 18, 55, NULL),
+  ('polymyalgia', '65323003', 'M35.3', 0.68, 55, 92, NULL),
+  ('mixed-ctd', '398049005', 'M35.1', 0.85, 20, 65, NULL),
+  ('polymyositis', '31384009', 'M33.20', 0.65, 25, 75, NULL),
+  ('inclusion-body-myositis', '72315009', 'G72.41', 0.35, 50, 85, NULL),
+  ('raynaud', '195295006', 'I73.00', 0.78, 18, 75, NULL),
+  ('rotator-cuff', '926335004', 'M75.100', 0.45, 40, 85, NULL),
+  ('disc-degeneration', '77547008', 'M51.9', 0.48, 30, 85, NULL),
+  ('spinal-stenosis', '76107001', 'M48.00', 0.52, 50, 90, NULL),
+  ('carpal-tunnel', '57406009', 'G56.00', 0.65, 30, 80, NULL),
+  ('osteogenesis-imperfecta', '78314001', 'Q78.0', 0.5, 0, 50, NULL),
+  ('ehlers-danlos', '398114001', 'Q79.60', 0.72, 10, 55, NULL),
+  ('achondroplasia', '86268005', 'Q77.4', 0.5, 0, 45, NULL),
+  ('osteopenia', '312894000', 'M85.80', 0.8, 45, 90, NULL),
+  ('pericarditis', '3238004', 'I31.9', 0.38, 18, 80, NULL),
+  ('mitral-regurgitation', '48724000', 'I34.0', 0.48, 40, 92, NULL),
+  ('rheumatic-heart', '23685000', 'I09.9', 0.68, 25, 80, NULL),
+  ('aortic-dissection', '308546005', 'I71.00', 0.35, 40, 85, NULL),
+  ('ventricular-tachycardia', '25569003', 'I47.20', 0.35, 35, 88, NULL),
+  ('long-qt', '9651007', 'I45.81', 0.55, 5, 60, NULL),
+  ('cardiac-arrest', '410429000', 'I46.9', 0.38, 35, 92, NULL),
+  ('angina', '194828000', 'I20.9', 0.42, 45, 90, NULL),
+  ('tia', '266257000', 'G45.9', 0.5, 50, 92, NULL),
+  ('heart-transplant-rejection', '213151004', 'T86.21', 0.3, 18, 70, NULL),
+  ('varicose-veins', '72866009', 'I83.90', 0.7, 30, 85, NULL),
+  ('venous-insufficiency', '20696009', 'I87.2', 0.6, 40, 90, NULL),
+  ('lymphedema', '234097001', 'I89.0', 0.75, 30, 85, NULL),
+  ('attr-amyloidosis', '237877004', 'E85.82', 0.15, 65, 92, NULL),
+  ('pots', '371073003', 'G90.A', 0.85, 14, 45, NULL),
+  ('subarachnoid-hemorrhage', '21454007', 'I60.9', 0.6, 35, 80, NULL),
+  ('hypoparathyroidism', '36976004', 'E20.9', 0.75, 25, 80, NULL),
+  ('hypopituitarism', '74728003', 'E23.0', 0.48, 5, 75, NULL),
+  ('prolactinoma', '134209002', 'D35.2', 0.72, 20, 60, NULL),
+  ('congenital-adrenal-hyperplasia', '237751000', 'E25.0', 0.5, 0, 45, NULL),
+  ('aldosteronism', '190507007', 'E26.09', 0.48, 30, 75, NULL),
+  ('hyperthyroidism', '34486009', 'E05.90', 0.8, 20, 85, NULL),
+  ('thyroid-nodule', '237495005', 'E04.1', 0.8, 30, 85, NULL),
+  ('hypogonadism', '48723006', 'E29.1', 0, 25, 80, NULL),
+  ('menopausal-symptoms', '21801002', 'N95.1', 1, 44, 62, NULL),
+  ('hypertriglyceridemia', '302870006', 'E78.1', 0.38, 25, 80, NULL),
+  ('xlh', '82236004', 'E83.31', 0.6, 1, 50, NULL),
+  ('porphyria', '418470004', 'E80.20', 0.6, 18, 65, NULL),
+  ('mps', '11380006', 'E76.3', 0.4, 0, 30, NULL),
+  ('niemann-pick', '58459009', 'E75.249', 0.5, 0, 40, NULL),
+  ('metachromatic', '396338004', 'E75.25', 0.5, 0, 30, NULL),
+  ('adrenoleukodystrophy', '65389002', 'E71.529', 0.1, 2, 45, NULL),
+  ('tay-sachs', '111385000', 'E75.02', 0.5, 0, 20, NULL),
+  ('mitochondrial-disease', '240096000', 'E88.40', 0.5, 2, 60, NULL),
+  ('prader-willi', '89392001', 'Q87.11', 0.5, 0, 35, NULL),
+  ('digeorge', '767263007', 'D82.1', 0.5, 0, 35, NULL),
+  ('klinefelter', '405769009', 'Q98.4', 0, 10, 60, NULL),
+  ('angelman', '76880004', 'Q93.51', 0.5, 1, 30, NULL),
+  ('noonan', '205824006', 'Q87.19', 0.5, 0, 35, NULL),
+  ('friedreich', '10394003', 'G11.11', 0.5, 8, 45, NULL),
+  ('myotonic-dystrophy', '1177122009', 'G71.11', 0.5, 15, 65, NULL),
+  ('fshd', '399091004', 'G71.02', 0.48, 12, 65, NULL),
+  ('charcot-marie-tooth', '398100001', 'G60.0', 0.48, 5, 65, NULL),
+  ('cidp', '128209004', 'G61.81', 0.35, 30, 85, NULL),
+  ('trigeminal-neuralgia', '31681005', 'G50.0', 0.62, 40, 88, NULL),
+  ('restless-legs', '32914008', 'G25.81', 0.65, 25, 85, NULL),
+  ('tourette', '5158005', 'F95.2', 0.22, 6, 30, NULL),
+  ('insomnia', '193462001', 'G47.00', 0.6, 20, 88, NULL),
+  ('dravet', '230437002', 'G40.83', 0.5, 0, 20, NULL),
+  ('spinal-cord-injury', '90584004', 'S14.109A', 0.25, 16, 75, NULL),
+  ('hydrocephalus', '230745008', 'G91.9', 0.48, 0, 88, NULL),
+  ('concussion', '110030002', 'S06.0X0A', 0.48, 8, 60, NULL),
+  ('psp', '192976002', 'G23.1', 0.45, 55, 88, NULL),
+  ('msa', '230297002', 'G90.3', 0.48, 48, 80, NULL),
+  ('corticobasal', '18842008', 'G31.85', 0.52, 55, 85, NULL),
+  ('cjd', '792004', 'A81.00', 0.52, 50, 82, NULL),
+  ('anorexia', '56882008', 'F50.00', 0.92, 12, 35, NULL),
+  ('bulimia', '78004001', 'F50.20', 0.92, 15, 40, NULL),
+  ('borderline', '20010003', 'F60.3', 0.72, 18, 50, NULL),
+  ('panic', '371631005', 'F41.0', 0.68, 16, 60, NULL),
+  ('cocaine-dependence', '31956009', 'F14.20', 0.3, 18, 60, NULL),
+  ('delirium', '2776000', 'F05', 0.48, 65, 97, NULL),
+  ('alcoholic-hepatitis', '235875008', 'K70.10', 0.35, 30, 70, NULL),
+  ('cholecystitis', '76581006', 'K81.9', 0.6, 25, 88, NULL),
+  ('gastritis', '4556007', 'K29.70', 0.55, 20, 88, NULL),
+  ('peptic-ulcer', '13200003', 'K27.9', 0.45, 30, 88, NULL),
+  ('gastroparesis', '196753007', 'K31.84', 0.7, 20, 75, NULL),
+  ('hepatic-encephalopathy', '13920009', 'K76.82', 0.4, 40, 82, NULL),
+  ('esophageal-varices', '28670008', 'I85.00', 0.38, 40, 82, NULL),
+  ('constipation', '14760008', 'K59.00', 0.62, 5, 92, NULL),
+  ('appendicitis', '74400008', 'K37', 0.46, 6, 55, NULL),
+  ('hirschsprung', '204739008', 'Q43.1', 0.2, 0, 10, NULL),
+  ('biliary-atresia', '77480004', 'Q44.2', 0.55, 0, 5, NULL),
+  ('achalasia', '235630008', 'K22.0', 0.5, 25, 80, NULL),
+  ('microscopic-colitis', '235753003', 'K52.839', 0.72, 45, 85, NULL),
+  ('short-bowel', '26629001', 'K90.829', 0.5, 0, 75, NULL),
+  ('liver-transplant-rejection', '235911006', 'T86.41', 0.4, 5, 72, NULL),
+  ('acute-liver-failure', '197270009', 'K72.00', 0.58, 15, 75, NULL),
+  ('lung-transplant-rejection', '312603000', 'T86.810', 0.45, 15, 72, NULL),
+  ('pleural-effusion', '60046008', 'J90', 0.46, 40, 92, NULL),
+  ('silicosis', '805002', 'J62.8', 0.08, 40, 85, NULL),
+  ('hypersensitivity-pneumonitis', '37471005', 'J67.9', 0.55, 35, 82, NULL),
+  ('lam', '277844007', 'J84.81', 0.99, 25, 60, NULL),
+  ('pcd', '86204009', 'Q34.8', 0.5, 0, 40, NULL),
+  ('wet-amd', '414173003', 'H35.3290', 0.62, 62, 96, NULL),
+  ('dry-amd', '414875008', 'H35.3190', 0.6, 58, 96, NULL),
+  ('retinal-detachment', '42059000', 'H33.20', 0.42, 40, 85, NULL),
+  ('keratoconus', '65636009', 'H18.609', 0.4, 14, 45, NULL),
+  ('conjunctivitis', '9826008', 'H10.9', 0.55, 1, 80, NULL),
+  ('retinal-vein-occlusion', '46085004', 'H34.8190', 0.48, 50, 90, NULL),
+  ('stargardt', '47673003', 'H35.53', 0.5, 8, 50, NULL),
+  ('myopia', '57190000', 'H52.10', 0.55, 8, 50, NULL),
+  ('optic-neuritis', '66760008', 'H46.9', 0.72, 18, 55, NULL),
+  ('retinopathy-of-prematurity', '415297005', 'H35.109', 0.48, 0, 1, NULL),
+  ('rosacea', '398909004', 'L71.9', 0.68, 30, 75, NULL),
+  ('epidermolysis-bullosa', '61003004', 'Q81.9', 0.5, 0, 40, NULL),
+  ('keloid', '33659008', 'L91.0', 0.55, 12, 55, NULL),
+  ('bullous-pemphigoid', '77090002', 'L12.0', 0.52, 62, 95, NULL),
+  ('prurigo-nodularis', '63501000', 'L28.1', 0.55, 35, 82, NULL),
+  ('lichen-planus', '4776004', 'L43.9', 0.58, 30, 75, NULL),
+  ('cutaneous-lupus', '200938002', 'L93.0', 0.78, 20, 65, NULL),
+  ('pressure-ulcer', '1163215007', 'L89.90', 0.5, 50, 97, NULL),
+  ('ichthyosis', '13059002', 'Q80.9', 0.4, 0, 40, NULL),
+  ('androgenetic-alopecia', '87872006', 'L64.9', 0.25, 22, 65, NULL),
+  ('burn', '125666000', 'T30.0', 0.38, 2, 80, NULL),
+  ('sjs', '73442001', 'L51.1', 0.58, 10, 80, NULL),
+  ('overactive-bladder', '786457000', 'N32.81', 0.7, 40, 92, NULL),
+  ('interstitial-cystitis', '111409009', 'N30.10', 0.88, 25, 75, NULL),
+  ('erectile-dysfunction', '860914002', 'N52.9', 0, 35, 85, NULL),
+  ('adenomyosis', '784314006', 'N80.03', 1, 30, 52, NULL),
+  ('ovarian-cyst', '79883001', 'N83.209', 1, 16, 55, NULL),
+  ('heavy-menstrual-bleeding', '386692008', 'N92.0', 1, 14, 54, NULL),
+  ('ectopic-pregnancy', '34801009', 'O00.90', 1, 18, 44, NULL),
+  ('fetal-growth-restriction', '22033007', 'O36.5990', 1, 18, 44, NULL),
+  ('prematurity', '771299009', 'P07.30', 0.48, 0, 0.1, NULL),
+  ('neonatal-jaundice', '387712008', 'P59.9', 0.45, 0, 0.1, NULL),
+  ('hie', '1144223007', 'P91.60', 0.44, 0, 0.1, NULL),
+  ('gestational-hypertension', '48194001', 'O13.9', 1, 18, 44, NULL),
+  ('bacterial-vaginosis', '419760006', 'N76.0', 1, 16, 50, NULL),
+  ('premature-ovarian-insufficiency', '237788002', 'E28.39', 1, 18, 40, NULL),
+  ('scid', '31323000', 'D81.9', 0.35, 0, 5, NULL),
+  ('cgd', '387759001', 'D71', 0.2, 0, 40, NULL),
+  ('agammaglobulinemia', '65880007', 'D80.0', 0.02, 0, 40, NULL),
+  ('milk-allergy', '782555009', 'Z91.011', 0.42, 0, 20, NULL),
+  ('anaphylaxis', '39579001', 'T78.2XXA', 0.52, 3, 70, NULL),
+  ('mastocytosis', '397016004', 'D47.02', 0.52, 25, 80, NULL),
+  ('hypereosinophilic', '419455006', 'D72.119', 0.45, 20, 75, NULL),
+  ('fmf', '12579009', 'M04.1', 0.45, 4, 45, NULL),
+  ('igg4', '10743271000119103', 'D89.84', 0.35, 40, 80, NULL),
+  ('cachexia', '238108007', 'R64', 0.45, 40, 92, NULL),
+  ('cytokine-release', '891589671000119104', 'D89.839', 0.45, 10, 80, NULL),
+  ('sarcopenia', '772791006', 'M62.84', 0.55, 62, 97, NULL),
+  ('tumor-lysis', '277605001', 'E88.3', 0.42, 10, 85, NULL),
+  ('diabetic-foot-ulcer', '371087003', 'E11.621', 0.35, 40, 88, NULL),
+  ('diabetic-macular-edema', '312912001', 'E11.311', 0.46, 35, 85, NULL),
+  ('diabetic-ketoacidosis', '420422005', 'E10.10', 0.48, 5, 60, NULL)
 ) d(diagnosis, snomed, icd10cm, female, age_from, age_to, cancer);
 
 -- What people often have as well, each decided on its own. The shares are made up, but follow
@@ -312,37 +541,80 @@ CREATE TABLE disease_also AS FROM (VALUES
   ('pulmonary-hypertension', 'scleroderma', 0.08), ('aortic-stenosis', 'hypertension', 0.60), ('aortic-stenosis', 'coronary-artery-disease', 0.40),
   ('deep-vein-thrombosis', 'pulmonary-embolism', 0.25), ('aortic-aneurysm', 'hypertension', 0.70), ('peripheral-artery-disease', 'type-2-diabetes', 0.40),
   ('peripheral-artery-disease', 'coronary-artery-disease', 0.40), ('prediabetes', 'obesity', 0.40), ('prediabetes', 'hypertension', 0.40), ('metabolic-syndrome', 'obesity', 0.70),
-  ('metabolic-syndrome', 'hypertension', 0.60), ('diabetic-retinopathy', 'type-2-diabetes', 0.90), ('diabetic-kidney-disease', 'type-2-diabetes', 0.90),
-  ('diabetic-kidney-disease', 'chronic-kidney-disease', 0.70), ('diabetic-neuropathy', 'type-2-diabetes', 0.90), ('gout', 'hypertension', 0.60), ('gout', 'chronic-kidney-disease', 0.25),
+  ('metabolic-syndrome', 'hypertension', 0.60), ('gout', 'hypertension', 0.60), ('gout', 'chronic-kidney-disease', 0.25),
   ('polycystic-ovary-syndrome', 'obesity', 0.50), ('hashimoto-thyroiditis', 'hypothyroidism', 0.80), ('hyperparathyroidism', 'osteoporosis', 0.35),
   ('polycystic-kidney-disease', 'hypertension', 0.70), ('polycystic-kidney-disease', 'chronic-kidney-disease', 0.60), ('lupus-nephritis', 'chronic-kidney-disease', 0.40),
-  ('acute-kidney-injury', 'chronic-kidney-disease', 0.30), ('acute-kidney-injury', 'sepsis', 0.15), ('kidney-transplant-rejection', 'chronic-kidney-disease', 0.90),
-  ('celiac-disease', 'iron-deficiency', 0.25), ('irritable-bowel-syndrome', 'anxiety', 0.30), ('irritable-bowel-syndrome', 'depression', 0.20), ('barretts', 'gerd', 0.80),
-  ('eosinophilic-esophagitis', 'asthma', 0.35), ('eosinophilic-esophagitis', 'eczema', 0.20), ('hepatitis-b', 'cirrhosis', 0.12), ('hepatitis-c', 'cirrhosis', 0.20),
-  ('steatohepatitis', 'obesity', 0.60), ('steatohepatitis', 'type-2-diabetes', 0.45), ('steatohepatitis', 'cirrhosis', 0.20), ('sclerosing-cholangitis', 'ulcerative-colitis', 0.60),
-  ('alcoholic-liver-disease', 'alcohol-dependence', 0.70), ('alcoholic-liver-disease', 'cirrhosis', 0.50), ('acute-pancreatitis', 'gallstones', 0.35),
+  ('acute-kidney-injury', 'chronic-kidney-disease', 0.30), ('acute-kidney-injury', 'sepsis', 0.15), ('celiac-disease', 'iron-deficiency', 0.25), ('irritable-bowel-syndrome', 'anxiety', 0.30), ('irritable-bowel-syndrome', 'depression', 0.20), ('eosinophilic-esophagitis', 'asthma', 0.35), ('eosinophilic-esophagitis', 'eczema', 0.20), ('steatohepatitis', 'obesity', 0.60), ('steatohepatitis', 'type-2-diabetes', 0.45), ('steatohepatitis', 'cirrhosis', 0.20), ('sclerosing-cholangitis', 'ulcerative-colitis', 0.60),
+  ('alcoholic-liver-disease', 'cirrhosis', 0.50), ('acute-pancreatitis', 'gallstones', 0.35),
   ('chronic-pancreatitis', 'type-2-diabetes', 0.35), ('cerebral-hemorrhage', 'hypertension', 0.75), ('migraine', 'depression', 0.20), ('migraine', 'anxiety', 0.25),
   ('huntington-disease', 'depression', 0.40), ('vascular-dementia', 'stroke', 0.50), ('vascular-dementia', 'hypertension', 0.70), ('dementia', 'hypertension', 0.50),
   ('mild-cognitive-impairment', 'hypertension', 0.40), ('major-depression', 'anxiety', 0.40), ('generalized-anxiety', 'depression', 0.35), ('ptsd', 'depression', 0.45),
   ('autism', 'epilepsy', 0.12), ('autism', 'adhd', 0.30), ('opioid-dependence', 'hepatitis-c', 0.25), ('sleep-apnea', 'obesity', 0.60), ('sleep-apnea', 'hypertension', 0.50),
   ('cerebral-palsy', 'epilepsy', 0.35), ('rett-syndrome', 'epilepsy', 0.60), ('long-covid', 'chronic-fatigue-syndrome', 0.12), ('psoriatic-arthritis', 'psoriasis', 0.80),
   ('scleroderma', 'pulmonary-fibrosis-ild', 0.35), ('fibromyalgia', 'depression', 0.35), ('antiphospholipid', 'deep-vein-thrombosis', 0.45), ('eczema', 'asthma', 0.25),
-  ('eczema', 'allergic-rhinitis', 0.30), ('hidradenitis', 'obesity', 0.50), ('peanut-allergy', 'asthma', 0.35), ('peanut-allergy', 'eczema', 0.35), ('hip-fracture', 'osteoporosis', 0.55),
-  ('pulmonary-fibrosis', 'gerd', 0.40), ('severe-asthma', 'allergic-rhinitis', 0.45), ('severe-asthma', 'nasal-polyps', 0.25), ('alpha-1-deficiency', 'copd', 0.60),
+  ('eczema', 'allergic-rhinitis', 0.30), ('hidradenitis', 'obesity', 0.50), ('peanut-allergy', 'asthma', 0.35), ('peanut-allergy', 'eczema', 0.35), ('pulmonary-fibrosis', 'gerd', 0.40), ('severe-asthma', 'allergic-rhinitis', 0.45), ('severe-asthma', 'nasal-polyps', 0.25), ('alpha-1-deficiency', 'copd', 0.60),
   ('chronic-sinusitis', 'nasal-polyps', 0.25), ('pneumonia', 'copd', 0.20), ('ards', 'sepsis', 0.40), ('ards', 'pneumonia', 0.50), ('sepsis', 'acute-kidney-injury', 0.35),
   ('tuberculosis', 'hiv', 0.12), ('hiv', 'hepatitis-c', 0.10), ('syphilis', 'hiv', 0.30), ('endometriosis', 'female-infertility', 0.25), ('uterine-fibroids', 'iron-deficiency', 0.30),
   ('periodontitis', 'type-2-diabetes', 0.25), ('down-syndrome', 'congenital-heart-disease', 0.45), ('down-syndrome', 'hypothyroidism', 0.30), ('fabry-disease', 'chronic-kidney-disease', 0.40),
   ('marfan-syndrome', 'aortic-aneurysm', 0.50), ('tuberous-sclerosis', 'epilepsy', 0.75), ('amyloidosis', 'heart-failure', 0.50), ('fragile-x', 'autism', 0.45),
-  ('type-2-diabetes', 'diabetic-retinopathy', 0.15), ('type-2-diabetes', 'diabetic-kidney-disease', 0.12), ('type-2-diabetes', 'diabetic-neuropathy', 0.15),
   ('hypertension', 'high-cholesterol', 0.45), ('type-2-diabetes', 'high-cholesterol', 0.50), ('obesity', 'sleep-apnea', 0.25), ('obesity', 'prediabetes', 0.20),
   ('heart-failure', 'coronary-artery-disease', 0.35), ('heart-attack', 'coronary-artery-disease', 0.80), ('stroke', 'high-cholesterol', 0.40), ('asthma', 'allergic-rhinitis', 0.35),
   ('asthma', 'eczema', 0.12), ('depression', 'anxiety', 0.35), ('rheumatoid-arthritis', 'osteoporosis', 0.15), ('crohns-disease', 'iron-deficiency', 0.20),
-  ('ulcerative-colitis', 'iron-deficiency', 0.15), ('lupus', 'sjogren', 0.10), ('copd', 'coronary-artery-disease', 0.20), ('covid-19', 'long-covid', 0.12), ('covid-19', 'pneumonia', 0.15),
+  ('ulcerative-colitis', 'iron-deficiency', 0.15), ('lupus', 'sjogren', 0.10), ('copd', 'coronary-artery-disease', 0.20), ('covid-19', 'pneumonia', 0.15),
   ('lung-cancer', 'coronary-artery-disease', 0.15), ('breast-cancer', 'osteoporosis', 0.12), ('breast-cancer', 'depression', 0.12), ('prostate-cancer', 'benign-prostate', 0.30),
   ('parkinsons-disease', 'dementia', 0.15), ('multiple-myeloma', 'anemia', 0.40), ('chronic-kidney-disease', 'anemia', 0.35), ('fatty-liver', 'steatohepatitis', 0.20),
   ('psoriasis', 'psoriatic-arthritis', 0.20),
-  ('fatty-liver', 'hepatic-fibrosis', 0.15), ('hepatitis-c', 'hepatic-fibrosis', 0.30), ('hepatitis-b', 'hepatic-fibrosis', 0.20), ('steatohepatitis', 'hepatic-fibrosis', 0.45), ('stemi', 'coronary-artery-disease', 0.80), ('stemi', 'hypertension', 0.50)
+  ('fatty-liver', 'hepatic-fibrosis', 0.15), ('hepatitis-c', 'hepatic-fibrosis', 0.30), ('hepatitis-b', 'hepatic-fibrosis', 0.20), ('steatohepatitis', 'hepatic-fibrosis', 0.45), ('stemi', 'coronary-artery-disease', 0.80), ('stemi', 'hypertension', 0.50),
+  ('wet-amd', 'hypertension', 0.50), ('wet-amd', 'macular-degeneration', 0.50), ('tia', 'hypertension', 0.60), ('tia', 'high-cholesterol', 0.40), ('angina', 'hypertension', 0.60), ('polymyalgia', 'giant-cell-arteritis', 0.15),
+  ('restless-legs', 'iron-deficiency', 0.20), ('erectile-dysfunction', 'hypertension', 0.50), ('erectile-dysfunction', 'type-2-diabetes', 0.30), ('cellulitis', 'obesity', 0.30), ('cellulitis', 'type-2-diabetes', 0.30),
+  ('retinal-vein-occlusion', 'hypertension', 0.60), ('retinal-vein-occlusion', 'glaucoma', 0.15), ('gastroparesis', 'type-1-diabetes', 0.30), ('cachexia', 'pancreatic-cancer', 0.30), ('cachexia', 'heart-failure', 0.25),
+  ('pressure-ulcer', 'spinal-cord-injury', 0.30), ('attr-amyloidosis', 'heart-failure', 0.70), ('attr-amyloidosis', 'atrial-fibrillation', 0.40), ('aortic-dissection', 'hypertension', 0.75),
+  ('subarachnoid-hemorrhage', 'hypertension', 0.50), ('membranous-nephropathy', 'hypertension', 0.40), ('sarcopenia', 'osteoporosis', 0.30), ('lam', 'pleural-effusion', 0.15), ('mastocytosis', 'anaphylaxis', 0.30),
+  ('prader-willi', 'obesity', 0.70), ('insomnia', 'depression', 0.30), ('bulimia', 'depression', 0.40), ('anorexia', 'anxiety', 0.40), ('delirium', 'dementia', 0.40), ('myotonic-dystrophy', 'atrial-fibrillation', 0.15),
+  ('thalassemia', 'osteoporosis', 0.20), ('rheumatic-heart', 'mitral-regurgitation', 0.50), ('interstitial-cystitis', 'fibromyalgia', 0.15), ('osteopenia', 'vitamin-d-deficiency', 0.30),
+  ('gestational-hypertension', 'preeclampsia', 0.20), ('adenomyosis', 'heavy-menstrual-bleeding', 0.50), ('uterine-fibroids', 'heavy-menstrual-bleeding', 0.35), ('bacterial-vaginosis', 'chlamydia', 0.10),
+  ('chlamydia', 'gonorrhea', 0.10), ('sclerosing-cholangitis', 'bile-duct-cancer', 0.05), ('prolactinoma', 'hypogonadism', 0.20)
 ) a(diagnosis, other, share);
+
+-- One disease that leads to another. The other's date is between days_from and days_to days from the first one's.
+CREATE TABLE disease_linked AS FROM (VALUES
+  ('long-covid', 'covid-19', -200, -60, 1), ('covid-19', 'long-covid', 60, 200, 0.12), ('kidney-transplant-rejection', 'chronic-kidney-disease', -3500, -900, 1), ('heart-transplant-rejection', 'hfref', -3500, -900, 1),
+  ('liver-transplant-rejection', 'cirrhosis', -3500, -900, 1), ('lung-transplant-rejection', 'pulmonary-fibrosis', -3000, -900, 0.7), ('gvhd', 'acute-myeloid-leukemia', -1500, -780, 0.7),
+  ('type-2-diabetes', 'diabetic-retinopathy', 300, 3000, 0.18), ('type-2-diabetes', 'diabetic-kidney-disease', 300, 3000, 0.15), ('type-2-diabetes', 'diabetic-neuropathy', 300, 3000, 0.18),
+  ('type-2-diabetes', 'diabetic-foot-ulcer', 500, 3000, 0.04), ('type-2-diabetes', 'diabetic-macular-edema', 500, 3000, 0.05), ('type-1-diabetes', 'diabetic-ketoacidosis', 0, 2000, 0.2),
+  ('type-1-diabetes', 'diabetic-retinopathy', 1000, 3500, 0.15), ('diabetic-retinopathy', 'type-2-diabetes', -3500, -400, 0.95), ('diabetic-kidney-disease', 'type-2-diabetes', -3500, -400, 0.95),
+  ('diabetic-kidney-disease', 'chronic-kidney-disease', 0, 900, 0.7), ('diabetic-neuropathy', 'type-2-diabetes', -3500, -400, 0.95), ('diabetic-foot-ulcer', 'type-2-diabetes', -4000, -600, 1),
+  ('diabetic-foot-ulcer', 'diabetic-neuropathy', -1500, -100, 0.6), ('diabetic-macular-edema', 'type-2-diabetes', -4000, -600, 1), ('diabetic-macular-edema', 'diabetic-retinopathy', -900, -10, 0.9),
+  ('diabetic-ketoacidosis', 'type-1-diabetes', -2500, 0, 0.9), ('alcoholic-hepatitis', 'alcohol-dependence', -3000, -300, 0.95), ('hepatic-encephalopathy', 'cirrhosis', -1500, -60, 1),
+  ('esophageal-varices', 'cirrhosis', -1500, -30, 0.9), ('alcoholic-liver-disease', 'alcohol-dependence', -3000, -300, 0.8), ('tumor-lysis', 'burkitt-lymphoma', -40, -3, 0.5),
+  ('tumor-lysis', 'diffuse-large-b-cell-lymphoma', -40, -3, 0.4), ('cytokine-release', 'diffuse-large-b-cell-lymphoma', -900, -200, 0.5), ('cytokine-release', 'multiple-myeloma', -1500, -300, 0.35),
+  ('postpartum-depression', 'pregnancy', -330, -240, 1), ('bronchopulmonary-dysplasia', 'prematurity', -60, -28, 0.95), ('necrotizing-enterocolitis', 'prematurity', -30, -5, 0.9), ('dravet', 'epilepsy', 0, 300, 1),
+  ('angina', 'coronary-artery-disease', -900, 0, 0.85), ('cardiac-arrest', 'coronary-artery-disease', -2000, 0, 0.5), ('short-bowel', 'crohns-disease', -3000, -300, 0.5), ('steatohepatitis', 'fatty-liver', -2000, -30, 0.8),
+  ('barretts', 'gerd', -2500, -100, 0.8), ('egpa', 'asthma', -3000, -200, 0.9), ('hepatitis-b', 'cirrhosis', 500, 3500, 0.12), ('hepatitis-c', 'cirrhosis', 500, 3500, 0.2), ('dry-amd', 'macular-degeneration', -600, 0, 0.4),
+  ('hip-fracture', 'osteoporosis', -2500, 30, 0.55), ('colon-cancer', 'colon-polyps', -1500, 0, 0.3), ('peptic-ulcer', 'h-pylori', -200, 30, 0.5), ('gastritis', 'h-pylori', -100, 30, 0.3), ('stroke', 'tia', -900, -5, 0.1),
+  ('tia', 'stroke', 5, 900, 0.12), ('prediabetes', 'type-2-diabetes', 300, 2500, 0.2)
+) d(diagnosis, other, days_from, days_to, share);
+-- What anyone else of the right age and sex may have as well.
+CREATE TABLE disease_background AS FROM (VALUES
+  ('cervical-dysplasia', 0.004), ('lung-nodule', 0.015), ('actinic-keratosis', 0.02), ('neutropenia', 0.003), ('thrombocytopenia', 0.012), ('g6pd-deficiency', 0.001), ('factor-v-leiden', 0.003), ('sickle-cell-trait', 0.002),
+  ('b12-deficiency', 0.015), ('cellulitis', 0.02), ('pseudomonas', 0.003), ('e-coli', 0.006), ('staph-aureus', 0.004), ('chlamydia', 0.002), ('herpes-simplex', 0.01), ('candidiasis', 0.006), ('hyperkalemia', 0.012),
+  ('hyponatremia', 0.015), ('hypokalemia', 0.012), ('polymyalgia', 0.004), ('raynaud', 0.006), ('rotator-cuff', 0.012), ('disc-degeneration', 0.02), ('spinal-stenosis', 0.015), ('carpal-tunnel', 0.012), ('osteopenia', 0.02),
+  ('mitral-regurgitation', 0.012), ('ventricular-tachycardia', 0.005), ('angina', 0.012), ('tia', 0.008), ('varicose-veins', 0.012), ('venous-insufficiency', 0.012), ('lymphedema', 0.004), ('hyperthyroidism', 0.004),
+  ('thyroid-nodule', 0.01), ('hypogonadism', 0.008), ('menopausal-symptoms', 0.012), ('hypertriglyceridemia', 0.006), ('trigeminal-neuralgia', 0.003), ('restless-legs', 0.01), ('insomnia', 0.04), ('borderline', 0.003),
+  ('panic', 0.006), ('delirium', 0.004), ('gastritis', 0.015), ('peptic-ulcer', 0.006), ('gastroparesis', 0.002), ('constipation', 0.03), ('pleural-effusion', 0.004), ('myopia', 0.02), ('rosacea', 0.006), ('pressure-ulcer', 0.004),
+  ('overactive-bladder', 0.01), ('erectile-dysfunction', 0.015), ('ovarian-cyst', 0.004), ('heavy-menstrual-bleeding', 0.006), ('cachexia', 0.003), ('sarcopenia', 0.003)
+) d(diagnosis, share);
+-- Over within weeks: tests done later no longer show it.
+CREATE TABLE disease_acute AS FROM (VALUES
+  ('covid-19'), ('influenza'), ('rsv'), ('pneumonia'), ('ards'), ('sepsis'), ('meningitis'), ('encephalitis'), ('endocarditis'), ('osteomyelitis'), ('cellulitis'), ('malaria'), ('dengue'), ('zika'), ('hepatitis-a'), ('c-difficile'),
+  ('strep-throat'), ('pertussis'), ('norovirus'), ('staph-aureus'), ('e-coli'), ('pseudomonas'), ('diabetic-ketoacidosis'), ('acute-kidney-injury'), ('acute-pancreatitis'), ('acute-liver-failure'), ('alcoholic-hepatitis'),
+  ('appendicitis'), ('cholecystitis'), ('heart-attack'), ('stemi'), ('cardiac-arrest'), ('pulmonary-embolism'), ('deep-vein-thrombosis'), ('anaphylaxis'), ('ttp'), ('dic'), ('hlh'), ('neutropenia'), ('tumor-lysis'),
+  ('cytokine-release'), ('hyperkalemia'), ('hyponatremia'), ('hypokalemia'), ('kawasaki-disease'), ('guillain-barre'), ('traumatic-brain-injury'), ('drug-liver-injury'), ('pregnancy'), ('preeclampsia'), ('gestational-hypertension'),
+  ('gestational-diabetes'), ('fetal-growth-restriction'), ('preterm-labor'), ('miscarriage'), ('ectopic-pregnancy'), ('prematurity'), ('neonatal-jaundice'), ('hie'), ('myocarditis'), ('pericarditis'), ('kidney-transplant-rejection'),
+  ('liver-transplant-rejection'), ('urinary-tract-infection')
+) d(diagnosis);
+-- When a disease, and a test for it, first existed.
+CREATE TABLE first_seen AS FROM (VALUES ('covid-19', DATE '2020-03-01'), ('long-covid', DATE '2020-09-01'), ('94500-6', DATE '2020-03-15'), ('94762-2', DATE '2020-05-15')) d(name, since);
 
 -- share: how many of the patients get it.
 CREATE TABLE disease_drug AS FROM (VALUES
@@ -525,7 +797,280 @@ CREATE TABLE disease_drug AS FROM (VALUES
   ('drug-liver-injury', 'acetaminophen', '161', 0.45), ('low-back-pain', 'acetaminophen', '161', 0.35), ('migraine', 'acetaminophen', '161', 0.35), ('healthy-donor', 'SARS-CoV-2 (COVID-19) vaccine, mRNA spike protein', '2468231', 0.60),
   ('covid-19', 'SARS-CoV-2 (COVID-19) vaccine, mRNA spike protein', '2468231', 0.50), ('type-2-diabetes', 'SARS-CoV-2 (COVID-19) vaccine, mRNA spike protein', '2468231', 0.45), ('hypertension', 'SARS-CoV-2 (COVID-19) vaccine, mRNA spike protein', '2468231', 0.45),
   ('serous-ovarian-cancer', 'carboplatin', '40048', 0.80), ('serous-ovarian-cancer', 'paclitaxel', '56946', 0.75), ('serous-ovarian-cancer', 'bevacizumab', '253337', 0.30), ('serous-ovarian-cancer', 'olaparib', '1597582', 0.70), ('serous-ovarian-cancer', 'niraparib', '1918231', 0.30),
-  ('stemi', 'aspirin', '1191', 0.85), ('stemi', 'ticagrelor', '1116632', 0.40), ('stemi', 'atorvastatin', '83367', 0.80), ('stemi', 'metoprolol', '6918', 0.60)
+  ('stemi', 'aspirin', '1191', 0.85), ('stemi', 'ticagrelor', '1116632', 0.40), ('stemi', 'atorvastatin', '83367', 0.80), ('stemi', 'metoprolol', '6918', 0.60),
+  ('medullary-thyroid-cancer', 'selpercatinib', '2370147', 0.50), ('medullary-thyroid-cancer', 'pralsetinib', '2394936', 0.25), ('medullary-thyroid-cancer', 'Cabozantinib', '1363268', 0.30),
+  ('medullary-thyroid-cancer', 'vandetanib', '1098413', 0.30), ('papillary-thyroid-cancer', 'Levothyroxine', '10582', 0.90), ('papillary-thyroid-cancer', 'lenvatinib', '1603296', 0.12),
+  ('papillary-thyroid-cancer', 'selpercatinib', '2370147', 0.40), ('papillary-thyroid-cancer', 'Dabrafenib', '1424911', 0.15), ('papillary-thyroid-cancer', 'larotrectinib', '2105628', 0.40),
+  ('thyroid-cancer', 'lenvatinib', '1603296', 0.20), ('thyroid-cancer', 'Sorafenib', '495881', 0.10), ('wilms-tumor', 'Vincristine', '11202', 0.90), ('wilms-tumor', 'dactinomycin', '3100', 0.90),
+  ('wilms-tumor', 'Doxorubicin', '3639', 0.45), ('ewing-sarcoma', 'Vincristine', '11202', 0.90), ('ewing-sarcoma', 'Doxorubicin', '3639', 0.90), ('ewing-sarcoma', 'Cyclophosphamide', '3002', 0.90),
+  ('ewing-sarcoma', 'Ifosfamide', '5657', 0.75), ('ewing-sarcoma', 'Etoposide', '4179', 0.75), ('ewing-sarcoma', 'Irinotecan', '51499', 0.25), ('ewing-sarcoma', 'Temozolomide', '37776', 0.25),
+  ('medulloblastoma', 'Cisplatin', '2555', 0.70), ('medulloblastoma', 'Vincristine', '11202', 0.80), ('medulloblastoma', 'Cyclophosphamide', '3002', 0.60), ('medulloblastoma', 'lomustine', '6466', 0.40),
+  ('retinoblastoma', 'Carboplatin', '40048', 0.70), ('retinoblastoma', 'Vincristine', '11202', 0.70), ('retinoblastoma', 'Etoposide', '4179', 0.70), ('retinoblastoma', 'melphalan', '6718', 0.30),
+  ('rhabdomyosarcoma', 'Vincristine', '11202', 0.90), ('rhabdomyosarcoma', 'dactinomycin', '3100', 0.85), ('rhabdomyosarcoma', 'Cyclophosphamide', '3002', 0.85), ('rhabdomyosarcoma', 'Irinotecan', '51499', 0.30),
+  ('hepatoblastoma', 'Cisplatin', '2555', 0.90), ('hepatoblastoma', 'Doxorubicin', '3639', 0.50), ('hepatoblastoma', 'Vincristine', '11202', 0.40), ('leiomyosarcoma', 'Doxorubicin', '3639', 0.60),
+  ('leiomyosarcoma', 'Gemcitabine', '12574', 0.50), ('leiomyosarcoma', 'Docetaxel', '72962', 0.45), ('leiomyosarcoma', 'pazopanib', '714438', 0.30), ('liposarcoma', 'Doxorubicin', '3639', 0.55),
+  ('liposarcoma', 'eribulin', '1045453', 0.30), ('liposarcoma', 'Ifosfamide', '5657', 0.30), ('liposarcoma', 'pazopanib', '714438', 0.10), ('osteosarcoma', 'Methotrexate', '6851', 0.70),
+  ('soft-tissue-sarcoma', 'pazopanib', '714438', 0.25), ('soft-tissue-sarcoma', 'eribulin', '1045453', 0.10), ('soft-tissue-sarcoma', 'dacarbazine', '3098', 0.15), ('astrocytoma', 'Temozolomide', '37776', 0.75),
+  ('astrocytoma', 'vorasidenib', '2690647', 0.40), ('astrocytoma', 'lomustine', '6466', 0.20), ('oligodendroglioma', 'Temozolomide', '37776', 0.50), ('oligodendroglioma', 'lomustine', '6466', 0.40),
+  ('oligodendroglioma', 'vorasidenib', '2690647', 0.45), ('glioblastoma', 'lomustine', '6466', 0.30), ('glioblastoma', 'carmustine', '2105', 0.12), ('brain-cancer', 'lomustine', '6466', 0.20),
+  ('brain-cancer', 'vorasidenib', '2690647', 0.30), ('cutaneous-t-cell-lymphoma', 'mogamulizumab', '2054068', 0.30), ('cutaneous-t-cell-lymphoma', 'romidepsin', '877510', 0.25),
+  ('cutaneous-t-cell-lymphoma', 'vorinostat', '194337', 0.20), ('cutaneous-t-cell-lymphoma', 'Brentuximab vedotin', '1147320', 0.25), ('peripheral-t-cell-lymphoma', 'Cyclophosphamide', '3002', 0.80),
+  ('peripheral-t-cell-lymphoma', 'Doxorubicin', '3639', 0.75), ('peripheral-t-cell-lymphoma', 'Vincristine', '11202', 0.75), ('peripheral-t-cell-lymphoma', 'Brentuximab vedotin', '1147320', 0.35),
+  ('peripheral-t-cell-lymphoma', 'romidepsin', '877510', 0.20), ('marginal-zone-lymphoma', 'Rituximab', '121191', 0.80), ('marginal-zone-lymphoma', 'Bendamustine', '134547', 0.40),
+  ('marginal-zone-lymphoma', 'zanubrutinib', '2262435', 0.20), ('burkitt-lymphoma', 'Rituximab', '121191', 0.85), ('burkitt-lymphoma', 'Cyclophosphamide', '3002', 0.90), ('burkitt-lymphoma', 'Vincristine', '11202', 0.90),
+  ('burkitt-lymphoma', 'Doxorubicin', '3639', 0.85), ('burkitt-lymphoma', 'Methotrexate', '6851', 0.80), ('burkitt-lymphoma', 'Cytarabine', '3041', 0.70), ('waldenstrom', 'Rituximab', '121191', 0.60),
+  ('waldenstrom', 'zanubrutinib', '2262435', 0.35), ('waldenstrom', 'Ibrutinib', '1442981', 0.30), ('waldenstrom', 'Bendamustine', '134547', 0.40), ('hairy-cell-leukemia', 'cladribine', '44157', 0.80),
+  ('hairy-cell-leukemia', 'Rituximab', '121191', 0.35), ('hairy-cell-leukemia', 'vemurafenib', '1147220', 0.12), ('cmml', 'Azacitidine', '1251', 0.50), ('cmml', 'decitabine', '15657', 0.35), ('cmml', 'Hydroxyurea', '5552', 0.40),
+  ('acute-promyelocytic-leukemia', 'tretinoin', '10753', 0.95), ('acute-promyelocytic-leukemia', 'arsenic trioxide', '18330', 0.80), ('uveal-melanoma', 'tebentafusp', '2590743', 0.30),
+  ('uveal-melanoma', 'Pembrolizumab', '1547545', 0.15), ('uveal-melanoma', 'Ipilimumab', '1094833', 0.15), ('uveal-melanoma', 'Nivolumab', '1597876', 0.15), ('anal-cancer', 'mitomycin', '632', 0.75),
+  ('anal-cancer', 'Fluorouracil', '4492', 0.70), ('anal-cancer', 'retifanlimab', '2632981', 0.15), ('anal-cancer', 'Nivolumab', '1597876', 0.12), ('gallbladder-cancer', 'Gemcitabine', '12574', 0.70),
+  ('gallbladder-cancer', 'Cisplatin', '2555', 0.60), ('gallbladder-cancer', 'Durvalumab', '1919503', 0.35), ('laryngeal-cancer', 'Cisplatin', '2555', 0.55), ('laryngeal-cancer', 'Cetuximab', '318341', 0.20),
+  ('laryngeal-cancer', 'Pembrolizumab', '1547545', 0.25), ('nasopharyngeal-cancer', 'Cisplatin', '2555', 0.80), ('nasopharyngeal-cancer', 'Gemcitabine', '12574', 0.60), ('nasopharyngeal-cancer', 'toripalimab', '2669406', 0.30),
+  ('thymoma', 'Cisplatin', '2555', 0.40), ('thymoma', 'Doxorubicin', '3639', 0.35), ('thymoma', 'Cyclophosphamide', '3002', 0.35), ('adrenocortical-carcinoma', 'Etoposide', '4179', 0.40),
+  ('adrenocortical-carcinoma', 'Doxorubicin', '3639', 0.40), ('adrenocortical-carcinoma', 'Cisplatin', '2555', 0.40), ('lobular-breast-cancer', 'Letrozole', '72965', 0.55), ('lobular-breast-cancer', 'Tamoxifen', '10324', 0.35),
+  ('lobular-breast-cancer', 'Palbociclib', '1601374', 0.15), ('lobular-breast-cancer', 'Abemaciclib', '1946825', 0.12), ('lobular-breast-cancer', 'Capecitabine', '194000', 0.10), ('lung-cancer', 'crizotinib', '1148495', 0.40),
+  ('lung-cancer', 'brigatinib', '1921217', 0.30), ('lung-cancer', 'ceritinib', '1535457', 0.20), ('lung-cancer', 'erlotinib', '337525', 0.25), ('lung-cancer', 'gefitinib', '328134', 0.15), ('lung-cancer', 'afatinib', '1430438', 0.20),
+  ('lung-cancer', 'amivantamab', '2549199', 0.20), ('lung-cancer', 'lazertinib', '2691150', 0.15), ('lung-cancer', 'adagrasib', '2625882', 0.20), ('lung-cancer', 'selpercatinib', '2370147', 0.55),
+  ('lung-cancer', 'pralsetinib', '2394936', 0.25), ('lung-cancer', 'capmatinib', '2362165', 0.45), ('lung-cancer', 'tepotinib', '2477103', 0.35), ('lung-cancer', 'larotrectinib', '2105628', 0.45),
+  ('lung-cancer', 'entrectinib', '2197862', 0.35), ('lung-cancer', 'repotrectinib', '2670644', 0.30), ('lung-cancer', 'taletrectinib', '2716919', 0.20), ('lung-cancer', 'cemiplimab', '2058826', 0.05),
+  ('lung-cancer', 'tremelimumab', '2619313', 0.04), ('lung-cancer', 'vinorelbine', '39541', 0.08), ('lung-cancer', 'ramucirumab', '1535922', 0.08), ('lung-cancer', 'datopotamab deruxtecan', '2703033', 0.06),
+  ('lung-cancer', 'Trastuzumab deruxtecan', '2267582', 0.30), ('lung-cancer', 'Dabrafenib', '1424911', 0.40), ('lung-cancer', 'encorafenib', '2049106', 0.20), ('lung-adenocarcinoma', 'crizotinib', '1148495', 0.40),
+  ('lung-adenocarcinoma', 'brigatinib', '1921217', 0.30), ('lung-adenocarcinoma', 'erlotinib', '337525', 0.25), ('lung-adenocarcinoma', 'amivantamab', '2549199', 0.20), ('lung-adenocarcinoma', 'adagrasib', '2625882', 0.20),
+  ('lung-adenocarcinoma', 'selpercatinib', '2370147', 0.55), ('lung-adenocarcinoma', 'capmatinib', '2362165', 0.45), ('lung-adenocarcinoma', 'tepotinib', '2477103', 0.35), ('lung-adenocarcinoma', 'larotrectinib', '2105628', 0.45),
+  ('lung-adenocarcinoma', 'entrectinib', '2197862', 0.35), ('lung-adenocarcinoma', 'Docetaxel', '72962', 0.20), ('lung-squamous-cancer', 'Docetaxel', '72962', 0.25), ('lung-squamous-cancer', 'cemiplimab', '2058826', 0.10),
+  ('lung-squamous-cancer', 'ramucirumab', '1535922', 0.08), ('small-cell-lung-cancer', 'tarlatamab', '2682954', 0.20), ('small-cell-lung-cancer', 'lurbinectedin', '2374729', 0.25),
+  ('small-cell-lung-cancer', 'topotecan', '57308', 0.25), ('colon-cancer', 'panitumumab', '263034', 0.15), ('colon-cancer', 'regorafenib', '1312397', 0.15), ('colon-cancer', 'trifluridine', '10803', 0.18),
+  ('colon-cancer', 'encorafenib', '2049106', 0.50), ('colon-cancer', 'leucovorin', '6313', 0.55), ('colon-cancer', 'adagrasib', '2625882', 0.15), ('rectal-cancer', 'panitumumab', '263034', 0.15),
+  ('rectal-cancer', 'regorafenib', '1312397', 0.10), ('rectal-cancer', 'trifluridine', '10803', 0.15), ('rectal-cancer', 'leucovorin', '6313', 0.55), ('stomach-cancer', 'ramucirumab', '1535922', 0.30),
+  ('stomach-cancer', 'trifluridine', '10803', 0.12), ('esophageal-cancer', 'ramucirumab', '1535922', 0.15), ('esophageal-cancer', 'tislelizumab', '2677426', 0.12), ('breast-cancer', 'exemestane', '258494', 0.20),
+  ('breast-cancer', 'tucatinib', '2361285', 0.30), ('breast-cancer', 'neratinib', '1940643', 0.15), ('breast-cancer', 'lapatinib', '480167', 0.12), ('breast-cancer', 'alpelisib', '2169285', 0.25),
+  ('breast-cancer', 'capivasertib', '2669967', 0.15), ('breast-cancer', 'elacestrant', '2628469', 0.40), ('breast-cancer', 'eribulin', '1045453', 0.10), ('breast-cancer', 'vinorelbine', '39541', 0.06),
+  ('breast-cancer', 'talazoparib', '2099704', 0.30), ('breast-cancer', 'Everolimus', '141704', 0.06), ('breast-cancer', 'goserelin', '50610', 0.08), ('breast-cancer', 'zoledronic acid', '77655', 0.15),
+  ('breast-cancer', 'datopotamab deruxtecan', '2703033', 0.05), ('ductal-breast-cancer', 'exemestane', '258494', 0.20), ('ductal-breast-cancer', 'tucatinib', '2361285', 0.30), ('ductal-breast-cancer', 'alpelisib', '2169285', 0.20),
+  ('ductal-breast-cancer', 'neratinib', '1940643', 0.12), ('triple-negative-breast-cancer', 'eribulin', '1045453', 0.20), ('triple-negative-breast-cancer', 'talazoparib', '2099704', 0.40),
+  ('triple-negative-breast-cancer', 'Olaparib', '1597582', 0.50), ('ovarian-cancer', 'rucaparib', '1862579', 0.30), ('ovarian-cancer', 'mirvetuximab soravtansine', '2621548', 0.40), ('ovarian-cancer', 'topotecan', '57308', 0.15),
+  ('ovarian-cancer', 'Gemcitabine', '12574', 0.15), ('serous-ovarian-cancer', 'rucaparib', '1862579', 0.30), ('serous-ovarian-cancer', 'mirvetuximab soravtansine', '2621548', 0.40),
+  ('serous-ovarian-cancer', 'topotecan', '57308', 0.15), ('serous-ovarian-cancer', 'Gemcitabine', '12574', 0.15), ('endometrial-cancer', 'lenvatinib', '1603296', 0.15), ('cervical-cancer', 'topotecan', '57308', 0.10),
+  ('prostate-cancer', 'apalutamide', '1999574', 0.15), ('prostate-cancer', 'darolutamide', '2180325', 0.15), ('prostate-cancer', 'cabazitaxel', '996051', 0.10), ('prostate-cancer', 'relugolix', '2472778', 0.10),
+  ('prostate-cancer', 'degarelix', '475230', 0.08), ('prostate-cancer', 'goserelin', '50610', 0.12), ('prostate-cancer', 'talazoparib', '2099704', 0.30), ('prostate-cancer', 'rucaparib', '1862579', 0.30),
+  ('kidney-cancer', 'axitinib', '1242999', 0.25), ('kidney-cancer', 'lenvatinib', '1603296', 0.15), ('kidney-cancer', 'pazopanib', '714438', 0.15), ('kidney-cancer', 'tivozanib', '2534233', 0.05),
+  ('kidney-cancer', 'belzutifan', '2567226', 0.12), ('liver-cancer', 'lenvatinib', '1603296', 0.25), ('liver-cancer', 'tremelimumab', '2619313', 0.15), ('liver-cancer', 'Durvalumab', '1919503', 0.15),
+  ('liver-cancer', 'regorafenib', '1312397', 0.10), ('liver-cancer', 'ramucirumab', '1535922', 0.08), ('bile-duct-cancer', 'pemigatinib', '2359268', 0.50), ('bile-duct-cancer', 'futibatinib', '2628190', 0.35),
+  ('bile-duct-cancer', 'ivosidenib', '2049873', 0.50), ('bile-duct-cancer', 'Durvalumab', '1919503', 0.40), ('bladder-cancer', 'erdafitinib', '2123125', 0.45), ('bladder-cancer', 'mitomycin', '632', 0.20),
+  ('melanoma', 'vemurafenib', '1147220', 0.25), ('melanoma', 'cobimetinib', '1722365', 0.25), ('melanoma', 'encorafenib', '2049106', 0.35), ('melanoma', 'binimetinib', '2049122', 0.33), ('melanoma', 'relatlimab', '2596773', 0.15),
+  ('melanoma', 'lifileucel', '2675860', 0.05), ('melanoma', 'dacarbazine', '3098', 0.05), ('squamous-skin-cancer', 'cemiplimab', '2058826', 0.35), ('basal-cell-carcinoma', 'vismodegib', '1242987', 0.12),
+  ('basal-cell-carcinoma', 'cemiplimab', '2058826', 0.06), ('merkel-cell-carcinoma', 'retifanlimab', '2632981', 0.12), ('gist', 'ripretinib', '2369389', 0.15), ('gist', 'avapritinib', '2272107', 0.12),
+  ('gist', 'regorafenib', '1312397', 0.25), ('neuroendocrine-tumor', 'lanreotide', '68092', 0.45), ('neuroendocrine-tumor', 'Everolimus', '141704', 0.25), ('neuroendocrine-tumor', 'streptozocin', '10114', 0.08),
+  ('neuroendocrine-tumor', 'Capecitabine', '194000', 0.20), ('neuroendocrine-tumor', 'Temozolomide', '37776', 0.20), ('pheochromocytoma', 'belzutifan', '2567226', 0.08), ('acute-myeloid-leukemia', 'daunorubicin', '3109', 0.50),
+  ('acute-myeloid-leukemia', 'gilteritinib', '2105806', 0.50), ('acute-myeloid-leukemia', 'quizartinib', '2643048', 0.40), ('acute-myeloid-leukemia', 'ivosidenib', '2049873', 0.50),
+  ('acute-myeloid-leukemia', 'enasidenib', '1940332', 0.50), ('acute-myeloid-leukemia', 'olutasidenib', '2623641', 0.20), ('acute-myeloid-leukemia', 'decitabine', '15657', 0.20),
+  ('acute-myeloid-leukemia', 'gemtuzumab ozogamicin', '1294580', 0.15), ('acute-myeloid-leukemia', 'revumenib', '2698325', 0.40), ('acute-myeloid-leukemia', 'ziftomenib', '2725985', 0.40),
+  ('acute-myeloid-leukemia', 'busulfan', '1828', 0.15), ('acute-myeloid-leukemia', 'fludarabine', '24698', 0.20), ('acute-lymphoblastic-leukemia', 'daunorubicin', '3109', 0.60),
+  ('acute-lymphoblastic-leukemia', 'asparaginase', '1156', 0.65), ('acute-lymphoblastic-leukemia', 'mercaptopurine', '103', 0.60), ('acute-lymphoblastic-leukemia', 'Methotrexate', '6851', 0.70),
+  ('acute-lymphoblastic-leukemia', 'inotuzumab ozogamicin', '1942950', 0.20), ('acute-lymphoblastic-leukemia', 'brexucabtagene autoleucel', '2387277', 0.12), ('acute-lymphoblastic-leukemia', 'obecabtagene autoleucel', '2698195', 0.10),
+  ('acute-lymphoblastic-leukemia', 'Cytarabine', '3041', 0.40), ('acute-lymphoblastic-leukemia', 'ponatinib', '1364347', 0.10), ('chronic-myeloid-leukemia', 'nilotinib', '662281', 0.30),
+  ('chronic-myeloid-leukemia', 'bosutinib', '1307619', 0.15), ('chronic-myeloid-leukemia', 'ponatinib', '1364347', 0.40), ('chronic-myeloid-leukemia', 'asciminib', '2584304', 0.15),
+  ('diffuse-large-b-cell-lymphoma', 'polatuzumab vedotin', '2174090', 0.25), ('diffuse-large-b-cell-lymphoma', 'glofitamab', '2639782', 0.10), ('diffuse-large-b-cell-lymphoma', 'epcoritamab', '2637392', 0.10),
+  ('diffuse-large-b-cell-lymphoma', 'tafasitamab', '2387211', 0.08), ('diffuse-large-b-cell-lymphoma', 'Lenalidomide', '342369', 0.10), ('diffuse-large-b-cell-lymphoma', 'loncastuximab tesirine', '2540964', 0.06),
+  ('diffuse-large-b-cell-lymphoma', 'lisocabtagene maraleucel', '2479136', 0.10), ('follicular-lymphoma', 'obinutuzumab', '974779', 0.30), ('follicular-lymphoma', 'mosunetuzumab', '2625122', 0.12),
+  ('follicular-lymphoma', 'epcoritamab', '2637392', 0.10), ('follicular-lymphoma', 'tazemetostat', '2274378', 0.06), ('follicular-lymphoma', 'Lenalidomide', '342369', 0.25), ('mantle-cell-lymphoma', 'zanubrutinib', '2262435', 0.30),
+  ('mantle-cell-lymphoma', 'pirtobrutinib', '2629338', 0.20), ('mantle-cell-lymphoma', 'brexucabtagene autoleucel', '2387277', 0.15), ('mantle-cell-lymphoma', 'Lenalidomide', '342369', 0.15),
+  ('mantle-cell-lymphoma', 'Cytarabine', '3041', 0.35), ('chronic-lymphocytic-leukemia', 'obinutuzumab', '974779', 0.40), ('chronic-lymphocytic-leukemia', 'zanubrutinib', '2262435', 0.30),
+  ('chronic-lymphocytic-leukemia', 'pirtobrutinib', '2629338', 0.12), ('chronic-lymphocytic-leukemia', 'idelalisib', '1544460', 0.06), ('chronic-lymphocytic-leukemia', 'duvelisib', '2058509', 0.05),
+  ('chronic-lymphocytic-leukemia', 'fludarabine', '24698', 0.15), ('hodgkin-lymphoma', 'bleomycin', '1622', 0.55), ('hodgkin-lymphoma', 'vinblastine', '11198', 0.80), ('hodgkin-lymphoma', 'dacarbazine', '3098', 0.80),
+  ('hodgkin-lymphoma', 'Pembrolizumab', '1547545', 0.15), ('multiple-myeloma', 'pomalidomide', '1369713', 0.30), ('multiple-myeloma', 'carfilzomib', '1302966', 0.35), ('multiple-myeloma', 'ixazomib', '1723735', 0.12),
+  ('multiple-myeloma', 'elotuzumab', '1726104', 0.08), ('multiple-myeloma', 'isatuximab', '2282018', 0.15), ('multiple-myeloma', 'talquetamab', '2644447', 0.10), ('multiple-myeloma', 'elranatamab', '2644880', 0.10),
+  ('multiple-myeloma', 'linvoseltamab', '2719416', 0.06), ('multiple-myeloma', 'selinexor', '2178390', 0.08), ('multiple-myeloma', 'melphalan', '6718', 0.35), ('multiple-myeloma', 'idecabtagene vicleucel', '2536430', 0.10),
+  ('multiple-myeloma', 'ciltacabtagene autoleucel', '2594775', 0.12), ('multiple-myeloma', 'belantamab mafodotin', '2387834', 0.06), ('multiple-myeloma', 'zoledronic acid', '77655', 0.45),
+  ('multiple-myeloma', 'Cyclophosphamide', '3002', 0.30), ('myelodysplastic-syndrome', 'decitabine', '15657', 0.25), ('myelodysplastic-syndrome', 'imetelstat', '2685236', 0.10),
+  ('myelodysplastic-syndrome', 'epoetin alfa', '105694', 0.30), ('myelodysplastic-syndrome', 'Lenalidomide', '342369', 0.12), ('myelofibrosis', 'fedratinib', '2197490', 0.15), ('myelofibrosis', 'pacritinib', '2595243', 0.10),
+  ('myelofibrosis', 'momelotinib', '2665204', 0.15), ('polycythemia-vera', 'ropeginterferon alfa-2b', '2587059', 0.15), ('polycythemia-vera', 'Aspirin', '1191', 0.70), ('essential-thrombocythemia', 'anagrelide', '596724', 0.20),
+  ('essential-thrombocythemia', 'Aspirin', '1191', 0.60), ('neuroblastoma', 'Isotretinoin', '6064', 0.50), ('neuroblastoma', 'topotecan', '57308', 0.40), ('neurofibromatosis', 'mirdametinib', '2705551', 0.08),
+  ('neutropenia', 'filgrastim', '68442', 0.60), ('neutropenia', 'pegfilgrastim', '338036', 0.35), ('neutropenia', 'cefepime', '20481', 0.35), ('neutropenia', 'levofloxacin', '82122', 0.20), ('pnh', 'ravulizumab', '2107301', 0.40),
+  ('pnh', 'pegcetacoplan', '2557372', 0.20), ('pnh', 'iptacopan', '2671061', 0.20), ('pnh', 'Eculizumab', '591781', 0.35), ('hlh', 'Etoposide', '4179', 0.50), ('hlh', 'Dexamethasone', '3264', 0.80), ('hlh', 'anakinra', '72435', 0.30),
+  ('ttp', 'Rituximab', '121191', 0.50), ('ttp', 'Prednisone', '8640', 0.80), ('autoimmune-hemolytic-anemia', 'Prednisone', '8640', 0.85), ('autoimmune-hemolytic-anemia', 'Rituximab', '121191', 0.40),
+  ('immune-thrombocytopenia', 'romiplostim', '805452', 0.20), ('immune-thrombocytopenia', 'avatrombopag', '2045726', 0.15), ('anemia', 'epoetin alfa', '105694', 0.10), ('anemia', 'folic acid', '4511', 0.15),
+  ('iron-deficiency', 'iron sucrose', '24909', 0.20), ('b12-deficiency', 'folic acid', '4511', 0.20), ('hemophilia-a', 'fitusiran', '2709439', 0.06), ('hemophilia-a', 'concizumab', '2708333', 0.04),
+  ('hemophilia-a', 'valoctocogene roxaparvovec', '2641610', 0.03), ('hemophilia-b', 'factor IX', '4249', 0.80), ('hemophilia-b', 'etranacogene dezaparvovec', '2626727', 0.08), ('hemophilia-b', 'fitusiran', '2709439', 0.08),
+  ('hemophilia-b', 'marstacimab', '2697133', 0.06), ('von-willebrand', 'tranexamic acid', '10691', 0.40), ('von-willebrand', 'von Willebrand factor', '11274', 0.30), ('heavy-menstrual-bleeding', 'tranexamic acid', '10691', 0.40),
+  ('heavy-menstrual-bleeding', 'levonorgestrel', '6373', 0.35), ('heavy-menstrual-bleeding', 'Norethindrone', '7514', 0.25), ('sickle-cell-disease', 'folic acid', '4511', 0.60),
+  ('sickle-cell-disease', 'exagamglogene autotemcel', '2671667', 0.03), ('sickle-cell-disease', 'morphine', '7052', 0.35), ('sickle-cell-disease', 'Penicillin G', '7980', 0.15), ('thalassemia', 'deferoxamine', '3131', 0.25),
+  ('thalassemia', 'deferiprone', '11645', 0.15), ('thalassemia', 'folic acid', '4511', 0.40), ('thalassemia', 'betibeglogene autotemcel', '2610349', 0.04), ('factor-v-leiden', 'Apixaban', '1364430', 0.35),
+  ('factor-v-leiden', 'Warfarin', '11289', 0.20), ('dic', 'heparin', '5224', 0.30), ('meningitis', 'Ceftriaxone', '2193', 0.70), ('meningitis', 'Vancomycin', '11124', 0.60), ('meningitis', 'Dexamethasone', '3264', 0.50),
+  ('meningitis', 'ampicillin', '733', 0.25), ('encephalitis', 'acyclovir', '281', 0.80), ('encephalitis', 'Levetiracetam', '114477', 0.30), ('endocarditis', 'Vancomycin', '11124', 0.50), ('endocarditis', 'Ceftriaxone', '2193', 0.40),
+  ('endocarditis', 'gentamicin', '1596450', 0.35), ('endocarditis', 'daptomycin', '22299', 0.15), ('osteomyelitis', 'cefazolin', '2180', 0.35), ('osteomyelitis', 'Vancomycin', '11124', 0.40),
+  ('osteomyelitis', 'clindamycin', '2582', 0.20), ('cellulitis', 'cephalexin', '2231', 0.50), ('cellulitis', 'clindamycin', '2582', 0.20), ('cellulitis', 'Doxycycline', '3640', 0.15), ('cellulitis', 'cefazolin', '2180', 0.15),
+  ('pseudomonas', 'Piperacillin', '8339', 0.35), ('pseudomonas', 'cefepime', '20481', 0.35), ('pseudomonas', 'meropenem', '29561', 0.25), ('pseudomonas', 'tobramycin', '10627', 0.20), ('pseudomonas', 'ceftazidime', '2191', 0.20),
+  ('e-coli', 'Ceftriaxone', '2193', 0.35), ('e-coli', 'Ciprofloxacin', '2551', 0.25), ('e-coli', 'sulfamethoxazole', '10180', 0.20), ('e-coli', 'meropenem', '29561', 0.10), ('staph-aureus', 'cefazolin', '2180', 0.50),
+  ('staph-aureus', 'Vancomycin', '11124', 0.40), ('staph-aureus', 'daptomycin', '22299', 0.10), ('mrsa', 'linezolid', '190376', 0.20), ('mrsa', 'daptomycin', '22299', 0.20), ('mrsa', 'clindamycin', '2582', 0.20),
+  ('strep-throat', 'Amoxicillin', '723', 0.60), ('strep-throat', 'Azithromycin', '18631', 0.15), ('chlamydia', 'Doxycycline', '3640', 0.60), ('chlamydia', 'Azithromycin', '18631', 0.40), ('gonorrhea', 'Ceftriaxone', '2193', 0.85),
+  ('herpes-simplex', 'Valacyclovir', '73645', 0.55), ('herpes-simplex', 'acyclovir', '281', 0.30), ('pertussis', 'Azithromycin', '18631', 0.80), ('aspergillosis', 'voriconazole', '121243', 0.60),
+  ('aspergillosis', 'isavuconazonium', '1608322', 0.20), ('aspergillosis', 'amphotericin B', '732', 0.15), ('candidiasis', 'fluconazole', '4450', 0.60), ('candidiasis', 'micafungin', '325887', 0.12),
+  ('candidiasis', 'nystatin', '7597', 0.20), ('cryptococcosis', 'amphotericin B', '732', 0.70), ('cryptococcosis', 'fluconazole', '4450', 0.80), ('toxoplasmosis', 'sulfamethoxazole', '10180', 0.40),
+  ('chagas', 'benznidazole', '18994', 0.60), ('ntm', 'Azithromycin', '18631', 0.75), ('ntm', 'ethambutol', '4110', 0.70), ('ntm', 'Rifampin', '9384', 0.65), ('schistosomiasis', 'praziquantel', '8628', 0.90),
+  ('leishmaniasis', 'miltefosine', '1494066', 0.40), ('leishmaniasis', 'amphotericin B', '732', 0.40), ('malaria', 'atovaquone', '60212', 0.30), ('malaria', 'chloroquine', '2393', 0.10), ('malaria', 'primaquine', '8687', 0.15),
+  ('tuberculosis', 'ethambutol', '4110', 0.80), ('tuberculosis', 'pyrazinamide', '8987', 0.80), ('tuberculosis', 'bedaquiline', '1364504', 0.08), ('urinary-tract-infection', 'cephalexin', '2231', 0.15),
+  ('urinary-tract-infection', 'sulfamethoxazole', '10180', 0.25), ('urinary-tract-infection', 'fosfomycin', '4550', 0.08), ('urinary-tract-infection', 'ertapenem', '325642', 0.03), ('pneumonia', 'levofloxacin', '82122', 0.20),
+  ('pneumonia', 'ampicillin', '733', 0.10), ('pneumonia', 'cefepime', '20481', 0.08), ('pneumonia', 'moxifloxacin', '139462', 0.05), ('sepsis', 'norepinephrine', '7512', 0.35), ('sepsis', 'cefepime', '20481', 0.30),
+  ('sepsis', 'meropenem', '29561', 0.25), ('hiv', 'lamivudine', '68244', 0.30), ('hiv', 'abacavir', '190521', 0.20), ('hiv', 'rilpivirine', '1102270', 0.12), ('hiv', 'darunavir', '460132', 0.12),
+  ('hiv', 'cabotegravir', '2475077', 0.10), ('hiv', 'lenacapavir', '2625651', 0.03), ('hiv', 'efavirenz', '195085', 0.10), ('hiv', 'raltegravir', '719872', 0.08), ('hiv', 'zidovudine', '11413', 0.05),
+  ('hiv', 'atazanavir', '343047', 0.05), ('hepatitis-b', 'lamivudine', '68244', 0.12), ('hepatitis-b', 'peginterferon alfa-2a', '120608', 0.06), ('hepatitis-c', 'velpatasvir', '1799206', 0.35),
+  ('hepatitis-c', 'glecaprevir', '1940635', 0.30), ('hepatitis-c', 'ribavirin', '9344', 0.20), ('influenza', 'baloxavir marboxil', '2099995', 0.10), ('rsv', 'palivizumab', '194279', 0.04), ('rsv', 'ribavirin', '9344', 0.02),
+  ('covid-19', 'molnupiravir', '2587901', 0.04), ('covid-19', 'Baricitinib', '2047232', 0.04), ('covid-19', 'Tocilizumab', '612865', 0.04), ('covid-19', 'methylprednisolone', '6902', 0.06),
+  ('cytomegalovirus', 'ganciclovir', '4678', 0.50), ('cytomegalovirus', 'letermovir', '1988648', 0.15), ('cytomegalovirus', 'maribavir', '2586068', 0.10), ('cytomegalovirus', 'foscarnet', '33562', 0.10),
+  ('c-difficile', 'metronidazole', '6922', 0.20), ('c-difficile', 'bezlotoxumab', '1855048', 0.05), ('h-pylori', 'metronidazole', '6922', 0.30), ('h-pylori', 'vonoprazan', '2604577', 0.08), ('h-pylori', 'esomeprazole', '283742', 0.30),
+  ('bacterial-vaginosis', 'metronidazole', '6922', 0.70), ('bacterial-vaginosis', 'clindamycin', '2582', 0.20), ('membranous-nephropathy', 'Rituximab', '121191', 0.50), ('membranous-nephropathy', 'Lisinopril', '29046', 0.50),
+  ('membranous-nephropathy', 'Cyclophosphamide', '3002', 0.15), ('membranous-nephropathy', 'Tacrolimus', '42316', 0.20), ('minimal-change-disease', 'Prednisone', '8640', 0.90), ('minimal-change-disease', 'Rituximab', '121191', 0.20),
+  ('minimal-change-disease', 'Tacrolimus', '42316', 0.15), ('alport', 'ramipril', '35296', 0.40), ('alport', 'Lisinopril', '29046', 0.40), ('iga-nephropathy', 'iptacopan', '2671061', 0.08),
+  ('iga-nephropathy', 'Losartan', '52175', 0.40), ('iga-nephropathy', 'Budesonide', '19831', 0.12), ('hyperkalemia', 'patiromer', '1716203', 0.25), ('hyperkalemia', 'Furosemide', '4603', 0.20),
+  ('chronic-kidney-disease', 'epoetin alfa', '105694', 0.12), ('chronic-kidney-disease', 'sevelamer', '214824', 0.12), ('chronic-kidney-disease', 'calcitriol', '1894', 0.15),
+  ('chronic-kidney-disease', 'darbepoetin alfa', '283838', 0.06), ('chronic-kidney-disease', 'Losartan', '52175', 0.25), ('chronic-kidney-disease', 'sotagliflozin', '2638675', 0.03),
+  ('chronic-kidney-disease', 'patiromer', '1716203', 0.04), ('kidney-transplant-rejection', 'basiliximab', '196102', 0.40), ('kidney-transplant-rejection', 'methylprednisolone', '6902', 0.70),
+  ('kidney-transplant-rejection', 'sirolimus', '35302', 0.12), ('kidney-transplant-rejection', 'Cyclosporine', '3008', 0.10), ('heart-transplant-rejection', 'Tacrolimus', '42316', 0.92),
+  ('heart-transplant-rejection', 'Mycophenolate mofetil', '68149', 0.80), ('heart-transplant-rejection', 'methylprednisolone', '6902', 0.70), ('heart-transplant-rejection', 'Everolimus', '141704', 0.15),
+  ('liver-transplant-rejection', 'Tacrolimus', '42316', 0.95), ('liver-transplant-rejection', 'Mycophenolate mofetil', '68149', 0.50), ('liver-transplant-rejection', 'methylprednisolone', '6902', 0.70),
+  ('liver-transplant-rejection', 'basiliximab', '196102', 0.20), ('lung-transplant-rejection', 'Tacrolimus', '42316', 0.95), ('lung-transplant-rejection', 'Mycophenolate mofetil', '68149', 0.85),
+  ('lung-transplant-rejection', 'methylprednisolone', '6902', 0.70), ('lung-transplant-rejection', 'Azithromycin', '18631', 0.40), ('gvhd', 'belumosudil', '2564025', 0.12), ('gvhd', 'axatilimab', '2691526', 0.05),
+  ('gvhd', 'methylprednisolone', '6902', 0.50), ('gvhd', 'abatacept', '614391', 0.10), ('microscopic-polyangiitis', 'Rituximab', '121191', 0.70), ('microscopic-polyangiitis', 'Prednisone', '8640', 0.85),
+  ('microscopic-polyangiitis', 'Avacopan', '2572100', 0.15), ('microscopic-polyangiitis', 'Cyclophosphamide', '3002', 0.30), ('egpa', 'Mepolizumab', '1720597', 0.45), ('egpa', 'Prednisone', '8640', 0.85),
+  ('egpa', 'Benralizumab', '1989100', 0.10), ('takayasu', 'Prednisone', '8640', 0.90), ('takayasu', 'Tocilizumab', '612865', 0.25), ('takayasu', 'Methotrexate', '6851', 0.30), ('behcet', 'Colchicine', '2683', 0.60),
+  ('behcet', 'Apremilast', '1492727', 0.25), ('behcet', 'Adalimumab', '327361', 0.20), ('polymyalgia', 'Prednisone', '8640', 0.90), ('polymyalgia', 'sarilumab', '1923319', 0.08),
+  ('giant-cell-arteritis', 'Upadacitinib', '2196092', 0.05), ('mixed-ctd', 'Hydroxychloroquine', '5521', 0.70), ('mixed-ctd', 'Prednisone', '8640', 0.40), ('polymyositis', 'Prednisone', '8640', 0.85),
+  ('polymyositis', 'Methotrexate', '6851', 0.40), ('polymyositis', 'Azathioprine', '1256', 0.30), ('raynaud', 'Nifedipine', '7417', 0.40), ('raynaud', 'Amlodipine', '17767', 0.25), ('rotator-cuff', 'naproxen', '7258', 0.30),
+  ('rotator-cuff', 'meloxicam', '41493', 0.20), ('disc-degeneration', 'naproxen', '7258', 0.30), ('disc-degeneration', 'cyclobenzaprine', '21949', 0.25), ('disc-degeneration', 'Gabapentin', '25480', 0.25),
+  ('disc-degeneration', 'tramadol', '10689', 0.12), ('spinal-stenosis', 'Gabapentin', '25480', 0.40), ('spinal-stenosis', 'meloxicam', '41493', 0.25), ('spinal-stenosis', 'tramadol', '10689', 0.12),
+  ('low-back-pain', 'cyclobenzaprine', '21949', 0.30), ('low-back-pain', 'naproxen', '7258', 0.30), ('low-back-pain', 'meloxicam', '41493', 0.15), ('low-back-pain', 'tizanidine', '57258', 0.12),
+  ('low-back-pain', 'oxycodone', '7804', 0.08), ('low-back-pain', 'lidocaine', '6387', 0.10), ('osteogenesis-imperfecta', 'zoledronic acid', '77655', 0.40), ('osteogenesis-imperfecta', 'pamidronate', '11473', 0.30),
+  ('achondroplasia', 'vosoritide', '2586354', 0.30), ('osteopenia', 'cholecalciferol', '2418', 0.40), ('osteopenia', 'risedronate', '73056', 0.10), ('osteoporosis', 'teriparatide', '32915', 0.08),
+  ('osteoporosis', 'romosozumab', '2123126', 0.06), ('osteoporosis', 'zoledronic acid', '77655', 0.15), ('osteoporosis', 'risedronate', '73056', 0.12), ('osteoporosis', 'raloxifene', '72143', 0.08),
+  ('osteoporosis', 'cholecalciferol', '2418', 0.40), ('osteoporosis', 'ibandronate', '115264', 0.06), ('osteoarthritis', 'naproxen', '7258', 0.25), ('osteoarthritis', 'meloxicam', '41493', 0.25),
+  ('osteoarthritis', 'diclofenac', '3355', 0.15), ('osteoarthritis', 'hyaluronate', '62372', 0.06), ('osteoarthritis', 'tramadol', '10689', 0.08), ('rheumatoid-arthritis', 'leflunomide', '27169', 0.12),
+  ('rheumatoid-arthritis', 'abatacept', '614391', 0.10), ('rheumatoid-arthritis', 'sulfasalazine', '9524', 0.15), ('rheumatoid-arthritis', 'golimumab', '819300', 0.05), ('rheumatoid-arthritis', 'certolizumab pegol', '709271', 0.05),
+  ('rheumatoid-arthritis', 'sarilumab', '1923319', 0.03), ('rheumatoid-arthritis', 'Rituximab', '121191', 0.06), ('psoriatic-arthritis', 'ixekizumab', '1745099', 0.10), ('psoriatic-arthritis', 'guselkumab', '1928588', 0.10),
+  ('psoriatic-arthritis', 'bimekizumab', '2668041', 0.05), ('psoriatic-arthritis', 'Etanercept', '214555', 0.12), ('psoriasis', 'guselkumab', '1928588', 0.14), ('psoriasis', 'ixekizumab', '1745099', 0.10),
+  ('psoriasis', 'bimekizumab', '2668041', 0.06), ('psoriasis', 'tildrakizumab', '2053436', 0.04), ('psoriasis', 'brodalumab', '1872251', 0.02), ('psoriasis', 'deucravacitinib', '2612087', 0.05),
+  ('psoriasis', 'Etanercept', '214555', 0.06), ('psoriasis', 'clobetasol', '2590', 0.40), ('psoriasis', 'tapinarof', '2602286', 0.05), ('ankylosing-spondylitis', 'ixekizumab', '1745099', 0.10),
+  ('ankylosing-spondylitis', 'golimumab', '819300', 0.08), ('ankylosing-spondylitis', 'naproxen', '7258', 0.40), ('ankylosing-spondylitis', 'Upadacitinib', '2196092', 0.05), ('crohns-disease', 'guselkumab', '1928588', 0.06),
+  ('crohns-disease', 'mirikizumab', '2668384', 0.04), ('crohns-disease', 'certolizumab pegol', '709271', 0.05), ('crohns-disease', 'Upadacitinib', '2196092', 0.06), ('crohns-disease', 'Budesonide', '19831', 0.15),
+  ('crohns-disease', 'Prednisone', '8640', 0.30), ('ulcerative-colitis', 'mirikizumab', '2668384', 0.06), ('ulcerative-colitis', 'ozanimod', '2288236', 0.06), ('ulcerative-colitis', 'etrasimod', '2668045', 0.04),
+  ('ulcerative-colitis', 'golimumab', '819300', 0.05), ('ulcerative-colitis', 'Upadacitinib', '2196092', 0.08), ('ulcerative-colitis', 'Budesonide', '19831', 0.12), ('ulcerative-colitis', 'Prednisone', '8640', 0.30),
+  ('ulcerative-colitis', 'guselkumab', '1928588', 0.05), ('juvenile-arthritis', 'Tocilizumab', '612865', 0.10), ('juvenile-arthritis', 'canakinumab', '853491', 0.05), ('juvenile-arthritis', 'anakinra', '72435', 0.05),
+  ('fmf', 'Colchicine', '2683', 0.90), ('fmf', 'canakinumab', '853491', 0.12), ('gout', 'febuxostat', '73689', 0.15), ('gout', 'probenecid', '8698', 0.04), ('gout', 'pegloticase', '1011650', 0.04),
+  ('gout', 'indomethacin', '5781', 0.15), ('multiple-sclerosis', 'ofatumumab', '712566', 0.10), ('multiple-sclerosis', 'glatiramer', '214582', 0.15), ('multiple-sclerosis', 'teriflunomide', '1310520', 0.10),
+  ('multiple-sclerosis', 'cladribine', '44157', 0.04), ('multiple-sclerosis', 'siponimod', '2121085', 0.04), ('multiple-sclerosis', 'alemtuzumab', '117055', 0.03), ('multiple-sclerosis', 'Rituximab', '121191', 0.05),
+  ('multiple-sclerosis', 'ozanimod', '2288236', 0.03), ('neuromyelitis-optica', 'satralizumab', '2391541', 0.15), ('neuromyelitis-optica', 'inebilizumab', '2373951', 0.12), ('neuromyelitis-optica', 'ravulizumab', '2107301', 0.10),
+  ('optic-neuritis', 'methylprednisolone', '6902', 0.80), ('myasthenia-gravis', 'rozanolixizumab', '2642274', 0.06), ('myasthenia-gravis', 'zilucoplan', '2672489', 0.05), ('myasthenia-gravis', 'ravulizumab', '2107301', 0.08),
+  ('cidp', 'Immunoglobulin G, human', '1426680', 0.70), ('cidp', 'Efgartigimod alfa', '2587717', 0.15), ('cidp', 'Prednisone', '8640', 0.40), ('migraine', 'rimegepant', '2282307', 0.10), ('migraine', 'ubrogepant', '2268216', 0.10),
+  ('migraine', 'atogepant', '2571813', 0.06), ('migraine', 'galcanezumab', '2058846', 0.10), ('migraine', 'fremanezumab', '2056691', 0.08), ('migraine', 'rizatriptan', '88014', 0.20),
+  ('migraine', 'botulinum toxin type A', '1712', 0.10), ('migraine', 'amitriptyline', '704', 0.10), ('epilepsy', 'carbamazepine', '2002', 0.12), ('epilepsy', 'oxcarbazepine', '32624', 0.12), ('epilepsy', 'phenytoin', '8183', 0.10),
+  ('epilepsy', 'lacosamide', '623400', 0.15), ('epilepsy', 'zonisamide', '39998', 0.08), ('epilepsy', 'clobazam', '21241', 0.06), ('epilepsy', 'cenobamate', '2265690', 0.05), ('epilepsy', 'perampanel', '1356552', 0.03),
+  ('epilepsy', 'ethosuximide', '4135', 0.03), ('epilepsy', 'cannabidiol', '2045371', 0.03), ('dravet', 'fenfluramine', '4328', 0.35), ('dravet', 'cannabidiol', '2045371', 0.40), ('dravet', 'clobazam', '21241', 0.60),
+  ('dravet', 'Valproate', '40254', 0.60), ('trigeminal-neuralgia', 'carbamazepine', '2002', 0.60), ('trigeminal-neuralgia', 'oxcarbazepine', '32624', 0.25), ('restless-legs', 'ropinirole', '72302', 0.35),
+  ('restless-legs', 'Pramipexole', '746741', 0.35), ('restless-legs', 'Gabapentin', '25480', 0.25), ('tourette', 'aripiprazole', '89013', 0.30), ('tourette', 'guanfacine', '40114', 0.35), ('tourette', 'haloperidol', '5093', 0.06),
+  ('insomnia', 'zolpidem', '39993', 0.30), ('insomnia', 'trazodone', '10737', 0.30), ('insomnia', 'melatonin', '6711', 0.25), ('insomnia', 'suvorexant', '1547099', 0.06), ('parkinsons-disease', 'rasagiline', '134748', 0.15),
+  ('parkinsons-disease', 'entacapone', '60307', 0.15), ('parkinsons-disease', 'amantadine', '620', 0.15), ('parkinsons-disease', 'ropinirole', '72302', 0.15), ('parkinsons-disease', 'rotigotine', '616739', 0.06),
+  ('parkinsons-disease', 'safinamide', '1922448', 0.05), ('parkinsons-disease', 'apomorphine', '1043', 0.03), ('huntington-disease', 'deutetrabenazine', '1876905', 0.30), ('huntington-disease', 'valbenazine', '1918219', 0.06),
+  ('friedreich', 'omaveloxolone', '2631931', 0.40), ('als', 'edaravone', '1921877', 0.15), ('als', 'tofersen', '2634995', 0.50), ('alzheimers-disease', 'rivastigmine', '183379', 0.10),
+  ('alzheimers-disease', 'galantamine', '4637', 0.08), ('lewy-body-dementia', 'rivastigmine', '183379', 0.40), ('duchenne', 'delandistrogene moxeparvovec', '2641675', 0.06), ('duchenne', 'givinostat', '2678889', 0.06),
+  ('spinal-muscular-atrophy', 'onasemnogene abeparvovec', '2170226', 0.20), ('charcot-marie-tooth', 'Gabapentin', '25480', 0.30), ('neuropathy', 'Pregabalin', '187832', 0.15), ('neuropathy', 'Duloxetine', '72625', 0.15),
+  ('neuropathy', 'amitriptyline', '704', 0.08), ('schizophrenia', 'aripiprazole', '89013', 0.25), ('schizophrenia', 'haloperidol', '5093', 0.15), ('schizophrenia', 'lurasidone', '1040028', 0.10),
+  ('schizophrenia', 'paliperidone', '679314', 0.20), ('schizophrenia', 'ziprasidone', '115698', 0.05), ('schizophrenia', 'cariprazine', '1667655', 0.05), ('schizophrenia', 'xanomeline', '2694828', 0.04),
+  ('bipolar-disorder', 'aripiprazole', '89013', 0.15), ('bipolar-disorder', 'lurasidone', '1040028', 0.12), ('bipolar-disorder', 'cariprazine', '1667655', 0.06), ('depression', 'venlafaxine', '39786', 0.12),
+  ('depression', 'citalopram', '2556', 0.15), ('depression', 'paroxetine', '32937', 0.06), ('depression', 'mirtazapine', '15996', 0.10), ('depression', 'trazodone', '10737', 0.12), ('depression', 'vortioxetine', '1455099', 0.04),
+  ('depression', 'Duloxetine', '72625', 0.10), ('major-depression', 'venlafaxine', '39786', 0.15), ('major-depression', 'desvenlafaxine', '734064', 0.05), ('major-depression', 'mirtazapine', '15996', 0.12),
+  ('major-depression', 'vortioxetine', '1455099', 0.06), ('major-depression', 'ketamine', '6130', 0.05), ('major-depression', 'aripiprazole', '89013', 0.10), ('major-depression', 'nortriptyline', '7531', 0.04),
+  ('major-depression', 'citalopram', '2556', 0.10), ('major-depression', 'brexpiprazole', '1658314', 0.04), ('anxiety', 'lorazepam', '6470', 0.15), ('anxiety', 'clonazepam', '2598', 0.10), ('anxiety', 'alprazolam', '596', 0.12),
+  ('anxiety', 'venlafaxine', '39786', 0.10), ('panic', 'alprazolam', '596', 0.30), ('panic', 'clonazepam', '2598', 0.20), ('panic', 'Sertraline', '36437', 0.40), ('delirium', 'haloperidol', '5093', 0.30),
+  ('delirium', 'dexmedetomidine', '48937', 0.15), ('adhd', 'amphetamine', '725', 0.35), ('adhd', 'lisdexamfetamine', '700810', 0.25), ('adhd', 'guanfacine', '40114', 0.12), ('adhd', 'viloxazine', '11196', 0.05),
+  ('alcohol-dependence', 'acamprosate', '82819', 0.15), ('alcohol-dependence', 'disulfiram', '3554', 0.08), ('alcohol-dependence', 'diazepam', '3322', 0.12), ('opioid-dependence', 'naloxone', '7242', 0.40),
+  ('anorexia', 'Fluoxetine', '4493', 0.20), ('anorexia', 'Olanzapine', '61381', 0.20), ('bulimia', 'Fluoxetine', '4493', 0.50), ('borderline', 'Lamotrigine', '28439', 0.20), ('borderline', 'Quetiapine', '51272', 0.20),
+  ('hypertension', 'valsartan', '69749', 0.08), ('hypertension', 'candesartan', '214354', 0.02), ('hypertension', 'irbesartan', '83818', 0.03), ('hypertension', 'olmesartan', '321064', 0.05),
+  ('hypertension', 'telmisartan', '73494', 0.04), ('hypertension', 'enalapril', '3827', 0.05), ('hypertension', 'ramipril', '35296', 0.02), ('hypertension', 'atenolol', '1202', 0.06), ('hypertension', 'diltiazem', '3443', 0.04),
+  ('hypertension', 'verapamil', '11170', 0.02), ('hypertension', 'clonidine', '2599', 0.03), ('hypertension', 'hydralazine', '5470', 0.03), ('hypertension', 'chlorthalidone', '2409', 0.06),
+  ('hypertension', 'aprocitentan', '2679059', 0.003), ('hypertension', 'bisoprolol', '19484', 0.03), ('heart-failure', 'valsartan', '69749', 0.30), ('heart-failure', 'torsemide', '38413', 0.15),
+  ('heart-failure', 'digoxin', '3407', 0.10), ('heart-failure', 'eplerenone', '298869', 0.06), ('heart-failure', 'ivabradine', '1649480', 0.03), ('heart-failure', 'vericiguat', '2475830', 0.03),
+  ('heart-failure', 'hydralazine', '5470', 0.10), ('heart-failure', 'bisoprolol', '19484', 0.10), ('heart-failure', 'sotagliflozin', '2638675', 0.02), ('hfref', 'valsartan', '69749', 0.50), ('hfref', 'digoxin', '3407', 0.10),
+  ('hfref', 'vericiguat', '2475830', 0.06), ('hfref', 'ivabradine', '1649480', 0.06), ('hfref', 'bisoprolol', '19484', 0.15), ('hfref', 'eplerenone', '298869', 0.10), ('coronary-artery-disease', 'nitroglycerin', '4917', 0.40),
+  ('coronary-artery-disease', 'ranolazine', '35829', 0.08), ('coronary-artery-disease', 'Ezetimibe', '341248', 0.20), ('coronary-artery-disease', 'icosapent ethyl', '1304974', 0.06),
+  ('coronary-artery-disease', 'prasugrel', '613391', 0.05), ('coronary-artery-disease', 'isosorbide', '6057', 0.15), ('angina', 'nitroglycerin', '4917', 0.70), ('angina', 'ranolazine', '35829', 0.15),
+  ('angina', 'Metoprolol', '6918', 0.50), ('angina', 'Aspirin', '1191', 0.70), ('heart-attack', 'prasugrel', '613391', 0.12), ('heart-attack', 'nitroglycerin', '4917', 0.40), ('heart-attack', 'heparin', '5224', 0.50),
+  ('stemi', 'prasugrel', '613391', 0.20), ('stemi', 'heparin', '5224', 0.60), ('stemi', 'nitroglycerin', '4917', 0.40), ('stroke', 'alteplase', '8410', 0.12), ('stroke', 'tenecteplase', '259280', 0.06),
+  ('tia', 'Aspirin', '1191', 0.70), ('tia', 'Clopidogrel', '32968', 0.40), ('tia', 'Atorvastatin', '83367', 0.60), ('high-cholesterol', 'simvastatin', '36567', 0.15), ('high-cholesterol', 'pravastatin', '42463', 0.10),
+  ('high-cholesterol', 'bempedoic acid', '2282403', 0.03), ('high-cholesterol', 'inclisiran', '2588243', 0.03), ('high-cholesterol', 'alirocumab', '1659152', 0.03), ('high-cholesterol', 'fenofibrate', '8703', 0.08),
+  ('high-cholesterol', 'niacin', '7393', 0.02), ('familial-high-cholesterol', 'alirocumab', '1659152', 0.12), ('familial-high-cholesterol', 'inclisiran', '2588243', 0.10),
+  ('familial-high-cholesterol', 'bempedoic acid', '2282403', 0.10), ('hypertriglyceridemia', 'fenofibrate', '8703', 0.40), ('hypertriglyceridemia', 'icosapent ethyl', '1304974', 0.30), ('hypertriglyceridemia', 'niacin', '7393', 0.05),
+  ('hypertriglyceridemia', 'olezarsen', '2701418', 0.03), ('atrial-fibrillation', 'dabigatran', '1546356', 0.08), ('atrial-fibrillation', 'edoxaban', '1599538', 0.02), ('atrial-fibrillation', 'flecainide', '4441', 0.08),
+  ('atrial-fibrillation', 'sotalol', '9947', 0.08), ('atrial-fibrillation', 'dofetilide', '49247', 0.04), ('atrial-fibrillation', 'diltiazem', '3443', 0.20), ('atrial-fibrillation', 'digoxin', '3407', 0.10),
+  ('ventricular-tachycardia', 'Amiodarone', '703', 0.45), ('ventricular-tachycardia', 'Metoprolol', '6918', 0.50), ('ventricular-tachycardia', 'sotalol', '9947', 0.15), ('long-qt', 'Propranolol', '8787', 0.50),
+  ('pulmonary-hypertension', 'riociguat', '1439816', 0.12), ('pulmonary-hypertension', 'treprostinil', '343048', 0.15), ('pulmonary-hypertension', 'ambrisentan', '358274', 0.20),
+  ('pulmonary-hypertension', 'macitentan', '1442132', 0.25), ('pulmonary-hypertension', 'tadalafil', '358263', 0.30), ('deep-vein-thrombosis', 'heparin', '5224', 0.25), ('deep-vein-thrombosis', 'dabigatran', '1546356', 0.05),
+  ('pulmonary-embolism', 'heparin', '5224', 0.50), ('pulmonary-embolism', 'alteplase', '8410', 0.06), ('pulmonary-embolism', 'dabigatran', '1546356', 0.05), ('pericarditis', 'Colchicine', '2683', 0.70),
+  ('pericarditis', 'Ibuprofen', '5640', 0.60), ('aortic-dissection', 'Metoprolol', '6918', 0.60), ('aortic-dissection', 'Labetalol', '6185', 0.40), ('varicose-veins', 'polidocanol', '968170', 0.10),
+  ('attr-amyloidosis', 'Tafamidis', '1545063', 0.60), ('attr-amyloidosis', 'acoramidis', '2698312', 0.15), ('attr-amyloidosis', 'vutrisiran', '2604578', 0.15), ('attr-amyloidosis', 'Furosemide', '4603', 0.50),
+  ('amyloidosis', 'vutrisiran', '2604578', 0.06), ('amyloidosis', 'inotersen', '2099289', 0.04), ('amyloidosis', 'eplontersen', '2671939', 0.05), ('pots', 'Propranolol', '8787', 0.30), ('pots', 'ivabradine', '1649480', 0.15),
+  ('type-2-diabetes', 'canagliflozin', '1373458', 0.04), ('type-2-diabetes', 'linagliptin', '1100699', 0.06), ('type-2-diabetes', 'pioglitazone', '33738', 0.06), ('type-2-diabetes', 'glimepiride', '25789', 0.10),
+  ('type-2-diabetes', 'glyburide', '4815', 0.05), ('type-2-diabetes', 'insulin degludec', '1670007', 0.05), ('type-2-diabetes', 'saxagliptin', '857974', 0.02), ('type-2-diabetes', 'repaglinide', '73044', 0.02),
+  ('type-2-diabetes', 'insulin, regular, human', '253182', 0.05), ('type-2-diabetes', 'ertugliflozin', '1992672', 0.01), ('type-1-diabetes', 'insulin degludec', '1670007', 0.20), ('type-1-diabetes', 'teplizumab', '2621880', 0.03),
+  ('type-1-diabetes', 'insulin, regular, human', '253182', 0.20), ('diabetic-ketoacidosis', 'insulin, regular, human', '253182', 0.90), ('diabetic-macular-edema', 'Aflibercept', '1232150', 0.40),
+  ('diabetic-macular-edema', 'Ranibizumab', '595060', 0.25), ('diabetic-macular-edema', 'faricimab', '2591519', 0.20), ('diabetic-macular-edema', 'Bevacizumab', '253337', 0.30), ('diabetic-foot-ulcer', 'cephalexin', '2231', 0.30),
+  ('diabetic-foot-ulcer', 'clindamycin', '2582', 0.20), ('diabetic-foot-ulcer', 'Vancomycin', '11124', 0.15), ('gestational-diabetes', 'Insulin lispro', '86009', 0.15), ('hyperthyroidism', 'Methimazole', '6835', 0.60),
+  ('hyperthyroidism', 'Propranolol', '8787', 0.30), ('graves-disease', 'Propranolol', '8787', 0.30), ('graves-disease', 'teprotumumab', '2274803', 0.10), ('graves-disease', 'propylthiouracil', '8794', 0.10),
+  ('hypothyroidism', 'liothyronine', '10814', 0.04), ('prolactinoma', 'cabergoline', '47579', 0.80), ('prolactinoma', 'bromocriptine', '1760', 0.12), ('hypopituitarism', 'Hydrocortisone', '5492', 0.60),
+  ('hypopituitarism', 'Levothyroxine', '10582', 0.60), ('hypopituitarism', 'Somatropin', '61148', 0.35), ('hypogonadism', 'testosterone', '10379', 0.75), ('menopausal-symptoms', 'estradiol', '4083', 0.40),
+  ('menopausal-symptoms', 'progesterone', '8727', 0.25), ('menopausal-symptoms', 'fezolinetant', '2637134', 0.06), ('hypoparathyroidism', 'calcitriol', '1894', 0.75), ('congenital-adrenal-hyperplasia', 'Hydrocortisone', '5492', 0.90),
+  ('congenital-adrenal-hyperplasia', 'crinecerfont', '2701386', 0.06), ('congenital-adrenal-hyperplasia', 'fludrocortisone', '4452', 0.60), ('aldosteronism', 'Spironolactone', '9997', 0.70),
+  ('aldosteronism', 'eplerenone', '298869', 0.15), ('acromegaly', 'lanreotide', '68092', 0.25), ('acromegaly', 'pasireotide', '1364105', 0.10), ('acromegaly', 'pegvisomant', '278739', 0.12),
+  ('cushing-syndrome', 'osilodrostat', '2286252', 0.12), ('cushing-syndrome', 'pasireotide', '1364105', 0.06), ('cushing-syndrome', 'ketoconazole', '6135', 0.10), ('xlh', 'burosumab', '2043855', 0.70),
+  ('xlh', 'calcitriol', '1894', 0.40), ('obesity', 'Liraglutide', '475968', 0.04), ('obesity', 'Naltrexone', '7243', 0.02), ('prader-willi', 'Somatropin', '61148', 0.60), ('porphyria', 'givosiran', '2265712', 0.20),
+  ('mps', 'laronidase', '392509', 0.20), ('mps', 'idursulfase', '644101', 0.20), ('mps', 'elosulfase alfa', '1489914', 0.10), ('gaucher-disease', 'eliglustat', '1547220', 0.30), ('gaucher-disease', 'miglustat', '402316', 0.05),
+  ('niemann-pick', 'olipudase alfa', '2610407', 0.20), ('niemann-pick', 'miglustat', '402316', 0.30), ('fabry-disease', 'pegunigalsidase alfa', '2637446', 0.05), ('phenylketonuria', 'pegvaliase', '2046360', 0.20),
+  ('wilson-disease', 'trientine', '10798', 0.35), ('vitamin-d-deficiency', 'cholecalciferol', '2418', 0.60), ('vitamin-d-deficiency', 'ergocalciferol', '4018', 0.35), ('hyperparathyroidism', 'calcitriol', '1894', 0.10),
+  ('asthma', 'formoterol', '25255', 0.30), ('asthma', 'salmeterol', '36117', 0.15), ('asthma', 'Budesonide', '19831', 0.30), ('asthma', 'Prednisone', '8640', 0.25), ('asthma', 'Tiotropium', '69120', 0.05),
+  ('severe-asthma', 'tezepelumab', '2587789', 0.10), ('severe-asthma', 'reslizumab', '1746889', 0.02), ('severe-asthma', 'formoterol', '25255', 0.50), ('severe-asthma', 'Budesonide', '19831', 0.50),
+  ('copd', 'umeclidinium', '1487514', 0.20), ('copd', 'salmeterol', '36117', 0.15), ('copd', 'formoterol', '25255', 0.20), ('copd', 'Budesonide', '19831', 0.20), ('copd', 'roflumilast', '1091836', 0.03),
+  ('copd', 'ensifentrine', '2687215', 0.02), ('copd', 'theophylline', '10438', 0.03), ('copd', 'Azithromycin', '18631', 0.10), ('cystic-fibrosis', 'ivacaftor', '1243041', 0.15), ('cystic-fibrosis', 'tobramycin', '10627', 0.35),
+  ('pulmonary-fibrosis', 'nerandomilast', '2725523', 0.03), ('hypersensitivity-pneumonitis', 'Prednisone', '8640', 0.70), ('hypersensitivity-pneumonitis', 'Mycophenolate mofetil', '68149', 0.25), ('lam', 'sirolimus', '35302', 0.70),
+  ('allergic-rhinitis', 'loratadine', '28889', 0.30), ('allergic-rhinitis', 'fexofenadine', '87636', 0.15), ('urticaria', 'loratadine', '28889', 0.20), ('urticaria', 'fexofenadine', '87636', 0.25),
+  ('urticaria', 'Dupilumab', '1876376', 0.05), ('anaphylaxis', 'Epinephrine', '3992', 0.90), ('anaphylaxis', 'diphenhydramine', '3498', 0.50), ('food-allergy', 'Omalizumab', '302379', 0.06),
+  ('milk-allergy', 'Epinephrine', '3992', 0.50), ('gerd', 'pantoprazole', '40790', 0.30), ('gerd', 'esomeprazole', '283742', 0.20), ('gerd', 'famotidine', '4278', 0.20), ('gerd', 'lansoprazole', '17128', 0.06),
+  ('gerd', 'vonoprazan', '2604577', 0.02), ('gastritis', 'pantoprazole', '40790', 0.35), ('gastritis', 'famotidine', '4278', 0.25), ('peptic-ulcer', 'pantoprazole', '40790', 0.50), ('peptic-ulcer', 'Omeprazole', '7646', 0.35),
+  ('gastroparesis', 'metoclopramide', '6915', 0.50), ('gastroparesis', 'ondansetron', '26225', 0.40), ('constipation', 'polyethylene glycol 3350', '221147', 0.50), ('constipation', 'linaclotide', '1307404', 0.06),
+  ('constipation', 'lactulose', '6218', 0.10), ('irritable-bowel-syndrome', 'linaclotide', '1307404', 0.10), ('irritable-bowel-syndrome', 'loperamide', '6468', 0.20), ('microscopic-colitis', 'Budesonide', '19831', 0.75),
+  ('microscopic-colitis', 'loperamide', '6468', 0.30), ('short-bowel', 'teduglutide', '1364468', 0.25), ('short-bowel', 'loperamide', '6468', 0.40), ('hepatic-encephalopathy', 'lactulose', '6218', 0.85),
+  ('hepatic-encephalopathy', 'Rifaximin', '35619', 0.60), ('esophageal-varices', 'Propranolol', '8787', 0.50), ('esophageal-varices', 'Octreotide', '7617', 0.30), ('cirrhosis', 'lactulose', '6218', 0.20),
+  ('cirrhosis', 'Propranolol', '8787', 0.20), ('alcoholic-hepatitis', 'Prednisolone', '8638', 0.40), ('primary-biliary-cholangitis', 'obeticholic acid', '1798288', 0.08), ('primary-biliary-cholangitis', 'seladelpar', '2690869', 0.06),
+  ('primary-biliary-cholangitis', 'elafibranor', '2684941', 0.06), ('appendicitis', 'Ceftriaxone', '2193', 0.50), ('appendicitis', 'metronidazole', '6922', 0.40), ('cholecystitis', 'Piperacillin', '8339', 0.35),
+  ('cholecystitis', 'Ceftriaxone', '2193', 0.30), ('eosinophilic-esophagitis', 'Fluticasone', '41126', 0.30), ('lupus', 'Methotrexate', '6851', 0.10), ('lupus', 'Cyclophosphamide', '3002', 0.04),
+  ('lupus-nephritis', 'obinutuzumab', '974779', 0.04), ('lupus-nephritis', 'Prednisone', '8640', 0.70), ('sjogren', 'pilocarpine', '8328', 0.20), ('sjogren', 'cevimeline', '44281', 0.15), ('scleroderma', 'Rituximab', '121191', 0.06),
+  ('sarcoidosis', 'Infliximab', '191831', 0.06), ('dermatomyositis', 'Methotrexate', '6851', 0.30), ('eczema', 'tralokinumab', '2589225', 0.05), ('eczema', 'lebrikizumab', '2693758', 0.05), ('eczema', 'nemolizumab', '2691310', 0.03),
+  ('eczema', 'abrocitinib', '2591476', 0.03), ('eczema', 'crisaborole', '1865953', 0.05), ('eczema', 'Tacrolimus', '42316', 0.10), ('alopecia-areata', 'ritlecitinib', '2641595', 0.10), ('alopecia-areata', 'clobetasol', '2590', 0.30),
+  ('androgenetic-alopecia', 'minoxidil', '6984', 0.60), ('androgenetic-alopecia', 'Finasteride', '25025', 0.35), ('acne', 'adapalene', '60223', 0.30), ('acne', 'tretinoin', '10753', 0.30), ('acne', 'benzoyl peroxide', '1418', 0.35),
+  ('acne', 'minocycline', '6980', 0.15), ('acne', 'Spironolactone', '9997', 0.10), ('rosacea', 'metronidazole', '6922', 0.50), ('rosacea', 'Doxycycline', '3640', 0.30), ('rosacea', 'ivermectin', '6069', 0.25),
+  ('bullous-pemphigoid', 'Prednisone', '8640', 0.70), ('bullous-pemphigoid', 'Doxycycline', '3640', 0.30), ('bullous-pemphigoid', 'Dupilumab', '1876376', 0.12), ('bullous-pemphigoid', 'clobetasol', '2590', 0.60),
+  ('prurigo-nodularis', 'Dupilumab', '1876376', 0.35), ('prurigo-nodularis', 'nemolizumab', '2691310', 0.12), ('prurigo-nodularis', 'Triamcinolone', '10759', 0.50), ('lichen-planus', 'clobetasol', '2590', 0.60),
+  ('cutaneous-lupus', 'Hydroxychloroquine', '5521', 0.75), ('actinic-keratosis', 'Fluorouracil', '4492', 0.40), ('actinic-keratosis', 'imiquimod', '59943', 0.15), ('keloid', 'Triamcinolone', '10759', 0.70),
+  ('epidermolysis-bullosa', 'beremagene geperpavec', '2637758', 0.15), ('burn', 'silver sulfadiazine', '9793', 0.50), ('burn', 'morphine', '7052', 0.30), ('endometriosis', 'medroxyprogesterone', '6691', 0.10),
+  ('endometriosis', 'relugolix', '2472778', 0.06), ('endometriosis', 'Ibuprofen', '5640', 0.30), ('uterine-fibroids', 'relugolix', '2472778', 0.08), ('uterine-fibroids', 'tranexamic acid', '10691', 0.15),
+  ('adenomyosis', 'levonorgestrel', '6373', 0.40), ('polycystic-ovary-syndrome', 'ethinyl estradiol', '4124', 0.40), ('female-infertility', 'follitropin alfa', '386938', 0.35), ('ectopic-pregnancy', 'Methotrexate', '6851', 0.50),
+  ('miscarriage', 'misoprostol', '42331', 0.35), ('miscarriage', 'mifepristone', '6964', 0.15), ('preterm-labor', 'betamethasone', '1514', 0.60), ('preterm-labor', 'magnesium sulfate', '6585', 0.40),
+  ('preeclampsia', 'magnesium sulfate', '6585', 0.50), ('gestational-hypertension', 'Labetalol', '6185', 0.50), ('gestational-hypertension', 'Nifedipine', '7417', 0.30), ('pregnancy', 'oxytocin', '7824', 0.30),
+  ('overactive-bladder', 'mirabegron', '1300786', 0.30), ('overactive-bladder', 'oxybutynin', '32675', 0.25), ('overactive-bladder', 'solifenacin', '322167', 0.20), ('benign-prostate', 'dutasteride', '228790', 0.10),
+  ('benign-prostate', 'tadalafil', '358263', 0.08), ('erectile-dysfunction', 'Sildenafil', '136411', 0.50), ('erectile-dysfunction', 'tadalafil', '358263', 0.35), ('interstitial-cystitis', 'amitriptyline', '704', 0.25),
+  ('wet-amd', 'Aflibercept', '1232150', 0.50), ('wet-amd', 'Ranibizumab', '595060', 0.25), ('wet-amd', 'faricimab', '2591519', 0.20), ('wet-amd', 'Bevacizumab', '253337', 0.35), ('wet-amd', 'brolucizumab', '2204915', 0.05),
+  ('macular-degeneration', 'faricimab', '2591519', 0.10), ('dry-amd', 'avacincaptad pegol', '2645108', 0.08), ('dry-amd', 'pegcetacoplan', '2557372', 0.08), ('retinal-vein-occlusion', 'Aflibercept', '1232150', 0.45),
+  ('retinal-vein-occlusion', 'Ranibizumab', '595060', 0.25), ('retinal-vein-occlusion', 'Bevacizumab', '253337', 0.30), ('retinal-vein-occlusion', 'faricimab', '2591519', 0.10), ('diabetic-retinopathy', 'Ranibizumab', '595060', 0.10),
+  ('glaucoma', 'timolol', '10600', 0.35), ('glaucoma', 'bimatoprost', '283810', 0.20), ('glaucoma', 'dorzolamide', '60207', 0.20), ('glaucoma', 'brimonidine', '134615', 0.20), ('dry-eye', 'lifitegrast', '1801820', 0.15),
+  ('retinitis-pigmentosa', 'voretigene neparvovec', '1995537', 0.04), ('myopia', 'atropine', '1223', 0.05), ('conjunctivitis', 'erythromycin', '4053', 0.30), ('hereditary-angioedema', 'berotralstat', '2467540', 0.15),
+  ('hereditary-angioedema', 'garadacimab', '2717169', 0.06), ('hereditary-angioedema', 'donidalorsen', '2724361', 0.04), ('hereditary-angioedema', 'sebetralstat', '2717944', 0.05), ('scid', 'elapegademase', '2059219', 0.15),
+  ('scid', 'Immunoglobulin G, human', '1426680', 0.70), ('cgd', 'interferon gamma-1b', '5882', 0.50), ('cgd', 'sulfamethoxazole', '10180', 0.70), ('cgd', 'itraconazole', '28031', 0.60),
+  ('agammaglobulinemia', 'Immunoglobulin G, human', '1426680', 0.95), ('mastocytosis', 'avapritinib', '2272107', 0.15), ('mastocytosis', 'Midostaurin', '1919083', 0.10), ('mastocytosis', 'Cetirizine', '20610', 0.50),
+  ('mastocytosis', 'famotidine', '4278', 0.40), ('hypereosinophilic', 'Mepolizumab', '1720597', 0.35), ('hypereosinophilic', 'Prednisone', '8640', 0.70), ('hypereosinophilic', 'Imatinib', '282388', 0.12),
+  ('igg4', 'Prednisone', '8640', 0.80), ('igg4', 'Rituximab', '121191', 0.35), ('igg4', 'inebilizumab', '2373951', 0.08), ('cytokine-release', 'Tocilizumab', '612865', 0.70), ('cytokine-release', 'Dexamethasone', '3264', 0.50),
+  ('tumor-lysis', 'rasburicase', '283821', 0.50), ('tumor-lysis', 'Allopurinol', '519', 0.60), ('cachexia', 'megestrol', '6703', 0.25), ('cachexia', 'mirtazapine', '15996', 0.15), ('kidney-stones', 'ketorolac', '35827', 0.30),
+  ('cocaine-dependence', 'Naltrexone', '7243', 0.05), ('bronchopulmonary-dysplasia', 'palivizumab', '194279', 0.30), ('bronchopulmonary-dysplasia', 'nirsevimab', '2642401', 0.10), ('prematurity', 'Caffeine', '1886', 0.70),
+  ('necrotizing-enterocolitis', 'gentamicin', '1596450', 0.50), ('necrotizing-enterocolitis', 'ampicillin', '733', 0.50), ('hip-fracture', 'Enoxaparin', '67108', 0.50), ('hip-fracture', 'oxycodone', '7804', 0.40),
+  ('hip-fracture', 'zoledronic acid', '77655', 0.15), ('traumatic-brain-injury', 'Levetiracetam', '114477', 0.30), ('sleep-apnea', 'Tirzepatide', '2601723', 0.03), ('sleep-apnea', 'Modafinil', '30125', 0.06),
+  ('fibromyalgia', 'cyclobenzaprine', '21949', 0.20), ('fibromyalgia', 'amitriptyline', '704', 0.15)
 ) d(diagnosis, drug, rxnorm, share);
 
 CREATE TABLE disease_procedure AS FROM (VALUES
@@ -533,7 +1078,7 @@ CREATE TABLE disease_procedure AS FROM (VALUES
   ('colon-cancer', '23968004', '44140', 0.60), ('ulcerative-colitis', '23968004', '44140', 0.10),
   ('heart-failure', '232717009', '33533', 0.20), ('chronic-kidney-disease', '70536003', '50360', 0.25),
   ('heart-attack', '232717009', '33533', 0.15), ('lung-cancer', '173171007', '32480', 0.25),
-  ('acute-myeloid-leukemia', '234336002', '38240', 0.30), ('multiple-myeloma', '234336002', '38241', 0.35),
+  ('acute-myeloid-leukemia', '58390007', '38240', 0.30), ('multiple-myeloma', '234336002', '38241', 0.35),
   ('breast-cancer', '392021009', '19301', 0.35), ('ductal-carcinoma-in-situ', '392021009', '19301', 0.60), ('ulcerative-colitis', '26390003', '44150', 0.07),
   ('prostate-cancer', '90470006', '55866', 0.40), ('ovarian-cancer', '83152002', '58661', 0.60), ('endometrial-cancer', '236886002', '58150', 0.75),
   ('uterine-fibroids', '236886002', '58150', 0.25), ('cervical-cancer', '236886002', '58150', 0.35), ('kidney-cancer', '108022006', '50230', 0.70),
@@ -556,17 +1101,47 @@ CREATE TABLE disease_procedure AS FROM (VALUES
   ('hodgkin-lymphoma', '367336001', '96413', 0.85), ('follicular-lymphoma', '367336001', '96413', 0.40), ('osteosarcoma', '367336001', '96413', 0.90),
   ('soft-tissue-sarcoma', '367336001', '96413', 0.40), ('testicular-cancer', '367336001', '96413', 0.50), ('cervical-cancer', '367336001', '96413', 0.40),
   ('endometrial-cancer', '367336001', '96413', 0.30),
-  ('kidney-transplant-rejection', '70536003', '50360', 1.00), ('gvhd', '234336002', '38240', 1.00), ('cirrhosis', '86259008', '47000', 0.25), ('steatohepatitis', '86259008', '47000', 0.60), ('hepatic-fibrosis', '86259008', '47000', 0.40), ('autoimmune-hepatitis', '86259008', '47000', 0.70), ('drug-liver-injury', '86259008', '47000', 0.25),
+  ('kidney-transplant-rejection', '70536003', '50360', 1.00), ('gvhd', '58390007', '38240', 1.00), ('cirrhosis', '86259008', '47000', 0.25), ('steatohepatitis', '86259008', '47000', 0.60), ('hepatic-fibrosis', '86259008', '47000', 0.40), ('autoimmune-hepatitis', '86259008', '47000', 0.70), ('drug-liver-injury', '86259008', '47000', 0.25),
   ('lupus-nephritis', '7246002', '50200', 0.85), ('iga-nephropathy', '7246002', '50200', 0.90), ('focal-segmental-glomerulosclerosis', '7246002', '50200', 0.90), ('nephrotic-syndrome', '7246002', '50200', 0.50), ('kidney-transplant-rejection', '7246002', '50200', 0.70),
   ('diffuse-large-b-cell-lymphoma', '1156961008', '38228', 0.12), ('acute-lymphoblastic-leukemia', '1156961008', '38228', 0.10), ('multiple-myeloma', '1156961008', '38228', 0.06), ('stroke', '233296007', '35301', 0.08), ('peripheral-artery-disease', '233296007', '35301', 0.12), ('endometriosis', '73632009', '49320', 0.55), ('female-infertility', '73632009', '49320', 0.20),
-  ('serous-ovarian-cancer', '83152002', '58661', 0.80), ('serous-ovarian-cancer', '367336001', '96413', 0.85), ('stemi', '415070008', '92928', 0.75)
+  ('serous-ovarian-cancer', '83152002', '58661', 0.80), ('serous-ovarian-cancer', '367336001', '96413', 0.85), ('stemi', '415070008', '92928', 0.75),
+  ('obesity', '427074001', '43775', 0.10), ('type-2-diabetes', '427074001', '43775', 0.02), ('bladder-cancer', '108034003', '51595', 0.30), ('prostate-cancer', '65575008', '55700', 0.85), ('benign-prostate', '65575008', '55700', 0.30),
+  ('female-infertility', '52637005', '58970', 0.45), ('premature-ovarian-insufficiency', '52637005', '58970', 0.15), ('glaucoma', '30880003', '66170', 0.15), ('cataract', '54885007', '66984', 0.75),
+  ('appendicitis', '80146002', '44950', 0.85), ('coronary-artery-disease', '33367005', '93454', 0.50), ('angina', '33367005', '93454', 0.50), ('heart-attack', '33367005', '93454', 0.80), ('stemi', '33367005', '93454', 0.90),
+  ('wet-amd', '1397319005', '67028', 0.80), ('diabetic-macular-edema', '1397319005', '67028', 0.70), ('retinal-vein-occlusion', '1397319005', '67028', 0.70), ('diabetic-retinopathy', '75732000', '67036', 0.12),
+  ('retinal-detachment', '75732000', '67036', 0.70), ('aortic-stenosis', '773996000', '33361', 0.25), ('aortic-stenosis', '26212005', '33405', 0.20), ('endocarditis', '26212005', '33405', 0.20),
+  ('heavy-menstrual-bleeding', '233545006', '58555', 0.35), ('heavy-menstrual-bleeding', '386802000', '58100', 0.40), ('adenomyosis', '236886002', '58150', 0.30), ('adenomyosis', '233545006', '58555', 0.20),
+  ('breast-cancer', '122548005', '19081', 0.85), ('breast-cancer', '58347006', '38500', 0.40), ('lobular-breast-cancer', '122548005', '19081', 0.85), ('lobular-breast-cancer', '172043006', '19303', 0.40),
+  ('lobular-breast-cancer', '392021009', '19301', 0.40), ('lobular-breast-cancer', '58347006', '38500', 0.40), ('lobular-breast-cancer', '1287742003', '77427', 0.40), ('ductal-carcinoma-in-situ', '122548005', '19081', 0.85),
+  ('melanoma', '240977001', '11104', 0.80), ('melanoma', '58347006', '38500', 0.40), ('basal-cell-carcinoma', '240977001', '11104', 0.80), ('psoriasis', '240977001', '11104', 0.15), ('psoriasis', '31394004', '96900', 0.25),
+  ('eczema', '31394004', '96900', 0.10), ('bullous-pemphigoid', '240977001', '11104', 0.70), ('meningitis', '277762005', '62270', 0.85), ('encephalitis', '277762005', '62270', 0.85), ('multiple-sclerosis', '277762005', '62270', 0.40),
+  ('alzheimers-disease', '277762005', '62270', 0.15), ('subarachnoid-hemorrhage', '25353009', '61304', 0.35), ('lung-cancer', '10847001', '31622', 0.50), ('sarcoidosis', '10847001', '31622', 0.50),
+  ('lung-transplant-rejection', '88039007', '32853', 1.00), ('lung-transplant-rejection', '10847001', '31622', 0.80), ('pulmonary-fibrosis', '10847001', '31622', 0.30), ('gerd', '76009000', '43235', 0.35),
+  ('barretts', '76009000', '43235', 0.95), ('celiac-disease', '76009000', '43235', 0.80), ('eosinophilic-esophagitis', '76009000', '43235', 0.95), ('peptic-ulcer', '76009000', '43235', 0.80), ('gastritis', '76009000', '43235', 0.50),
+  ('esophageal-varices', '76009000', '43235', 0.90), ('esophageal-cancer', '45900003', '43107', 0.40), ('esophageal-cancer', '76009000', '43235', 0.90), ('stomach-cancer', '76009000', '43235', 0.90),
+  ('immune-thrombocytopenia', '234319005', '38100', 0.10), ('testicular-cancer', '120001005', '54530', 0.85), ('brain-cancer', '25353009', '61304', 0.70), ('glioblastoma', '25353009', '61304', 0.80),
+  ('astrocytoma', '25353009', '61304', 0.80), ('oligodendroglioma', '25353009', '61304', 0.80), ('medulloblastoma', '25353009', '61304', 0.85), ('meningioma', '25353009', '61304', 0.50), ('epilepsy', '53423001', '61537', 0.08),
+  ('parkinsons-disease', '230861003', '61863', 0.10), ('essential-tremor', '230861003', '61863', 0.12), ('peripheral-artery-disease', '397117006', '27880', 0.08), ('diabetic-foot-ulcer', '397117006', '27880', 0.15),
+  ('chronic-kidney-disease', '71192002', '90945', 0.15), ('guillain-barre', '20720000', '36514', 0.30), ('myasthenia-gravis', '20720000', '36514', 0.15), ('ttp', '20720000', '36514', 0.85),
+  ('neonatal-jaundice', '31394004', '96900', 0.70), ('ventricular-tachycardia', '425934009', '33249', 0.50), ('hfref', '425934009', '33249', 0.25), ('hfref', '232967006', '33979', 0.04), ('heart-failure', '232967006', '33979', 0.02),
+  ('cardiac-arrest', '425934009', '33249', 0.30), ('cardiac-arrest', '233573008', '33946', 0.06), ('ards', '233573008', '33946', 0.10), ('heart-transplant-rejection', '32413006', '33945', 1.00),
+  ('liver-transplant-rejection', '18027006', '47135', 1.00), ('liver-transplant-rejection', '86259008', '47000', 0.80), ('spinal-stenosis', '55705006', '22612', 0.15), ('disc-degeneration', '55705006', '22612', 0.08),
+  ('pregnancy', '700000006', '59409', 0.65), ('pregnancy', '34536000', '59000', 0.08), ('preterm-labor', '700000006', '59409', 0.60), ('type-1-diabetes', '62438007', '48554', 0.02), ('keratoconus', '60656008', '65710', 0.15),
+  ('c-difficile', '721036005', '44705', 0.10), ('anemia', '116859006', '36430', 0.20), ('sickle-cell-disease', '116859006', '36430', 0.50), ('thalassemia', '116859006', '36430', 0.70), ('major-depression', '23835007', '90870', 0.06),
+  ('major-depression', '264603002', '90867', 0.08), ('liver-cancer', '107963000', '47120', 0.20), ('colon-cancer', '107963000', '47120', 0.05), ('kidney-cancer', '81516001', '50240', 0.30),
+  ('chronic-sinusitis', '1220582003', '31254', 0.30), ('nasal-polyps', '1220582003', '31254', 0.50), ('sleep-apnea', '173422009', '42826', 0.08), ('cervical-dysplasia', '54535009', '57522', 0.30),
+  ('endometrial-cancer', '386802000', '58100', 0.85), ('gallbladder-cancer', '38102005', '47562', 0.60), ('cholecystitis', '38102005', '47562', 0.70), ('wilms-tumor', '108022006', '50230', 0.85),
+  ('thymoma', '1287742003', '77427', 0.40), ('papillary-thyroid-cancer', '13619001', '60240', 0.85), ('medullary-thyroid-cancer', '13619001', '60240', 0.90), ('thyroid-nodule', '13619001', '60240', 0.15),
+  ('rectal-cancer', '58347006', '38500', 0.10), ('head-neck-cancer', '58347006', '38500', 0.30), ('breast-cancer', '396487001', '38900', 0.45), ('lobular-breast-cancer', '396487001', '38900', 0.45),
+  ('melanoma', '396487001', '38900', 0.30), ('lung-cancer', '115959002', '77373', 0.08), ('brain-cancer', '115959002', '77373', 0.10), ('prostate-cancer', '152198000', '55875', 0.10), ('cervical-cancer', '152198000', '55875', 0.25),
+  ('obesity', '442338001', '43644', 0.05)
 ) d(diagnosis, snomed, cpt, share);
 
 -- Results fall evenly between low and high.
 CREATE TABLE disease_lab AS FROM (VALUES
-  ('type-1-diabetes', '4548-4', 6.0, 11.0), ('type-2-diabetes', '4548-4', 5.8, 11.0),
+  ('type-2-diabetes', '4548-4', 5.8, 11.0),
   ('hypertension', '13457-7', 60, 190), ('heart-failure', '13457-7', 50, 170),
-  ('chronic-kidney-disease', '98979-8', 10, 59), ('prostate-cancer', '2857-1', 0.5, 40),
+  ('prostate-cancer', '2857-1', 0.5, 40),
   ('rheumatoid-arthritis', '1988-5', 1, 60), ('crohns-disease', '1988-5', 1, 80), ('ulcerative-colitis', '1988-5', 1, 60),
   ('heart-failure', '33762-6', 300, 9000), ('atrial-fibrillation', '33762-6', 100, 3000), ('hypothyroidism', '3016-3', 0.4, 20), ('fatty-liver', '1742-6', 20, 180), ('lupus', '98979-8', 25, 110),
   ('liver-cancer', '1834-1', 5, 9000), ('bile-duct-cancer', '24108-3', 20, 9000), ('thyroid-cancer', '3016-3', 0.1, 4), ('rectal-cancer', '2039-6', 0.5, 200),
@@ -597,7 +1172,7 @@ CREATE TABLE disease_lab AS FROM (VALUES
   ('ards', '1988-5', 40, 400), ('ards', '26881-3', 20, 3000), ('sepsis', '33959-8', 0.5, 90), ('sepsis', '2524-7', 1, 12), ('sepsis', '6690-2', 1, 35), ('hiv', '24467-3', 50, 1200),
   ('hiv', '20447-9', 20, 9900), ('dengue', '777-3', 20, 150), ('iron-deficiency', '718-7', 6.5, 11.5), ('iron-deficiency', '2276-4', 2, 25), ('anemia', '718-7', 6.5, 11.8),
   ('thalassemia', '718-7', 6, 11), ('immune-thrombocytopenia', '777-3', 3, 95), ('aplastic-anemia', '777-3', 5, 60), ('mgus', '2465-3', 1000, 3200), ('myelofibrosis', '718-7', 6.5, 12),
-  ('polycythemia-vera', '4544-3', 45, 62), ('essential-thrombocythemia', '777-3', 450, 1500), ('hemochromatosis', '2276-4', 300, 5000), ('preeclampsia', '777-3', 60, 300),
+  ('essential-thrombocythemia', '777-3', 450, 1500), ('hemochromatosis', '2276-4', 300, 5000), ('preeclampsia', '777-3', 60, 300),
   ('preeclampsia', '3084-1', 4, 9), ('female-infertility', '15067-2', 3, 30), ('benign-prostate', '2857-1', 0.5, 12), ('pompe-disease', '2157-6', 300, 3000),
   ('wilson-disease', '2064-4', 2, 19), ('amyloidosis', '33762-6', 300, 9500), ('hereditary-angioedema', '4498-2', 2, 14),
   ('crohns-disease', '38445-3', 40, 2500), ('ulcerative-colitis', '38445-3', 40, 2500), ('type-1-diabetes', '1986-9', 0.1, 0.9), ('type-2-diabetes', '1986-9', 0.8, 5), ('type-2-diabetes', '39156-5', 24, 45),
@@ -606,11 +1181,110 @@ CREATE TABLE disease_lab AS FROM (VALUES
   ('neuropathy', '2132-9', 90, 900), ('dementia', '2132-9', 100, 1100), ('atrial-fibrillation', '6301-6', 0.9, 3.8), ('cirrhosis', '6301-6', 1, 3), ('alzheimers-disease', '30160-6', 150, 1200), ('alzheimers-disease', '33203-1', 150, 700),
   ('multiple-sclerosis', '101281-4', 5, 80), ('als', '101281-4', 25, 250), ('pancreatic-cancer', '24108-3', 10, 9000), ('colon-cancer', '2039-6', 0.5, 300), ('obesity', '39156-5', 30, 55), ('hypertension', '8480-6', 125, 185),
   ('hypertension', '8462-4', 75, 115), ('lupus', '5130-0', 5, 600), ('lupus', '4485-9', 40, 160), ('lupus', '4498-2', 4, 40), ('copd', '711-2', 0.1, 0.9), ('asthma', '711-2', 0.1, 1.2), ('asthma', '19113-0', 10, 1500),
-  ('covid-19', '48065-7', 200, 5000), ('covid-19', '26881-3', 2, 300), ('heart-attack', '89579-7', 50, 9500), ('chronic-kidney-disease', '9318-7', 10, 2500), ('chronic-kidney-disease', '2731-8', 40, 500),
-  ('heart-failure', '10230-1', 18, 62), ('graves-disease', '5385-0', 2, 40), ('celiac-disease', '31017-7', 15, 250), ('sarcoidosis', '2742-5', 40, 180), ('nephrotic-syndrome', '2890-2', 3000, 9900), ('lupus-nephritis', '2890-2', 500, 6000), ('iga-nephropathy', '2890-2', 300, 4000), ('diabetic-kidney-disease', '2890-2', 200, 5000),
+  ('covid-19', '48065-7', 200, 5000), ('covid-19', '26881-3', 2, 300), ('heart-attack', '89579-7', 50, 9500), ('chronic-kidney-disease', '9318-7', 10, 2500), ('heart-failure', '10230-1', 18, 62), ('graves-disease', '5385-0', 2, 40), ('celiac-disease', '31017-7', 15, 250), ('sarcoidosis', '2742-5', 40, 180), ('nephrotic-syndrome', '2890-2', 3000, 9900), ('lupus-nephritis', '2890-2', 500, 6000), ('iga-nephropathy', '2890-2', 300, 4000), ('diabetic-kidney-disease', '2890-2', 200, 5000),
   ('alzheimers-disease', '72260-3', 25, 120), ('mild-cognitive-impairment', '72260-3', 12, 80), ('alzheimers-disease', '103675-5', 1.5, 6), ('mild-cognitive-impairment', '103675-5', 1, 4), ('alzheimers-disease', '104663-0', 0.2, 1.8), ('mild-cognitive-impairment', '104663-0', 0.1, 1),
-  ('hemophilia-a', '3209-4', 0.5, 40), ('von-willebrand', '3209-4', 10, 60), ('hepatic-fibrosis', '1742-6', 25, 200), ('drug-liver-injury', '1742-6', 150, 3000), ('stemi', '89579-7', 500, 9900), ('stemi', '10230-1', 30, 60), ('serous-ovarian-cancer', '10334-1', 30, 5000)
+  ('hemophilia-a', '3209-4', 0.5, 40), ('von-willebrand', '3209-4', 10, 60), ('hepatic-fibrosis', '1742-6', 25, 200), ('drug-liver-injury', '1742-6', 150, 3000), ('stemi', '89579-7', 500, 9900), ('stemi', '10230-1', 30, 60), ('serous-ovarian-cancer', '10334-1', 30, 5000),
+  ('sickle-cell-disease', '718-7', 6.5, 10.5), ('sickle-cell-disease', '4679-7', 5, 20), ('sickle-cell-disease', '4576-5', 1, 25), ('sickle-cell-disease', '14804-9', 280, 900), ('sickle-cell-disease', '1975-2', 1.4, 6),
+  ('sickle-cell-disease', '4542-7', 1, 25), ('sickle-cell-disease', '6690-2', 9, 20), ('chronic-lymphocytic-leukemia', '6690-2', 15, 200), ('chronic-lymphocytic-leukemia', '731-0', 10, 180),
+  ('chronic-lymphocytic-leukemia', '718-7', 9, 14.5), ('chronic-lymphocytic-leukemia', '777-3', 60, 280), ('chronic-lymphocytic-leukemia', '1952-1', 2, 8), ('chronic-myeloid-leukemia', '6690-2', 30, 280),
+  ('chronic-myeloid-leukemia', '751-8', 18, 180), ('chronic-myeloid-leukemia', '711-2', 0.5, 8), ('chronic-myeloid-leukemia', '777-3', 200, 1100), ('chronic-myeloid-leukemia', '718-7', 9, 13.5),
+  ('chronic-myeloid-leukemia', '69380-4', 0.1, 95), ('acute-myeloid-leukemia', '718-7', 6.2, 10.5), ('acute-myeloid-leukemia', '777-3', 8, 105), ('acute-myeloid-leukemia', '6690-2', 0.8, 90),
+  ('acute-myeloid-leukemia', '751-8', 0.1, 1.8), ('acute-myeloid-leukemia', '14804-9', 260, 1800), ('acute-promyelocytic-leukemia', '718-7', 6.5, 10.5), ('acute-promyelocytic-leukemia', '777-3', 5, 60),
+  ('acute-promyelocytic-leukemia', '6690-2', 0.6, 25), ('acute-promyelocytic-leukemia', '3255-7', 50, 180), ('acute-promyelocytic-leukemia', '48065-7', 2000, 9900), ('acute-lymphoblastic-leukemia', '718-7', 6, 10.8),
+  ('acute-lymphoblastic-leukemia', '777-3', 10, 120), ('acute-lymphoblastic-leukemia', '6690-2', 1, 180), ('acute-lymphoblastic-leukemia', '751-8', 0.1, 1.8), ('acute-lymphoblastic-leukemia', '14804-9', 280, 2500),
+  ('hairy-cell-leukemia', '777-3', 25, 110), ('hairy-cell-leukemia', '751-8', 0.2, 1.4), ('hairy-cell-leukemia', '718-7', 8, 12.5), ('cmml', '742-7', 1.1, 20), ('cmml', '6690-2', 8, 70), ('cmml', '777-3', 30, 200),
+  ('cmml', '718-7', 7.5, 12), ('myelodysplastic-syndrome', '718-7', 6.8, 11), ('myelodysplastic-syndrome', '777-3', 15, 150), ('myelodysplastic-syndrome', '751-8', 0.3, 2.2), ('myelodysplastic-syndrome', '787-2', 96, 118),
+  ('aplastic-anemia', '751-8', 0.1, 1.2), ('aplastic-anemia', '718-7', 5.8, 9.5), ('aplastic-anemia', '6690-2', 0.5, 3), ('aplastic-anemia', '4679-7', 0.1, 0.8), ('multiple-myeloma', '718-7', 7.5, 12),
+  ('multiple-myeloma', '33358-3', 0.8, 7), ('multiple-myeloma', '48378-4', 4, 900), ('multiple-myeloma', '1952-1', 2.5, 14), ('multiple-myeloma', '2160-0', 0.8, 3.8), ('multiple-myeloma', '17861-6', 8.8, 13),
+  ('multiple-myeloma', '2885-2', 7.5, 12.5), ('multiple-myeloma', '2465-3', 200, 6500), ('mgus', '33358-3', 0.1, 2.8), ('mgus', '48378-4', 0.3, 8), ('waldenstrom', '2472-9', 1200, 8000), ('waldenstrom', '718-7', 7.5, 12),
+  ('waldenstrom', '33358-3', 0.6, 5), ('diffuse-large-b-cell-lymphoma', '14804-9', 180, 1600), ('diffuse-large-b-cell-lymphoma', '718-7', 9, 14.5), ('burkitt-lymphoma', '14804-9', 500, 5000),
+  ('follicular-lymphoma', '14804-9', 130, 420), ('hodgkin-lymphoma', '4537-7', 15, 110), ('hodgkin-lymphoma', '718-7', 9, 14), ('myelofibrosis', '777-3', 30, 650), ('myelofibrosis', '6690-2', 2, 45),
+  ('myelofibrosis', '14804-9', 280, 1500), ('polycythemia-vera', '718-7', 16.6, 20.5), ('polycythemia-vera', '15061-5', 0.5, 4), ('polycythemia-vera', '6690-2', 7, 22), ('polycythemia-vera', '777-3', 250, 900),
+  ('essential-thrombocythemia', '6690-2', 6, 16), ('neutropenia', '751-8', 0.1, 1.4), ('neutropenia', '6690-2', 0.5, 3.5), ('neutropenia', '8310-5', 36.4, 40), ('thrombocytopenia', '777-3', 12, 135), ('hlh', '2276-4', 3000, 9900),
+  ('hlh', '777-3', 8, 95), ('hlh', '718-7', 6, 9.5), ('hlh', '3255-7', 40, 180), ('hlh', '2571-8', 200, 700), ('pnh', '718-7', 6, 10.5), ('pnh', '14804-9', 600, 4500), ('pnh', '4542-7', 1, 20), ('pnh', '4679-7', 3, 14),
+  ('ttp', '777-3', 4, 40), ('ttp', '14804-9', 600, 3500), ('ttp', '718-7', 6, 10.5), ('ttp', '4542-7', 1, 15), ('ttp', '2160-0', 0.8, 2.2), ('autoimmune-hemolytic-anemia', '718-7', 5, 10),
+  ('autoimmune-hemolytic-anemia', '14804-9', 300, 1500), ('autoimmune-hemolytic-anemia', '4542-7', 1, 20), ('autoimmune-hemolytic-anemia', '4679-7', 4, 22), ('autoimmune-hemolytic-anemia', '1975-2', 1.5, 6),
+  ('g6pd-deficiency', '718-7', 7, 14), ('g6pd-deficiency', '4679-7', 1.5, 12), ('g6pd-deficiency', '1975-2', 0.8, 6), ('dic', '777-3', 10, 90), ('dic', '3255-7', 40, 160), ('dic', '48065-7', 3000, 9900), ('dic', '5902-2', 16, 40),
+  ('iron-deficiency', '787-2', 62, 79), ('iron-deficiency', '2498-4', 8, 40), ('iron-deficiency', '2502-3', 2, 14), ('thalassemia', '787-2', 55, 75), ('thalassemia', '2276-4', 200, 4500), ('b12-deficiency', '2132-9', 60, 195),
+  ('b12-deficiency', '787-2', 98, 125), ('b12-deficiency', '718-7', 7.5, 13.5), ('b12-deficiency', '13965-9', 16, 90), ('hemochromatosis', '2502-3', 48, 95), ('hemochromatosis', '2498-4', 160, 300),
+  ('immune-thrombocytopenia', '718-7', 11, 16), ('hemophilia-b', '3187-2', 0.5, 38), ('hemophilia-b', '14979-9', 45, 110), ('hemophilia-a', '14979-9', 45, 115), ('von-willebrand', '107378-2', 5, 45),
+  ('von-willebrand', '14979-9', 30, 55), ('deep-vein-thrombosis', '6301-6', 1, 3.2), ('type-2-diabetes', '2345-7', 110, 330), ('type-2-diabetes', '1558-6', 105, 280), ('type-2-diabetes', '20448-7', 5, 45),
+  ('type-1-diabetes', '2345-7', 80, 380), ('type-1-diabetes', '13926-1', 6, 250), ('type-1-diabetes', '20448-7', 0.2, 4), ('gestational-diabetes', '2345-7', 95, 220), ('prediabetes', '2345-7', 95, 170),
+  ('prediabetes', '20448-7', 8, 40), ('metabolic-syndrome', '2085-9', 22, 45), ('metabolic-syndrome', '20448-7', 10, 50), ('metabolic-syndrome', '39156-5', 29, 45), ('diabetic-ketoacidosis', '2345-7', 260, 850),
+  ('diabetic-ketoacidosis', '1963-8', 4, 16), ('diabetic-ketoacidosis', '2823-3', 4.2, 6.8), ('diabetic-ketoacidosis', '4548-4', 8.5, 15), ('diabetic-foot-ulcer', '4548-4', 7, 13), ('diabetic-foot-ulcer', '1988-5', 5, 180),
+  ('diabetic-foot-ulcer', '2345-7', 130, 360), ('diabetic-macular-edema', '4548-4', 6.8, 12.5), ('obesity', '21365-2', 18, 90), ('obesity', '47828-9', 2, 9), ('obesity', '20448-7', 8, 45), ('type-1-diabetes', '4548-4', 6, 11.5),
+  ('hyperkalemia', '2823-3', 5.6, 7.4), ('hyponatremia', '2951-2', 116, 132), ('hypokalemia', '2823-3', 2.2, 3.4), ('acute-kidney-injury', '3094-0', 35, 140), ('acute-kidney-injury', '2823-3', 4, 6.6),
+  ('acute-kidney-injury', '1963-8', 12, 23), ('diabetic-kidney-disease', '2160-0', 0.9, 4), ('diabetic-kidney-disease', '98979-8', 15, 90), ('polycystic-kidney-disease', '2160-0', 0.8, 5),
+  ('kidney-transplant-rejection', '98979-8', 8, 45), ('kidney-transplant-rejection', '3094-0', 30, 110), ('nephrotic-syndrome', '2093-3', 240, 520), ('nephrotic-syndrome', '2885-2', 3.8, 5.9),
+  ('membranous-nephropathy', '1751-7', 1.4, 3.2), ('membranous-nephropathy', '9318-7', 2000, 9900), ('membranous-nephropathy', '2890-2', 2500, 9900), ('minimal-change-disease', '1751-7', 1, 2.6),
+  ('minimal-change-disease', '9318-7', 2500, 9900), ('minimal-change-disease', '2890-2', 3000, 9900), ('alport', '9318-7', 60, 3000), ('alport', '98979-8', 15, 110), ('gpa-vasculitis', '2160-0', 0.8, 6),
+  ('gpa-vasculitis', '4537-7', 30, 120), ('microscopic-polyangiitis', '2160-0', 1.2, 7.5), ('microscopic-polyangiitis', '4537-7', 35, 120), ('microscopic-polyangiitis', '1988-5', 10, 180), ('egpa', '711-2', 1.5, 14),
+  ('egpa', '19113-0', 100, 3000), ('hypereosinophilic', '711-2', 1.6, 25), ('heart-failure', '30934-4', 150, 3500), ('heart-failure', '2951-2', 128, 143), ('heart-failure', '8867-4', 58, 115), ('hfref', '30934-4', 250, 4000),
+  ('hfref', '2951-2', 127, 142), ('hfpef', '30934-4', 100, 1400), ('heart-attack', '67151-1', 52, 9000), ('heart-attack', '8867-4', 55, 120), ('stemi', '67151-1', 300, 9900), ('myocarditis', '67151-1', 20, 3000),
+  ('myocarditis', '10230-1', 22, 60), ('pericarditis', '1988-5', 8, 160), ('pericarditis', '89579-7', 2, 900), ('atrial-fibrillation', '8867-4', 60, 155), ('ventricular-tachycardia', '8867-4', 60, 190),
+  ('ventricular-tachycardia', '10230-1', 18, 58), ('pots', '8867-4', 85, 140), ('attr-amyloidosis', '33762-6', 600, 9900), ('attr-amyloidosis', '89579-7', 20, 200), ('attr-amyloidosis', '10230-1', 28, 60),
+  ('hypertriglyceridemia', '2571-8', 200, 1800), ('familial-high-cholesterol', '1884-6', 120, 270), ('familial-high-cholesterol', '2093-3', 260, 560), ('high-cholesterol', '2093-3', 205, 340), ('high-cholesterol', '1884-6', 85, 180),
+  ('hypothyroidism', '3024-7', 0.2, 0.9), ('hypothyroidism', '8099-4', 5, 1200), ('hashimoto-thyroiditis', '8099-4', 60, 1300), ('hashimoto-thyroiditis', '3024-7', 0.3, 1.2), ('hyperthyroidism', '3016-3', 0.1, 0.3),
+  ('hyperthyroidism', '3024-7', 1.9, 6.5), ('hyperthyroidism', '8867-4', 75, 135), ('graves-disease', '8099-4', 10, 1000), ('graves-disease', '8867-4', 75, 135), ('prolactinoma', '2842-3', 90, 4000),
+  ('hypopituitarism', '2143-6', 0.5, 6), ('hypopituitarism', '3024-7', 0.3, 0.9), ('hypopituitarism', '2484-4', 15, 70), ('hypogonadism', '2986-8', 40, 280), ('hypogonadism', '2991-8', 8, 48), ('klinefelter', '2986-8', 50, 300),
+  ('klinefelter', '10501-5', 10, 40), ('klinefelter', '15067-2', 15, 60), ('menopausal-symptoms', '15067-2', 25, 130), ('menopausal-symptoms', '2243-4', 5, 30), ('premature-ovarian-insufficiency', '15067-2', 28, 120),
+  ('premature-ovarian-insufficiency', '38476-8', 0.1, 0.4), ('premature-ovarian-insufficiency', '2243-4', 5, 35), ('polycystic-ovary-syndrome', '38476-8', 4.5, 18), ('polycystic-ovary-syndrome', '20448-7', 8, 45),
+  ('polycystic-ovary-syndrome', '2991-8', 4, 18), ('female-infertility', '38476-8', 0.2, 5), ('male-infertility', '2986-8', 120, 700), ('male-infertility', '15067-2', 3, 35), ('hypoparathyroidism', '2731-8', 1, 12),
+  ('hypoparathyroidism', '17861-6', 6, 8.4), ('hypoparathyroidism', '2777-1', 4.6, 8), ('hyperparathyroidism', '2777-1', 1.4, 2.7), ('xlh', '2777-1', 1, 2.4), ('xlh', '6768-6', 140, 700), ('acromegaly', '2484-4', 340, 1200),
+  ('cushing-syndrome', '2141-0', 2, 180), ('addison-disease', '2141-0', 150, 2500), ('addison-disease', '2951-2', 122, 137), ('addison-disease', '2823-3', 4.8, 6.3), ('congenital-adrenal-hyperplasia', '2141-0', 40, 900),
+  ('congenital-adrenal-hyperplasia', '2191-5', 200, 900), ('aldosteronism', '1763-2', 18, 90), ('aldosteronism', '2915-7', 0.1, 0.6), ('aldosteronism', '2823-3', 2.6, 3.8), ('medullary-thyroid-cancer', '1992-7', 60, 9000),
+  ('medullary-thyroid-cancer', '2039-6', 3, 400), ('papillary-thyroid-cancer', '3013-0', 0.2, 400), ('thyroid-cancer', '3013-0', 0.2, 500), ('small-cell-lung-cancer', '15060-7', 18, 370), ('small-cell-lung-cancer', '2951-2', 118, 142),
+  ('neuroblastoma', '15060-7', 30, 600), ('neuroendocrine-tumor', '15060-7', 6, 120), ('retinoblastoma', '15060-7', 8, 60), ('hepatoblastoma', '1834-1', 500, 9900), ('ovarian-cancer', '55180-4', 70, 1800),
+  ('serous-ovarian-cancer', '55180-4', 120, 2500), ('prostate-cancer', '10886-0', 0.1, 5), ('lobular-breast-cancer', '6875-9', 8, 300), ('colon-cancer', '718-7', 8.5, 14.5), ('kidney-cancer', '718-7', 9, 15.5),
+  ('lung-cancer', '89247-1', 0, 3), ('breast-cancer', '89247-1', 0, 2), ('pancreatic-cancer', '89247-1', 0, 3), ('pancreatic-cancer', '1975-2', 0.5, 14), ('prostate-cancer', '89247-1', 0, 2), ('ovarian-cancer', '89247-1', 0, 3),
+  ('colon-cancer', '89247-1', 0, 2), ('acute-myeloid-leukemia', '89247-1', 0, 3), ('melanoma', '89247-1', 0, 2), ('melanoma', '14804-9', 130, 600), ('multiple-myeloma', '89247-1', 0, 3), ('glioblastoma', '89247-1', 0, 3),
+  ('hepatitis-b', '42595-9', 20, 9900), ('cirrhosis', '2951-2', 126, 141), ('cirrhosis', '77615-3', 13, 72), ('cirrhosis', '88055-9', 10, 14), ('cirrhosis', '5902-2', 14, 24), ('cirrhosis', '22763-7', 40, 160),
+  ('hepatic-fibrosis', '77615-3', 7.5, 18), ('hepatic-fibrosis', '88055-9', 8.8, 11.5), ('steatohepatitis', '77615-3', 7, 22), ('steatohepatitis', '88055-9', 8.5, 11.8), ('fatty-liver', '77615-3', 4, 10),
+  ('fatty-liver', '39156-5', 26, 45), ('hepatic-encephalopathy', '22763-7', 75, 320), ('acute-liver-failure', '1742-6', 800, 9000), ('acute-liver-failure', '6301-6', 1.8, 8), ('acute-liver-failure', '1975-2', 3, 25),
+  ('acute-liver-failure', '22763-7', 80, 350), ('alcoholic-hepatitis', '1975-2', 4, 30), ('alcoholic-hepatitis', '1920-8', 70, 380), ('alcoholic-hepatitis', '6301-6', 1.3, 3.4), ('liver-transplant-rejection', '1742-6', 70, 900),
+  ('liver-transplant-rejection', '1975-2', 1.2, 12), ('liver-transplant-rejection', '6768-6', 130, 700), ('biliary-atresia', '1975-2', 5, 18), ('biliary-atresia', '2324-2', 200, 1400), ('hepatitis-a', '1742-6', 400, 5000),
+  ('hepatitis-a', '1975-2', 2, 15), ('acute-pancreatitis', '1798-8', 200, 2500), ('sclerosing-cholangitis', '1975-2', 0.5, 9), ('neonatal-jaundice', '1975-2', 8, 24), ('copd', '20150-9', 0.6, 2.2), ('copd', '19926-5', 30, 69),
+  ('copd', '59408-5', 86, 97), ('copd', '19911-7', 6, 20), ('asthma', '20150-9', 1.4, 3.8), ('asthma', '19926-5', 55, 82), ('asthma', '96269-6', 15, 110), ('severe-asthma', '20150-9', 0.9, 2.8), ('severe-asthma', '19926-5', 45, 74),
+  ('severe-asthma', '96269-6', 25, 170), ('cystic-fibrosis', '20150-9', 0.7, 3.4), ('cystic-fibrosis', '2077-6', 61, 125), ('cystic-fibrosis', '19926-5', 45, 82), ('pulmonary-fibrosis', '19911-7', 5, 15),
+  ('pulmonary-fibrosis', '19926-5', 74, 92), ('pulmonary-fibrosis', '59408-5', 85, 97), ('pulmonary-fibrosis-ild', '19911-7', 6, 18), ('hypersensitivity-pneumonitis', '19911-7', 6, 18),
+  ('hypersensitivity-pneumonitis', '19868-9', 1.1, 3.4), ('lam', '20150-9', 0.8, 2.8), ('lam', '34694-0', 600, 3000), ('lung-transplant-rejection', '20150-9', 0.6, 2.4), ('pneumonia', '6690-2', 9, 28), ('pneumonia', '59408-5', 82, 96),
+  ('pneumonia', '8310-5', 37, 40.2), ('ards', '59408-5', 70, 92), ('covid-19', '8310-5', 36.6, 39.8), ('covid-19', '731-0', 0.3, 2), ('covid-19', '2276-4', 80, 3000), ('influenza', '8310-5', 37.4, 40.3), ('sepsis', '8310-5', 35, 40.6),
+  ('sepsis', '1988-5', 40, 400), ('sepsis', '8867-4', 90, 160), ('sepsis', '2160-0', 0.8, 5), ('meningitis', '2880-3', 50, 400), ('meningitis', '6690-2', 8, 30), ('meningitis', '8310-5', 37.5, 40.5),
+  ('encephalitis', '2880-3', 40, 200), ('guillain-barre', '2880-3', 50, 350), ('cidp', '2880-3', 48, 300), ('endocarditis', '1988-5', 20, 250), ('endocarditis', '6690-2', 8, 24), ('osteomyelitis', '1988-5', 10, 220),
+  ('osteomyelitis', '4537-7', 30, 120), ('cellulitis', '6690-2', 8, 20), ('cellulitis', '1988-5', 8, 160), ('appendicitis', '6690-2', 10, 24), ('appendicitis', '1988-5', 5, 180), ('cholecystitis', '6690-2', 9, 22),
+  ('cholecystitis', '1975-2', 0.5, 5), ('rheumatoid-arthritis', '3074-2', 5, 60), ('polymyalgia', '4537-7', 40, 110), ('polymyalgia', '1988-5', 10, 120), ('takayasu', '4537-7', 25, 110), ('alzheimers-disease', '72106-8', 6, 24),
+  ('alzheimers-disease', '72172-0', 3, 19), ('alzheimers-disease', '97604-3', 140, 600), ('mild-cognitive-impairment', '72106-8', 23, 29), ('mild-cognitive-impairment', '72172-0', 17, 25),
+  ('mild-cognitive-impairment', '97604-3', 90, 400), ('dementia', '72106-8', 6, 24), ('dementia', '72172-0', 3, 19), ('vascular-dementia', '72106-8', 8, 24), ('lewy-body-dementia', '72106-8', 8, 25),
+  ('parkinsons-disease', '72172-0', 16, 30), ('traumatic-brain-injury', '97604-3', 150, 3000), ('depression', '44261-6', 8, 25), ('major-depression', '44261-6', 12, 27), ('major-depression', '70274-6', 5, 20),
+  ('postpartum-depression', '44261-6', 10, 26), ('anxiety', '70274-6', 8, 21), ('anxiety', '44261-6', 4, 18), ('generalized-anxiety', '70274-6', 10, 21), ('anorexia', '39156-5', 12, 18), ('anorexia', '2823-3', 2.6, 4.2),
+  ('osteoporosis', '24966-4', 0.55, 0.82), ('osteopenia', '24966-4', 0.83, 0.95), ('phenylketonuria', '14875-9', 180, 1700), ('alpha-1-deficiency', '1825-9', 12, 65), ('mastocytosis', '21582-2', 21, 300),
+  ('anaphylaxis', '21582-2', 12, 90), ('peanut-allergy', '6206-7', 1, 100), ('fabry-disease', '1813-5', 0.2, 4), ('preeclampsia', '74757-6', 38, 700), ('preeclampsia', '8480-6', 140, 190), ('preeclampsia', '8462-4', 90, 120),
+  ('preeclampsia', '1742-6', 10, 400), ('preeclampsia', '49051-6', 26, 39), ('pregnancy', '74757-6', 1, 35), ('pregnancy', '2839-9', 10, 150), ('pregnancy', '49051-6', 37, 41), ('gestational-hypertension', '74757-6', 2, 90),
+  ('gestational-hypertension', '8480-6', 138, 170), ('gestational-hypertension', '8462-4', 88, 110), ('gestational-hypertension', '49051-6', 32, 40), ('preterm-labor', '49051-6', 23, 36),
+  ('fetal-growth-restriction', '74757-6', 10, 500), ('fetal-growth-restriction', '49051-6', 28, 38), ('prematurity', '49051-6', 23, 36), ('prematurity', '8339-4', 500, 2600), ('prematurity', '9274-2', 3, 9), ('hie', '9274-2', 0.5, 5),
+  ('hie', '49051-6', 36, 41), ('ectopic-pregnancy', '19080-1', 200, 8000), ('miscarriage', '19080-1', 10, 5000), ('glaucoma', '56844-4', 20, 40), ('hypogonadism', '718-7', 12, 16), ('cachexia', '39156-5', 13, 18.5),
+  ('cachexia', '1751-7', 1.8, 3.4), ('tumor-lysis', '3084-1', 9, 22), ('tumor-lysis', '2823-3', 5, 7.5), ('tumor-lysis', '2777-1', 4.6, 11), ('cytokine-release', '26881-3', 150, 9900), ('cytokine-release', '1988-5', 40, 380),
+  ('cytokine-release', '8310-5', 38, 41), ('cytokine-release', '2276-4', 800, 9900), ('scid', '731-0', 0.1, 1), ('scid', '2465-3', 20, 250), ('agammaglobulinemia', '2465-3', 10, 180), ('agammaglobulinemia', '8116-6', 0.5, 10),
+  ('agammaglobulinemia', '2458-8', 1, 15), ('immunodeficiency-cvid', '2458-8', 2, 50), ('immunodeficiency-cvid', '2472-9', 5, 45), ('celiac-disease', '2276-4', 4, 80), ('polymyositis', '2157-6', 600, 9900),
+  ('inclusion-body-myositis', '2157-6', 200, 2500), ('wet-amd', '56844-4', 10, 22), ('iga-nephropathy', '2458-8', 280, 700), ('sarcoidosis', '19911-7', 9, 28), ('lupus', '6690-2', 1.8, 8), ('lupus', '777-3', 70, 330),
+  ('igg4', '2465-3', 1200, 4500), ('schistosomiasis', '711-2', 0.5, 5), ('neonatal-jaundice', '8339-4', 2200, 4200), ('neonatal-jaundice', '9274-2', 6, 10)
 ) d(diagnosis, loinc, low, high);
+
+-- The same, for a disease whose stage says what a test shows.
+CREATE TABLE stage_lab AS FROM (VALUES
+  ('431855005', '98979-8', 90, 110), ('431855005', '2160-0', 0.6, 0.95), ('431855005', '33863-2', 0.6, 1), ('431855005', '3094-0', 8, 20), ('431855005', '2823-3', 3.6, 5), ('431855005', '2777-1', 2.6, 4.4),
+  ('431855005', '1963-8', 22, 29), ('431855005', '718-7', 12, 16.5), ('431855005', '2731-8', 15, 65), ('431856006', '98979-8', 60, 89), ('431856006', '2160-0', 0.8, 1.3), ('431856006', '33863-2', 0.9, 1.3),
+  ('431856006', '3094-0', 10, 25), ('431856006', '2823-3', 3.6, 5.1), ('431856006', '2777-1', 2.6, 4.5), ('431856006', '1963-8', 22, 29), ('431856006', '718-7', 11.8, 16.5), ('431856006', '2731-8', 20, 75),
+  ('433144002', '98979-8', 30, 59), ('433144002', '2160-0', 1.3, 2.2), ('433144002', '33863-2', 1.3, 2.1), ('433144002', '3094-0', 20, 45), ('433144002', '2823-3', 3.9, 5.4), ('433144002', '2777-1', 2.8, 4.7),
+  ('433144002', '1963-8', 20, 27), ('433144002', '718-7', 10.5, 15), ('433144002', '2731-8', 40, 150), ('431857002', '98979-8', 15, 29), ('431857002', '2160-0', 2.4, 4.2), ('431857002', '33863-2', 2.1, 3.4),
+  ('431857002', '3094-0', 35, 80), ('431857002', '2823-3', 4.2, 5.9), ('431857002', '2777-1', 3.4, 5.8), ('431857002', '1963-8', 17, 25), ('431857002', '718-7', 9, 13), ('431857002', '2731-8', 80, 350), ('433146000', '98979-8', 5, 14),
+  ('433146000', '2160-0', 4.5, 12.5), ('433146000', '33863-2', 3.4, 6.5), ('433146000', '3094-0', 55, 140), ('433146000', '2823-3', 4.4, 6.6), ('433146000', '2777-1', 4.6, 9), ('433146000', '1963-8', 13, 22),
+  ('433146000', '718-7', 7.8, 11.5), ('433146000', '2731-8', 180, 1100)
+) d(stage_snomed, loinc, low, high);
+-- Drug levels, measured only in people who take the drug.
+CREATE TABLE drug_lab AS FROM (VALUES
+  ('lithium', '14334-7', 0.4, 1.3, 0.8), ('tacrolimus', '11253-2', 3, 15, 0.7), ('vancomycin', '20578-1', 5, 25, 0.6), ('cyclosporine', '3520-4', 50, 300, 0.4), ('digoxin', '10535-3', 0.4, 2, 0.6), ('valproate', '4086-5', 40, 110, 0.6), ('infliximab', '39803-2', 1, 20, 0.3)
+) d(drug, loinc, low, high, share);
 
 -- Tests that say positive or negative. positive: how many of the patients tested.
 CREATE TABLE disease_marker AS FROM (VALUES
@@ -629,19 +1303,67 @@ CREATE TABLE disease_marker AS FROM (VALUES
   ('serous-ovarian-cancer', '21636-6', 0.15), ('serous-ovarian-cancer', '38530-2', 0.08), ('serous-ovarian-cancer', '21739-8', 0.96), ('acute-myeloid-leukemia', '92843-2', 0.10), ('acute-myeloid-leukemia', '100022-3', 0.09), ('acute-myeloid-leukemia', '100023-1', 0.13),
   ('brain-cancer', '100022-3', 0.25), ('glioblastoma', '100022-3', 0.06), ('head-neck-cancer', '49556-4', 0.40), ('cervical-cancer', '49556-4', 0.92), ('sjogren', '8093-7', 0.70), ('lupus', '8093-7', 0.35), ('myasthenia-gravis', '43625-3', 0.85),
   ('alzheimers-disease', '21619-2', 0.60), ('mild-cognitive-impairment', '21619-2', 0.40), ('tuberculosis', '48174-7', 0.85), ('pneumonia', '48174-7', 0.02), ('hepatitis-c', '104715-8', 0.80), ('hemophilia-a', '3206-0', 0.25), ('ankylosing-spondylitis', '4821-5', 0.88),
-  ('chronic-myeloid-leukemia', '55135-8', 0.20), ('cystic-fibrosis', '21654-9', 0.97), ('lung-adenocarcinoma', '83052-1', 0.55), ('lung-squamous-cancer', '83052-1', 0.60), ('lung-adenocarcinoma', '21739-8', 0.45), ('ulcerative-colitis', '8061-4', 0.10)
+  ('chronic-myeloid-leukemia', '55135-8', 0.20), ('cystic-fibrosis', '21654-9', 0.97), ('lung-adenocarcinoma', '83052-1', 0.55), ('lung-squamous-cancer', '83052-1', 0.60), ('lung-adenocarcinoma', '21739-8', 0.45), ('ulcerative-colitis', '8061-4', 0.10),
+  ('medullary-thyroid-cancer', '58483-9', 0.02), ('papillary-thyroid-cancer', '58415-1', 0.60), ('papillary-thyroid-cancer', '58483-9', 0.60), ('papillary-thyroid-cancer', '90927-5', 0.10),
+  ('papillary-thyroid-cancer', '93813-4', 0.05), ('thyroid-cancer', '90927-5', 0.05), ('lung-cancer', '90927-5', 0.03), ('lung-cancer', '90926-7', 0.05), ('lung-cancer', '100026-4', 0.04), ('lung-cancer', '93813-4', 0.02),
+  ('lung-cancer', '58415-1', 0.03), ('lung-cancer', '58483-9', 0.05), ('lung-cancer', '85319-2', 0.04), ('lung-cancer', '18474-7', 0.05), ('lung-adenocarcinoma', '90927-5', 0.03), ('lung-adenocarcinoma', '90926-7', 0.05),
+  ('lung-adenocarcinoma', '100026-4', 0.05), ('lung-adenocarcinoma', '93813-4', 0.02), ('lung-adenocarcinoma', '58415-1', 0.03), ('lung-adenocarcinoma', '58483-9', 0.05), ('lung-adenocarcinoma', '18474-7', 0.05),
+  ('small-cell-lung-cancer', '21731-5', 0.70), ('colon-cancer', '21719-0', 0.05), ('colon-cancer', '58483-9', 0.10), ('colon-cancer', '18474-7', 0.03), ('colon-cancer', '93813-4', 0.01), ('colon-cancer', '20990-8', 0.75),
+  ('colon-cancer', '41086-0', 0.04), ('colon-cancer', '41084-5', 0.03), ('rectal-cancer', '21719-0', 0.05), ('rectal-cancer', '58483-9', 0.06), ('rectal-cancer', '58415-1', 0.05), ('rectal-cancer', '20990-8', 0.75),
+  ('breast-cancer', '104295-1', 0.20), ('breast-cancer', '33055-5', 0.60), ('breast-cancer', '49457-5', 0.65), ('breast-cancer', '21624-2', 0.03), ('ductal-breast-cancer', '104295-1', 0.20), ('ductal-breast-cancer', '33055-5', 0.60),
+  ('lobular-breast-cancer', '16112-5', 0.95), ('lobular-breast-cancer', '16113-3', 0.75), ('lobular-breast-cancer', '85319-2', 0.04), ('lobular-breast-cancer', '60033-8', 0.45), ('lobular-breast-cancer', '104295-1', 0.20),
+  ('triple-negative-breast-cancer', '33055-5', 0.90), ('triple-negative-breast-cancer', '38530-2', 0.06), ('triple-negative-breast-cancer', '49457-5', 0.25), ('triple-negative-breast-cancer', '21739-8', 0.80),
+  ('ovarian-cancer', '105010-3', 0.40), ('serous-ovarian-cancer', '105010-3', 0.45), ('endometrial-cancer', '21739-8', 0.25), ('endometrial-cancer', '41086-0', 0.04), ('prostate-cancer', '21739-8', 0.30),
+  ('prostate-cancer', '21624-2', 0.05), ('prostate-cancer', '21636-6', 0.02), ('prostate-cancer', '49457-5', 0.90), ('bladder-cancer', '21676-2', 0.20), ('bladder-cancer', '21739-8', 0.50), ('bladder-cancer', '18474-7', 0.10),
+  ('bile-duct-cancer', '95784-5', 0.13), ('bile-duct-cancer', '100022-3', 0.14), ('bile-duct-cancer', '18474-7', 0.06), ('melanoma', '21719-0', 0.22), ('melanoma', '58483-9', 0.50), ('melanoma', '93813-4', 0.01),
+  ('gist', '77171-7', 0.68), ('gist', '104293-6', 0.10), ('soft-tissue-sarcoma', '93813-4', 0.02), ('glioblastoma', '60252-4', 0.42), ('brain-cancer', '60252-4', 0.50), ('brain-cancer', '100023-1', 0.03),
+  ('astrocytoma', '100022-3', 0.75), ('astrocytoma', '60252-4', 0.55), ('astrocytoma', '100023-1', 0.03), ('oligodendroglioma', '100022-3', 0.92), ('oligodendroglioma', '60252-4', 0.85), ('acute-myeloid-leukemia', '54448-6', 0.30),
+  ('acute-myeloid-leukemia', '77171-7', 0.02), ('acute-promyelocytic-leukemia', '21551-7', 0.98), ('hairy-cell-leukemia', '58415-1', 0.97), ('hairy-cell-leukemia', '58483-9', 0.97), ('waldenstrom', '96969-1', 0.92),
+  ('polycythemia-vera', '43399-5', 0.95), ('essential-thrombocythemia', '43399-5', 0.55), ('essential-thrombocythemia', '77174-1', 0.22), ('myelofibrosis', '43399-5', 0.55), ('myelofibrosis', '77174-1', 0.25),
+  ('neuroblastoma', '93796-1', 0.22), ('neuroblastoma', '78205-2', 0.10), ('retinoblastoma', '21731-5', 0.60), ('colon-polyps', '20990-8', 0.15), ('sepsis', '600-7', 0.40), ('endocarditis', '600-7', 0.88),
+  ('meningitis', '600-7', 0.40), ('pneumonia', '600-7', 0.10), ('pneumonia', '92142-9', 0.06), ('pneumonia', '92131-2', 0.06), ('staph-aureus', '600-7', 0.45), ('staph-aureus', '13317-3', 0.35), ('e-coli', '600-7', 0.30),
+  ('pseudomonas', '600-7', 0.30), ('mrsa', '13317-3', 0.97), ('mrsa', '600-7', 0.30), ('osteomyelitis', '600-7', 0.35), ('cervical-cancer', '82675-0', 0.95), ('cervical-dysplasia', '82675-0', 0.85),
+  ('cervical-dysplasia', '49556-4', 0.60), ('hpv', '82675-0', 0.97), ('influenza', '92142-9', 0.72), ('influenza', '92141-1', 0.25), ('influenza', '94500-6', 0.02), ('influenza', '92131-2', 0.02), ('rsv', '92131-2', 0.95),
+  ('rsv', '92142-9', 0.03), ('rsv', '94500-6', 0.03), ('covid-19', '92142-9', 0.02), ('covid-19', '92131-2', 0.01), ('covid-19', '94762-2', 0.95), ('long-covid', '94762-2', 0.97), ('long-covid', '94500-6', 0.40),
+  ('syphilis', '22587-0', 0.98), ('hepatitis-c', '16128-1', 0.99), ('hepatitis-b', '16933-4', 0.98), ('hepatitis-b', '22322-2', 0.03), ('hepatitis-b', '31844-4', 0.25), ('hiv', '56888-1', 0.99), ('hiv', '50956-2', 0.06),
+  ('hiv', '22587-0', 0.12), ('c-difficile', '54067-4', 0.95), ('h-pylori', '17780-8', 0.92), ('strep-throat', '18481-2', 0.90), ('malaria', '50687-3', 0.92), ('dengue', '91064-6', 0.75), ('zika', '91078-6', 0.70),
+  ('cytomegalovirus', '22244-8', 0.97), ('mononucleosis', '22296-8', 0.50), ('tuberculosis', '71773-6', 0.85), ('lyme-disease', '11006-4', 0.85), ('chlamydia', '21613-5', 0.95), ('gonorrhea', '21613-5', 0.20),
+  ('gpa-vasculitis', '17351-8', 0.90), ('gpa-vasculitis', '63310-7', 0.75), ('gpa-vasculitis', '17316-1', 0.12), ('microscopic-polyangiitis', '17351-8', 0.90), ('microscopic-polyangiitis', '17316-1', 0.75),
+  ('microscopic-polyangiitis', '63310-7', 0.12), ('egpa', '17351-8', 0.40), ('egpa', '17316-1', 0.35), ('neuromyelitis-optica', '43638-6', 0.78), ('neuromyelitis-optica', '91545-4', 0.08), ('optic-neuritis', '43638-6', 0.06),
+  ('optic-neuritis', '91545-4', 0.12), ('multiple-sclerosis', '43638-6', 0.01), ('multiple-sclerosis', '91545-4', 0.01), ('myasthenia-gravis', '38362-0', 0.06), ('membranous-nephropathy', '82991-1', 0.72),
+  ('nephrotic-syndrome', '82991-1', 0.15), ('lupus', '31627-3', 0.28), ('lupus', '8091-1', 0.30), ('lupus', '27183-3', 0.30), ('lupus', '40647-0', 0.28), ('mixed-ctd', '8091-1', 0.98), ('mixed-ctd', '8061-4', 0.98),
+  ('scleroderma', '8092-9', 0.30), ('scleroderma', '16137-2', 0.35), ('antiphospholipid', '27183-3', 0.85), ('antiphospholipid', '40647-0', 0.70), ('primary-biliary-cholangitis', '14236-4', 0.95),
+  ('autoimmune-hepatitis', '14252-1', 0.75), ('type-1-diabetes', '31547-3', 0.70), ('pemphigus', '63219-0', 0.85), ('parkinsons-disease', '53876-9', 0.03), ('parkinsons-disease', '41104-1', 0.08), ('gaucher-disease', '41104-1', 0.97),
+  ('spinal-muscular-atrophy', '41053-0', 0.97), ('huntington-disease', '21763-8', 0.99), ('als', '40833-6', 0.06), ('neurofibromatosis', '21717-4', 0.95), ('tuberous-sclerosis', '48980-7', 0.70),
+  ('polycystic-kidney-disease', '46207-7', 0.90), ('sickle-cell-disease', '21689-5', 0.99), ('sickle-cell-trait', '21689-5', 0.99), ('thalassemia', '21689-5', 0.90), ('attr-amyloidosis', '48033-5', 0.20),
+  ('amyloidosis', '48033-5', 0.15), ('familial-high-cholesterol', '56159-7', 0.75), ('alpha-1-deficiency', '21723-2', 0.97), ('duchenne', '21247-2', 0.97), ('rett-syndrome', '35137-9', 0.95), ('fragile-x', '21759-6', 0.99),
+  ('factor-v-leiden', '21667-1', 0.99), ('deep-vein-thrombosis', '21667-1', 0.18), ('deep-vein-thrombosis', '24475-6', 0.06), ('deep-vein-thrombosis', '40647-0', 0.08), ('pulmonary-embolism', '21667-1', 0.15),
+  ('pulmonary-embolism', '24475-6', 0.05), ('ductal-breast-cancer', '60033-8', 0.35), ('ductal-carcinoma-in-situ', '16112-5', 0.80), ('lobular-breast-cancer', '21636-6', 0.03)
 ) d(diagnosis, loinc, positive);
--- Drugs that are only given to people whose tumor has a marker, or who don't have it. One of the tests is enough.
+-- Drugs that are only given to people who have a marker, or who don't have it, in diseases that are tested for it. One of the tests is enough.
 CREATE TABLE drug_marker AS FROM (VALUES
   ('alectinib', '78205-2', true), ('lorlatinib', '78205-2', true), ('osimertinib', '21665-5', true), ('sotorasib', '21702-6', true), ('dabrafenib', '58415-1', true), ('trametinib', '58415-1', true),
   ('trastuzumab', '85319-2', true), ('trastuzumab', '18474-7', true), ('pertuzumab', '85319-2', true), ('trastuzumab deruxtecan', '85319-2', true), ('trastuzumab deruxtecan', '18474-7', true), ('cetuximab', '21702-6', false),
   ('tamoxifen', '16112-5', true), ('letrozole', '16112-5', true), ('anastrozole', '16112-5', true), ('fulvestrant', '16112-5', true), ('palbociclib', '16112-5', true), ('ribociclib', '16112-5', true), ('abemaciclib', '16112-5', true),
-  ('olaparib', '21636-6', true), ('olaparib', '38530-2', true), ('niraparib', '21636-6', true), ('niraparib', '38530-2', true), ('midostaurin', '92843-2', true)
+  ('olaparib', '21636-6', true), ('olaparib', '38530-2', true), ('niraparib', '21636-6', true), ('niraparib', '38530-2', true), ('midostaurin', '92843-2', true),
+  ('selpercatinib', '90927-5', true), ('pralsetinib', '90927-5', true), ('capmatinib', '100026-4', true), ('tepotinib', '100026-4', true), ('amivantamab', '21665-5', true), ('lazertinib', '21665-5', true),
+  ('erlotinib', '21665-5', true), ('gefitinib', '21665-5', true), ('afatinib', '21665-5', true), ('larotrectinib', '93813-4', true), ('entrectinib', '93813-4', true), ('entrectinib', '102038-7', true),
+  ('repotrectinib', '93813-4', true), ('repotrectinib', '102038-7', true), ('taletrectinib', '102038-7', true), ('crizotinib', '78205-2', true), ('crizotinib', '102038-7', true), ('brigatinib', '78205-2', true),
+  ('ceritinib', '78205-2', true), ('adagrasib', '21702-6', true), ('encorafenib', '58415-1', true), ('binimetinib', '58415-1', true), ('vemurafenib', '58415-1', true), ('cobimetinib', '58415-1', true),
+  ('panitumumab', '21702-6', false), ('talazoparib', '21636-6', true), ('talazoparib', '38530-2', true), ('rucaparib', '21636-6', true), ('rucaparib', '38530-2', true), ('tucatinib', '85319-2', true), ('neratinib', '85319-2', true),
+  ('lapatinib', '85319-2', true), ('exemestane', '16112-5', true), ('elacestrant', '104295-1', true), ('alpelisib', '60033-8', true), ('capivasertib', '60033-8', true), ('pemigatinib', '95784-5', true),
+  ('futibatinib', '95784-5', true), ('erdafitinib', '21676-2', true), ('ivosidenib', '100022-3', true), ('olutasidenib', '100022-3', true), ('enasidenib', '100023-1', true), ('vorasidenib', '100022-3', true),
+  ('vorasidenib', '100023-1', true), ('gilteritinib', '92843-2', true), ('quizartinib', '92843-2', true), ('ziftomenib', '54448-6', true), ('revumenib', '54448-6', true), ('mirvetuximab soravtansine', '105010-3', true),
+  ('tofersen', '40833-6', true), ('avapritinib', '104293-6', true), ('tretinoin', '21551-7', true), ('abacavir', '50956-2', false), ('satralizumab', '43638-6', true), ('inebilizumab', '43638-6', true), ('ravulizumab', '43638-6', true),
+  ('ravulizumab', '43625-3', true), ('eculizumab', '43638-6', true), ('eculizumab', '43625-3', true), ('zilucoplan', '43625-3', true), ('efgartigimod alfa', '43625-3', true)
 ) d(drug, loinc, is_positive);
 -- Drugs given together: whoever gets the second also gets the first, if its share is at least as large.
 CREATE TABLE drug_pair AS FROM (VALUES
   ('pertuzumab', 'trastuzumab'), ('trametinib', 'dabrafenib'), ('ipilimumab', 'nivolumab'), ('carbidopa', 'levodopa'), ('mycophenolate mofetil', 'tacrolimus'), ('paclitaxel', 'carboplatin'), ('pemetrexed', 'carboplatin'), ('etoposide', 'carboplatin'),
-  ('oxaliplatin', 'fluorouracil'), ('irinotecan', 'fluorouracil'), ('doxorubicin', 'cyclophosphamide'), ('tenofovir', 'emtricitabine'), ('bictegravir', 'emtricitabine'), ('rifampin', 'isoniazid')
+  ('oxaliplatin', 'fluorouracil'), ('irinotecan', 'fluorouracil'), ('doxorubicin', 'cyclophosphamide'), ('tenofovir', 'emtricitabine'), ('bictegravir', 'emtricitabine'), ('rifampin', 'isoniazid'),
+  ('binimetinib', 'encorafenib'), ('cobimetinib', 'vemurafenib'), ('lazertinib', 'amivantamab'), ('vinblastine', 'doxorubicin'), ('bleomycin', 'doxorubicin'), ('dacarbazine', 'doxorubicin'), ('relatlimab', 'nivolumab'),
+  ('leucovorin', 'fluorouracil'), ('pyrazinamide', 'isoniazid'), ('ethambutol', 'isoniazid'), ('abacavir', 'lamivudine'), ('valsartan', 'sacubitril'), ('tremelimumab', 'durvalumab'), ('dactinomycin', 'vincristine'),
+  ('arsenic trioxide', 'tretinoin'), ('salmeterol', 'fluticasone'), ('formoterol', 'budesonide'), ('rifaximin', 'lactulose')
 ) d(drug, partner);
 -- When newer drugs reached patients. Nobody takes one earlier.
 CREATE TABLE drug_since AS FROM (VALUES
@@ -659,7 +1381,44 @@ CREATE TABLE drug_since AS FROM (VALUES
   ('voxelotor', DATE '2019-11-01'), ('elexacaftor', DATE '2019-10-01'), ('erenumab', DATE '2018-05-01'), ('esketamine', DATE '2019-03-01'), ('zuranolone', DATE '2023-11-01'), ('trofinetide', DATE '2023-03-01'),
   ('risdiplam', DATE '2020-08-01'), ('nusinersen', DATE '2016-12-01'), ('eteplirsen', DATE '2016-09-01'), ('deflazacort', DATE '2017-02-01'), ('efgartigimod alfa', DATE '2021-12-01'), ('selumetinib', DATE '2020-04-01'),
   ('resmetirom', DATE '2024-03-01'), ('nirmatrelvir', DATE '2021-12-01'), ('remdesivir', DATE '2020-05-01'), ('bictegravir', DATE '2018-02-01'), ('dolutegravir', DATE '2013-08-01'), ('sofosbuvir', DATE '2013-12-01'),
-  ('nintedanib', DATE '2014-10-01'), ('pirfenidone', DATE '2014-10-01'), ('elagolix', DATE '2018-07-01'), ('apixaban', DATE '2012-12-01'), ('SARS-CoV-2 (COVID-19) vaccine, mRNA spike protein', DATE '2020-12-01')
+  ('nintedanib', DATE '2014-10-01'), ('pirfenidone', DATE '2014-10-01'), ('elagolix', DATE '2018-07-01'), ('apixaban', DATE '2012-12-01'), ('SARS-CoV-2 (COVID-19) vaccine, mRNA spike protein', DATE '2020-12-01'),
+  ('selpercatinib', DATE '2020-05-01'), ('pralsetinib', DATE '2020-09-01'), ('larotrectinib', DATE '2018-11-01'), ('entrectinib', DATE '2019-08-01'), ('repotrectinib', DATE '2023-11-01'), ('taletrectinib', DATE '2025-06-01'),
+  ('brigatinib', DATE '2017-04-01'), ('ceritinib', DATE '2014-04-01'), ('amivantamab', DATE '2021-05-01'), ('lazertinib', DATE '2024-08-01'), ('adagrasib', DATE '2022-12-01'), ('capmatinib', DATE '2020-05-01'),
+  ('tepotinib', DATE '2021-02-01'), ('cemiplimab', DATE '2018-09-01'), ('tremelimumab', DATE '2022-10-01'), ('datopotamab deruxtecan', DATE '2025-01-01'), ('encorafenib', DATE '2018-06-01'), ('binimetinib', DATE '2018-06-01'),
+  ('cobimetinib', DATE '2015-11-01'), ('ramucirumab', DATE '2014-04-01'), ('tarlatamab', DATE '2024-05-01'), ('lurbinectedin', DATE '2020-06-01'), ('trifluridine', DATE '2015-09-01'), ('vorasidenib', DATE '2024-08-01'),
+  ('mogamulizumab', DATE '2018-08-01'), ('zanubrutinib', DATE '2019-11-01'), ('tebentafusp', DATE '2022-01-01'), ('retifanlimab', DATE '2023-03-01'), ('toripalimab', DATE '2023-10-01'), ('tislelizumab', DATE '2024-03-01'),
+  ('tucatinib', DATE '2020-04-01'), ('neratinib', DATE '2017-07-01'), ('alpelisib', DATE '2019-05-01'), ('capivasertib', DATE '2023-11-01'), ('elacestrant', DATE '2023-01-01'), ('talazoparib', DATE '2018-10-01'),
+  ('rucaparib', DATE '2016-12-01'), ('mirvetuximab soravtansine', DATE '2022-11-01'), ('apalutamide', DATE '2018-02-01'), ('darolutamide', DATE '2019-07-01'), ('relugolix', DATE '2020-12-01'), ('tivozanib', DATE '2021-03-01'),
+  ('belzutifan', DATE '2021-08-01'), ('pemigatinib', DATE '2020-04-01'), ('futibatinib', DATE '2022-09-01'), ('ivosidenib', DATE '2018-07-01'), ('erdafitinib', DATE '2019-04-01'), ('relatlimab', DATE '2022-03-01'),
+  ('lifileucel', DATE '2024-02-01'), ('ripretinib', DATE '2020-05-01'), ('avapritinib', DATE '2020-01-01'), ('gilteritinib', DATE '2018-11-01'), ('quizartinib', DATE '2023-07-01'), ('enasidenib', DATE '2017-08-01'),
+  ('olutasidenib', DATE '2022-12-01'), ('gemtuzumab ozogamicin', DATE '2017-09-01'), ('revumenib', DATE '2024-11-01'), ('ziftomenib', DATE '2025-11-01'), ('inotuzumab ozogamicin', DATE '2017-08-01'),
+  ('brexucabtagene autoleucel', DATE '2020-07-01'), ('obecabtagene autoleucel', DATE '2024-11-01'), ('asciminib', DATE '2021-10-01'), ('polatuzumab vedotin', DATE '2019-06-01'), ('glofitamab', DATE '2023-06-01'),
+  ('epcoritamab', DATE '2023-05-01'), ('tafasitamab', DATE '2020-07-01'), ('loncastuximab tesirine', DATE '2021-04-01'), ('lisocabtagene maraleucel', DATE '2021-02-01'), ('mosunetuzumab', DATE '2022-12-01'),
+  ('tazemetostat', DATE '2020-01-01'), ('pirtobrutinib', DATE '2023-01-01'), ('idelalisib', DATE '2014-07-01'), ('duvelisib', DATE '2018-09-01'), ('obinutuzumab', DATE '2013-11-01'), ('ixazomib', DATE '2015-11-01'),
+  ('elotuzumab', DATE '2015-11-01'), ('isatuximab', DATE '2020-03-01'), ('talquetamab', DATE '2023-08-01'), ('elranatamab', DATE '2023-08-01'), ('linvoseltamab', DATE '2025-07-01'), ('selinexor', DATE '2019-07-01'),
+  ('idecabtagene vicleucel', DATE '2021-03-01'), ('ciltacabtagene autoleucel', DATE '2022-02-01'), ('belantamab mafodotin', DATE '2020-08-01'), ('imetelstat', DATE '2024-06-01'), ('fedratinib', DATE '2019-08-01'),
+  ('pacritinib', DATE '2022-02-01'), ('momelotinib', DATE '2023-09-01'), ('ropeginterferon alfa-2b', DATE '2021-11-01'), ('mirdametinib', DATE '2025-02-01'), ('ravulizumab', DATE '2018-12-01'), ('pegcetacoplan', DATE '2021-05-01'),
+  ('iptacopan', DATE '2023-12-01'), ('avatrombopag', DATE '2018-05-01'), ('fitusiran', DATE '2025-03-01'), ('concizumab', DATE '2024-12-01'), ('valoctocogene roxaparvovec', DATE '2023-06-01'),
+  ('etranacogene dezaparvovec', DATE '2022-11-01'), ('marstacimab', DATE '2024-10-01'), ('exagamglogene autotemcel', DATE '2023-12-01'), ('betibeglogene autotemcel', DATE '2022-08-01'), ('isavuconazonium', DATE '2015-03-01'),
+  ('cabotegravir', DATE '2021-01-01'), ('lenacapavir', DATE '2022-12-01'), ('velpatasvir', DATE '2016-06-01'), ('glecaprevir', DATE '2017-08-01'), ('baloxavir marboxil', DATE '2018-10-01'), ('molnupiravir', DATE '2021-12-01'),
+  ('letermovir', DATE '2017-11-01'), ('maribavir', DATE '2021-11-01'), ('bezlotoxumab', DATE '2016-10-01'), ('vonoprazan', DATE '2023-11-01'), ('patiromer', DATE '2015-10-01'), ('sotagliflozin', DATE '2023-05-01'),
+  ('belumosudil', DATE '2021-07-01'), ('axatilimab', DATE '2024-08-01'), ('sarilumab', DATE '2017-05-01'), ('vosoritide', DATE '2021-11-01'), ('romosozumab', DATE '2019-04-01'), ('ixekizumab', DATE '2016-03-01'),
+  ('guselkumab', DATE '2017-07-01'), ('bimekizumab', DATE '2023-10-01'), ('tildrakizumab', DATE '2018-03-01'), ('brodalumab', DATE '2017-02-01'), ('deucravacitinib', DATE '2022-09-01'), ('tapinarof', DATE '2022-05-01'),
+  ('mirikizumab', DATE '2023-10-01'), ('ozanimod', DATE '2020-03-01'), ('etrasimod', DATE '2023-10-01'), ('ofatumumab', DATE '2020-08-01'), ('siponimod', DATE '2019-03-01'), ('satralizumab', DATE '2020-08-01'),
+  ('inebilizumab', DATE '2020-06-01'), ('rozanolixizumab', DATE '2023-06-01'), ('zilucoplan', DATE '2023-10-01'), ('rimegepant', DATE '2020-02-01'), ('ubrogepant', DATE '2019-12-01'), ('atogepant', DATE '2021-09-01'),
+  ('galcanezumab', DATE '2018-09-01'), ('fremanezumab', DATE '2018-09-01'), ('cenobamate', DATE '2020-03-01'), ('cannabidiol', DATE '2018-06-01'), ('fenfluramine', DATE '2020-06-01'), ('safinamide', DATE '2017-03-01'),
+  ('deutetrabenazine', DATE '2017-04-01'), ('valbenazine', DATE '2017-04-01'), ('omaveloxolone', DATE '2023-02-01'), ('edaravone', DATE '2017-05-01'), ('tofersen', DATE '2023-04-01'),
+  ('delandistrogene moxeparvovec', DATE '2023-06-01'), ('givinostat', DATE '2024-03-01'), ('onasemnogene abeparvovec', DATE '2019-05-01'), ('cariprazine', DATE '2015-09-01'), ('xanomeline', DATE '2024-09-01'),
+  ('brexpiprazole', DATE '2015-07-01'), ('viloxazine', DATE '2021-04-01'), ('vortioxetine', DATE '2013-09-01'), ('aprocitentan', DATE '2024-03-01'), ('vericiguat', DATE '2021-01-01'), ('ivabradine', DATE '2015-04-01'),
+  ('bempedoic acid', DATE '2020-02-01'), ('inclisiran', DATE '2021-12-01'), ('alirocumab', DATE '2015-07-01'), ('olezarsen', DATE '2024-12-01'), ('edoxaban', DATE '2015-01-01'), ('macitentan', DATE '2013-10-01'),
+  ('riociguat', DATE '2013-10-01'), ('acoramidis', DATE '2024-11-01'), ('vutrisiran', DATE '2022-06-01'), ('inotersen', DATE '2018-10-01'), ('eplontersen', DATE '2023-12-01'), ('insulin degludec', DATE '2015-09-01'),
+  ('ertugliflozin', DATE '2017-12-01'), ('teplizumab', DATE '2022-11-01'), ('faricimab', DATE '2022-01-01'), ('brolucizumab', DATE '2019-10-01'), ('teprotumumab', DATE '2020-01-01'), ('fezolinetant', DATE '2023-05-01'),
+  ('crinecerfont', DATE '2024-12-01'), ('osilodrostat', DATE '2020-03-01'), ('burosumab', DATE '2018-04-01'), ('givosiran', DATE '2019-11-01'), ('olipudase alfa', DATE '2022-08-01'), ('eliglustat', DATE '2014-08-01'),
+  ('pegunigalsidase alfa', DATE '2023-05-01'), ('pegvaliase', DATE '2018-05-01'), ('tezepelumab', DATE '2021-12-01'), ('reslizumab', DATE '2016-03-01'), ('ensifentrine', DATE '2024-06-01'), ('nerandomilast', DATE '2025-10-01'),
+  ('seladelpar', DATE '2024-08-01'), ('elafibranor', DATE '2024-06-01'), ('obeticholic acid', DATE '2016-05-01'), ('tralokinumab', DATE '2021-12-01'), ('lebrikizumab', DATE '2024-09-01'), ('nemolizumab', DATE '2024-08-01'),
+  ('abrocitinib', DATE '2022-01-01'), ('crisaborole', DATE '2016-12-01'), ('ritlecitinib', DATE '2023-06-01'), ('beremagene geperpavec', DATE '2023-05-01'), ('avacincaptad pegol', DATE '2023-08-01'), ('lifitegrast', DATE '2016-07-01'),
+  ('voretigene neparvovec', DATE '2017-12-01'), ('berotralstat', DATE '2020-12-01'), ('garadacimab', DATE '2025-06-01'), ('donidalorsen', DATE '2025-08-01'), ('sebetralstat', DATE '2025-07-01'), ('elapegademase', DATE '2018-10-01'),
+  ('nirsevimab', DATE '2023-07-01'), ('suvorexant', DATE '2014-08-01')
 ) d(drug, since);
 
 -- What is collected besides blood, and the part of the body tissue comes from.
@@ -721,7 +1480,61 @@ CREATE TABLE disease_material AS FROM (VALUES
   ('lung-cancer', 'lavage', NULL), ('colon-cancer', 'stool', NULL), ('multiple-sclerosis', 'stool', NULL),
   ('serous-ovarian-cancer', 'tissue', 'ovary'), ('serous-ovarian-cancer', 'ascites', NULL), ('hepatic-fibrosis', 'tissue', 'liver'), ('aortic-aneurysm', 'tissue', 'aorta'), ('peripheral-artery-disease', 'tissue', 'carotid artery'), ('diabetic-retinopathy', 'vitreous', NULL), ('macular-degeneration', 'vitreous', NULL), ('uveitis', 'vitreous', NULL),
   ('dry-eye', 'tears', NULL), ('sjogren', 'tears', NULL), ('healthy-donor', 'tears', NULL), ('sickle-cell-disease', 'dried blood', NULL), ('phenylketonuria', 'dried blood', NULL), ('pompe-disease', 'dried blood', NULL), ('spinal-muscular-atrophy', 'dried blood', NULL), ('cystic-fibrosis', 'dried blood', NULL), ('healthy-donor', 'dried blood', NULL), ('hiv', 'dried blood', NULL),
-  ('alopecia-areata', 'hair', NULL), ('cushing-syndrome', 'hair', NULL), ('depression', 'hair', NULL), ('healthy-donor', 'hair', NULL), ('thyroid-cancer', 'saliva', NULL)
+  ('alopecia-areata', 'hair', NULL), ('cushing-syndrome', 'hair', NULL), ('depression', 'hair', NULL), ('healthy-donor', 'hair', NULL), ('thyroid-cancer', 'saliva', NULL),
+  ('medullary-thyroid-cancer', 'tissue', 'thyroid'), ('papillary-thyroid-cancer', 'tissue', 'thyroid'), ('wilms-tumor', 'tissue', 'kidney'), ('wilms-tumor', 'urine', NULL), ('ewing-sarcoma', 'tissue', 'bone'),
+  ('medulloblastoma', 'tissue', 'brain'), ('medulloblastoma', 'csf', NULL), ('retinoblastoma', 'tissue', 'eye'), ('retinoblastoma', 'aqueous humor', NULL), ('rhabdomyosarcoma', 'tissue', 'muscle'),
+  ('hepatoblastoma', 'tissue', 'liver'), ('leiomyosarcoma', 'tissue', 'uterus'), ('liposarcoma', 'tissue', 'adipose'), ('astrocytoma', 'tissue', 'brain'), ('astrocytoma', 'csf', NULL), ('oligodendroglioma', 'tissue', 'brain'),
+  ('cutaneous-t-cell-lymphoma', 'tissue', 'skin'), ('peripheral-t-cell-lymphoma', 'tissue', 'lymph node'), ('marginal-zone-lymphoma', 'tissue', 'lymph node'), ('burkitt-lymphoma', 'tissue', 'lymph node'),
+  ('waldenstrom', 'marrow', NULL), ('hairy-cell-leukemia', 'marrow', NULL), ('cmml', 'marrow', NULL), ('acute-promyelocytic-leukemia', 'marrow', NULL), ('uveal-melanoma', 'tissue', 'eye'), ('anal-cancer', 'tissue', 'rectum'),
+  ('anal-cancer', 'rectal swab', NULL), ('gallbladder-cancer', 'tissue', 'gallbladder'), ('gallbladder-cancer', 'bile', NULL), ('bile-duct-cancer', 'tissue', 'bile duct'), ('bile-duct-cancer', 'bile', NULL),
+  ('laryngeal-cancer', 'tissue', 'larynx'), ('laryngeal-cancer', 'saliva', NULL), ('nasopharyngeal-cancer', 'tissue', 'nose'), ('nasopharyngeal-cancer', 'saliva', NULL), ('thymoma', 'tissue', 'thymus'),
+  ('adrenocortical-carcinoma', 'tissue', 'adrenal'), ('pheochromocytoma', 'tissue', 'adrenal'), ('pheochromocytoma', 'urine', NULL), ('lobular-breast-cancer', 'tissue', 'breast'), ('cervical-dysplasia', 'cervical swab', NULL),
+  ('cervical-dysplasia', 'tissue', 'cervix'), ('hpv', 'cervical swab', NULL), ('chlamydia', 'cervical swab', NULL), ('chlamydia', 'urine', NULL), ('gonorrhea', 'cervical swab', NULL), ('gonorrhea', 'throat swab', NULL),
+  ('gonorrhea', 'urine', NULL), ('bacterial-vaginosis', 'vaginal swab', NULL), ('bacterial-vaginosis', 'cervical swab', NULL), ('herpes-simplex', 'skin swab', NULL), ('healthy-donor', 'cervical swab', NULL),
+  ('healthy-donor', 'buccal swab', NULL), ('healthy-donor', 'throat swab', NULL), ('healthy-donor', 'rectal swab', NULL), ('healthy-donor', 'skin swab', NULL), ('healthy-donor', 'nail', NULL), ('healthy-donor', 'cell line', NULL),
+  ('healthy-donor', 'menstrual blood', NULL), ('healthy-donor', 'fibroblasts', NULL), ('healthy-donor', 'sweat', NULL), ('lung-nodule', 'tissue', 'lung'), ('lung-nodule', 'lavage', NULL), ('actinic-keratosis', 'tissue', 'skin'),
+  ('neutropenia', 'marrow', NULL), ('pnh', 'marrow', NULL), ('hlh', 'marrow', NULL), ('sickle-cell-trait', 'saliva', NULL), ('factor-v-leiden', 'buccal swab', NULL), ('meningitis', 'csf', NULL), ('encephalitis', 'csf', NULL),
+  ('endocarditis', 'tissue', 'heart valve'), ('rheumatic-heart', 'tissue', 'heart valve'), ('mitral-regurgitation', 'tissue', 'heart valve'), ('aortic-stenosis', 'tissue', 'heart valve'), ('aortic-dissection', 'tissue', 'aorta'),
+  ('osteomyelitis', 'tissue', 'bone'), ('osteomyelitis', 'wound swab', NULL), ('cellulitis', 'wound swab', NULL), ('staph-aureus', 'nasal swab', NULL), ('staph-aureus', 'wound swab', NULL), ('pseudomonas', 'sputum', NULL),
+  ('pseudomonas', 'tracheal aspirate', NULL), ('e-coli', 'urine', NULL), ('zika', 'urine', NULL), ('zika', 'saliva', NULL), ('strep-throat', 'throat swab', NULL), ('pertussis', 'swab', NULL), ('influenza', 'throat swab', NULL),
+  ('covid-19', 'throat swab', NULL), ('covid-19', 'stool', NULL), ('norovirus', 'stool', NULL), ('aspergillosis', 'lavage', NULL), ('aspergillosis', 'sputum', NULL), ('candidiasis', 'vaginal swab', NULL),
+  ('cryptococcosis', 'csf', NULL), ('ntm', 'sputum', NULL), ('schistosomiasis', 'stool', NULL), ('schistosomiasis', 'urine', NULL), ('leishmaniasis', 'tissue', 'skin'), ('membranous-nephropathy', 'tissue', 'kidney'),
+  ('membranous-nephropathy', 'urine', NULL), ('minimal-change-disease', 'tissue', 'kidney'), ('minimal-change-disease', 'urine', NULL), ('alport', 'urine', NULL), ('microscopic-polyangiitis', 'tissue', 'kidney'),
+  ('microscopic-polyangiitis', 'urine', NULL), ('egpa', 'nasal swab', NULL), ('polymyositis', 'tissue', 'muscle'), ('inclusion-body-myositis', 'tissue', 'muscle'), ('rotator-cuff', 'tissue', 'tendon'),
+  ('disc-degeneration', 'tissue', 'cartilage'), ('osteoarthritis', 'tissue', 'cartilage'), ('osteoarthritis', 'tissue', 'synovium'), ('rheumatoid-arthritis', 'tissue', 'synovium'), ('spinal-stenosis', 'tissue', 'cartilage'),
+  ('osteogenesis-imperfecta', 'fibroblasts', NULL), ('ehlers-danlos', 'fibroblasts', NULL), ('marfan-syndrome', 'fibroblasts', NULL), ('marfan-syndrome', 'tissue', 'aorta'), ('pericarditis', 'pericardial fluid', NULL),
+  ('heart-transplant-rejection', 'tissue', 'heart'), ('varicose-veins', 'tissue', 'vein'), ('coronary-artery-disease', 'tissue', 'artery'), ('coronary-artery-disease', 'tissue', 'vein'),
+  ('peripheral-artery-disease', 'tissue', 'artery'), ('attr-amyloidosis', 'tissue', 'heart'), ('subarachnoid-hemorrhage', 'csf', NULL), ('hyperparathyroidism', 'tissue', 'parathyroid'), ('acromegaly', 'tissue', 'pituitary'),
+  ('prolactinoma', 'tissue', 'pituitary'), ('cushing-syndrome', 'tissue', 'pituitary'), ('cushing-syndrome', 'saliva', NULL), ('aldosteronism', 'tissue', 'adrenal'), ('thyroid-nodule', 'tissue', 'thyroid'),
+  ('graves-disease', 'tissue', 'thyroid'), ('mps', 'urine', NULL), ('mps', 'dried blood', NULL), ('niemann-pick', 'fibroblasts', NULL), ('metachromatic', 'urine', NULL), ('adrenoleukodystrophy', 'dried blood', NULL),
+  ('mitochondrial-disease', 'tissue', 'muscle'), ('mitochondrial-disease', 'fibroblasts', NULL), ('friedreich', 'buccal swab', NULL), ('friedreich', 'fibroblasts', NULL), ('myotonic-dystrophy', 'tissue', 'muscle'),
+  ('fshd', 'tissue', 'muscle'), ('charcot-marie-tooth', 'tissue', 'peripheral nerve'), ('cidp', 'csf', NULL), ('cidp', 'tissue', 'peripheral nerve'), ('spinal-cord-injury', 'csf', NULL), ('hydrocephalus', 'csf', NULL),
+  ('concussion', 'saliva', NULL), ('psp', 'csf', NULL), ('psp', 'tissue', 'brain'), ('msa', 'csf', NULL), ('msa', 'tissue', 'brain'), ('corticobasal', 'csf', NULL), ('corticobasal', 'tissue', 'brain'), ('cjd', 'csf', NULL),
+  ('cjd', 'tissue', 'brain'), ('alzheimers-disease', 'tissue', 'hippocampus'), ('alzheimers-disease', 'tissue', 'brain'), ('parkinsons-disease', 'tissue', 'brain'), ('parkinsons-disease', 'tissue', 'colon'),
+  ('parkinsons-disease', 'stool', NULL), ('parkinsons-disease', 'fibroblasts', NULL), ('parkinsons-disease', 'skin swab', NULL), ('huntington-disease', 'tissue', 'brain'), ('als', 'tissue', 'spinal cord'), ('als', 'tissue', 'brain'),
+  ('als', 'fibroblasts', NULL), ('multiple-sclerosis', 'tissue', 'brain'), ('epilepsy', 'tissue', 'brain'), ('epilepsy', 'tissue', 'hippocampus'), ('schizophrenia', 'tissue', 'brain'), ('anorexia', 'stool', NULL),
+  ('delirium', 'csf', NULL), ('alcoholic-hepatitis', 'tissue', 'liver'), ('alcoholic-hepatitis', 'stool', NULL), ('cholecystitis', 'tissue', 'gallbladder'), ('cholecystitis', 'bile', NULL), ('gallstones', 'bile', NULL),
+  ('gallstones', 'stone', NULL), ('gastritis', 'tissue', 'stomach'), ('peptic-ulcer', 'tissue', 'stomach'), ('gastroparesis', 'tissue', 'stomach'), ('hepatic-encephalopathy', 'stool', NULL), ('constipation', 'stool', NULL),
+  ('appendicitis', 'tissue', 'appendix'), ('hirschsprung', 'tissue', 'colon'), ('biliary-atresia', 'tissue', 'liver'), ('biliary-atresia', 'bile', NULL), ('achalasia', 'tissue', 'esophagus'), ('microscopic-colitis', 'tissue', 'colon'),
+  ('microscopic-colitis', 'stool', NULL), ('crohns-disease', 'tissue', 'ileum'), ('crohns-disease', 'rectal swab', NULL), ('short-bowel', 'tissue', 'ileum'), ('celiac-disease', 'tissue', 'duodenum'),
+  ('liver-transplant-rejection', 'tissue', 'liver'), ('acute-liver-failure', 'tissue', 'liver'), ('sclerosing-cholangitis', 'bile', NULL), ('lung-transplant-rejection', 'tissue', 'lung'), ('lung-transplant-rejection', 'lavage', NULL),
+  ('pleural-effusion', 'pleural fluid', NULL), ('hypersensitivity-pneumonitis', 'tissue', 'lung'), ('hypersensitivity-pneumonitis', 'lavage', NULL), ('lam', 'tissue', 'lung'), ('silicosis', 'lavage', NULL), ('pcd', 'nasal swab', NULL),
+  ('ards', 'tracheal aspirate', NULL), ('wet-amd', 'aqueous humor', NULL), ('wet-amd', 'vitreous', NULL), ('dry-amd', 'tears', NULL), ('dry-amd', 'tissue', 'retina'), ('diabetic-macular-edema', 'aqueous humor', NULL),
+  ('diabetic-macular-edema', 'vitreous', NULL), ('retinal-vein-occlusion', 'vitreous', NULL), ('retinal-vein-occlusion', 'aqueous humor', NULL), ('retinal-detachment', 'vitreous', NULL), ('retinitis-pigmentosa', 'tissue', 'retina'),
+  ('retinitis-pigmentosa', 'fibroblasts', NULL), ('stargardt', 'fibroblasts', NULL), ('keratoconus', 'tissue', 'cornea'), ('keratoconus', 'tears', NULL), ('glaucoma', 'tissue', 'eye'), ('optic-neuritis', 'csf', NULL),
+  ('conjunctivitis', 'tears', NULL), ('rosacea', 'tissue', 'skin'), ('rosacea', 'skin swab', NULL), ('acne', 'skin swab', NULL), ('eczema', 'skin swab', NULL), ('epidermolysis-bullosa', 'tissue', 'skin'),
+  ('epidermolysis-bullosa', 'fibroblasts', NULL), ('keloid', 'tissue', 'skin'), ('keloid', 'fibroblasts', NULL), ('bullous-pemphigoid', 'tissue', 'skin'), ('prurigo-nodularis', 'tissue', 'skin'), ('lichen-planus', 'tissue', 'skin'),
+  ('cutaneous-lupus', 'tissue', 'skin'), ('pressure-ulcer', 'wound swab', NULL), ('diabetic-foot-ulcer', 'wound swab', NULL), ('diabetic-foot-ulcer', 'tissue', 'skin'), ('androgenetic-alopecia', 'tissue', 'skin'),
+  ('androgenetic-alopecia', 'hair', NULL), ('burn', 'tissue', 'skin'), ('burn', 'wound swab', NULL), ('overactive-bladder', 'urine', NULL), ('interstitial-cystitis', 'urine', NULL), ('interstitial-cystitis', 'tissue', 'bladder'),
+  ('adenomyosis', 'tissue', 'uterus'), ('endometriosis', 'tissue', 'endometrium'), ('endometriosis', 'menstrual blood', NULL), ('endometrial-cancer', 'tissue', 'endometrium'), ('heavy-menstrual-bleeding', 'tissue', 'endometrium'),
+  ('heavy-menstrual-bleeding', 'menstrual blood', NULL), ('female-infertility', 'tissue', 'endometrium'), ('ovarian-cyst', 'tissue', 'ovary'), ('serous-ovarian-cancer', 'tissue', 'fallopian tube'),
+  ('ectopic-pregnancy', 'tissue', 'fallopian tube'), ('fetal-growth-restriction', 'placenta', 'placenta'), ('fetal-growth-restriction', 'cord blood', NULL), ('gestational-hypertension', 'placenta', 'placenta'),
+  ('pregnancy', 'umbilical cord', NULL), ('prematurity', 'stool', NULL), ('prematurity', 'dried blood', NULL), ('prematurity', 'meconium', NULL), ('neonatal-jaundice', 'dried blood', NULL), ('neonatal-jaundice', 'meconium', NULL),
+  ('hie', 'cord blood', NULL), ('hie', 'dried blood', NULL), ('scid', 'dried blood', NULL), ('sjogren', 'tissue', 'salivary gland'), ('periodontitis', 'tissue', 'gingiva'), ('sleep-apnea', 'tissue', 'tonsil'),
+  ('obesity', 'tissue', 'adipose'), ('type-2-diabetes', 'tissue', 'adipose'), ('polycystic-ovary-syndrome', 'tissue', 'adipose'), ('diabetic-neuropathy', 'tissue', 'peripheral nerve'), ('kidney-stones', 'stone', NULL),
+  ('gout', 'stone', NULL), ('cystic-fibrosis', 'sweat', NULL), ('cystic-fibrosis', 'throat swab', NULL), ('psoriasis', 'skin swab', NULL), ('psoriasis', 'nail', NULL), ('fragile-x', 'cell line', NULL),
+  ('down-syndrome', 'cell line', NULL), ('autism', 'cell line', NULL), ('autism', 'buccal swab', NULL), ('schizophrenia', 'cell line', NULL), ('bipolar-disorder', 'cell line', NULL), ('sarcopenia', 'tissue', 'muscle'),
+  ('c-difficile', 'rectal swab', NULL), ('immune-thrombocytopenia', 'tissue', 'spleen'), ('gaucher-disease', 'tissue', 'spleen'), ('sickle-cell-disease', 'tissue', 'spleen'), ('prematurity', 'cord blood', NULL)
 ) d(diagnosis, material, organ);
 
 SELECT CASE WHEN count(*) > 0 THEN error('synth.json names an unknown diagnosis: ' || any_value(diagnosis)) END
@@ -735,37 +1548,47 @@ CREATE TABLE p AS
     SELECT i, (SELECT arg_min(diagnosis, upto) FROM slots WHERE rnd(i, 'dx') < upto) AS diagnosis
     FROM range(1, getvariable('patients')::BIGINT + 1) r(i))
   SELECT i, diagnosis, snomed, icd10cm, cancer IS NOT NULL AS is_cancer, coalesce(cancer = 'spreads', false) AS spreads, rnd(i, 'sex') < female AS is_female,
-         CASE WHEN diagnosis IN ('covid-19', 'long-covid') THEN DATE '2020-03-15' + days(rnd(i, 'dxdate') * 1500)
+         CASE WHEN diagnosis = 'covid-19' THEN DATE '2020-03-15' + days(rnd(i, 'dxdate') * 1500) WHEN diagnosis = 'long-covid' THEN DATE '2020-09-20' + days(rnd(i, 'dxdate') * 1500)
               ELSE DATE '2013-01-01' + days(rnd(i, 'dxdate') * 4300) END::DATE AS dx_date,
          (dx_date - days((age_from + rnd(i, 'age') * (age_to - age_from)) * 365.25))::DATE AS birth_date,
          rnd(i, 'smoker') < CASE WHEN diagnosis IN ('lung-cancer', 'lung-adenocarcinoma', 'lung-squamous-cancer', 'small-cell-lung-cancer', 'head-neck-cancer', 'bladder-cancer', 'copd') THEN 0.6 WHEN birth_date > dx_date - days(15 * 365) THEN 0 WHEN diagnosis = 'healthy-donor' THEN 0.05 ELSE 0.15 END AS is_smoker
   FROM picked JOIN disease USING (diagnosis);
 
--- Everything they were diagnosed with, up to four years before or after the first.
+-- Everything they were diagnosed with: the first disease, what leads to it or follows from it, others up to four years before or after, and common ones anyone may have.
 CREATE TABLE has_disease AS
+  WITH other AS (
+    SELECT i, true AS linked, other AS diagnosis, (dx_date + days(days_from + rnd(i, 'linked date ' || other) * (days_to - days_from)))::DATE AS on_date
+    FROM p JOIN disease_linked USING (diagnosis) WHERE rnd(i, 'linked ' || other) < share
+    UNION ALL
+    SELECT i, false, other, (dx_date + days((rnd(i, 'also date ' || other) - 0.5) * 2900))::DATE FROM p JOIN disease_also USING (diagnosis) WHERE rnd(i, 'also ' || other) < share
+    UNION ALL
+    SELECT i, false, b.diagnosis, (dx_date + days((rnd(i, 'background date ' || b.diagnosis) - 0.5) * 2900))::DATE FROM p, disease_background b WHERE p.diagnosis != 'healthy-donor' AND rnd(i, 'background ' || b.diagnosis) < share)
   SELECT i, diagnosis, dx_date FROM p
   UNION ALL
-  SELECT i, other, (dx_date + days((rnd(i, 'also date ' || other) - 0.5) * 2900))::DATE AS on_date
-  FROM p JOIN disease_also USING (diagnosis) JOIN (SELECT diagnosis AS other, female, age_from, age_to FROM disease) USING (other)
-  -- Only at an age and in a sex that gets it.
-  WHERE rnd(i, 'also ' || other) < share AND on_date < today() AND (on_date - birth_date) / 365.25 BETWEEN age_from AND age_to + 5 AND (female > 0.02 OR NOT is_female) AND (female < 0.98 OR is_female);
--- How far a disease has gone, where doctors stage it. Three in ten have none on record. low and high: what the lab below then measures.
+  SELECT i, o.diagnosis, min(on_date) FROM other o JOIN p USING (i) JOIN disease d ON d.diagnosis = o.diagnosis LEFT JOIN first_seen ON name = o.diagnosis
+  -- Only at an age and in a sex that gets it, and once each.
+  WHERE p.diagnosis != o.diagnosis AND on_date < today() AND (since IS NULL OR on_date >= since) AND on_date >= birth_date AND (linked OR (on_date - birth_date) / 365.25 BETWEEN age_from AND age_to + 5) AND (d.female > 0.02 OR NOT is_female) AND (d.female < 0.98 OR is_female)
+  GROUP BY ALL;
+-- How far a disease has gone, where doctors stage it. Three in ten have none on record. A kidney transplant means the last stage.
 CREATE TABLE disease_stage AS FROM (VALUES
-  ('chronic-kidney-disease', 1, 0.05, '431855005', 'N18.1',  90, 110), ('chronic-kidney-disease', 2, 0.20, '431856006', 'N18.2', 60, 89),
-  ('chronic-kidney-disease', 3, 0.70, '433144002', 'N18.30', 30, 59),  ('chronic-kidney-disease', 4, 0.90, '431857002', 'N18.4', 15, 29),
-  ('chronic-kidney-disease', 5, 1.00, '433146000', 'N18.5',   5, 14)
-) d(diagnosis, stage, upto, snomed, icd10cm, low, high);
+  ('chronic-kidney-disease', 1, 0.05, '431855005', 'N18.1'), ('chronic-kidney-disease', 2, 0.20, '431856006', 'N18.2'), ('chronic-kidney-disease', 3, 0.70, '433144002', 'N18.30'),
+  ('chronic-kidney-disease', 4, 0.90, '431857002', 'N18.4'), ('chronic-kidney-disease', 5, 1.00, '433146000', 'N18.5')
+) d(diagnosis, stage, upto, snomed, icd10cm);
 CREATE TABLE staged AS
-  SELECT i, diagnosis, s.stage, s.snomed, s.icd10cm, low, high, rnd(i, 'stage on record') < 0.7 AS on_record
-  FROM (SELECT DISTINCT i, diagnosis FROM has_disease) JOIN disease_stage s USING (diagnosis) WHERE rnd(i, 'stage') < upto
-  QUALIFY row_number() OVER (PARTITION BY i, diagnosis ORDER BY s.stage) = 1;
+  SELECT i, h.diagnosis, s.stage, s.snomed, s.icd10cm, s.stage = 5 OR rnd(i, 'stage on record') < 0.7 AS on_record
+  FROM (SELECT DISTINCT i, diagnosis FROM has_disease) h JOIN disease_stage s USING (diagnosis) JOIN (SELECT i, diagnosis = 'kidney-transplant-rejection' AS had_transplant FROM p) USING (i)
+  WHERE CASE WHEN had_transplant THEN 1 ELSE rnd(i, 'stage') END <= upto
+  QUALIFY row_number() OVER (PARTITION BY i, h.diagnosis ORDER BY s.stage) = 1;
 CREATE TABLE condition AS
   SELECT i, CASE WHEN on_record THEN s.snomed ELSE d.snomed END AS snomed, CASE WHEN on_record THEN s.icd10cm ELSE d.icd10cm END AS icd10cm, dx_date AS on_date
   FROM has_disease JOIN disease d USING (diagnosis) LEFT JOIN staged s USING (i, diagnosis) WHERE d.snomed IS NOT NULL;
 
 -- First distant metastasis: some at diagnosis, most later.
+-- Prostate and breast cancer go to bone first, cancer of the gut to the liver.
 CREATE TABLE mets AS
-  SELECT i, (dx_date + days(CASE WHEN rnd(i, 'mets') < 0.05 THEN 0 ELSE 120 + rnd(i, 'metsdate') * 2000 END))::DATE AS on_date
+  SELECT i, CASE WHEN rnd(i, 'msite') < 0.6 THEN CASE WHEN diagnosis IN ('colon-cancer', 'rectal-cancer', 'pancreatic-cancer', 'stomach-cancer', 'gist', 'neuroendocrine-tumor', 'uveal-melanoma') THEN 'liver' WHEN diagnosis IN ('melanoma', 'small-cell-lung-cancer', 'lung-adenocarcinoma') THEN 'brain' ELSE 'bone' END
+                 ELSE ['bone', 'liver', 'lung', 'brain'][1 + floor(rnd(i, 'msite other') * 4)::INT] END AS site,
+         (dx_date + days(CASE WHEN rnd(i, 'mets') < 0.05 THEN 0 ELSE 120 + rnd(i, 'metsdate') * 2000 END))::DATE AS on_date
   FROM p WHERE spreads AND rnd(i, 'mets') < 0.25 AND on_date < today();
 
 -- Stage of a solid tumor at diagnosis, 1 to 4. Stage 4 is one that had already spread.
@@ -774,20 +1597,25 @@ CREATE TABLE tumor_stage AS
   FROM p LEFT JOIN mets USING (i) WHERE spreads;
 
 -- What each test would say, and for three patients in four what it did say, soon after diagnosis. Everyone else has a few such tests too.
-CREATE TABLE marker_truth AS SELECT i, loinc, dx_date, rnd(i, 'marker' || loinc) < positive AS is_positive FROM p JOIN disease_marker USING (diagnosis);
+-- 58415-1 is one of the mutations that 58483-9 finds.
+CREATE TABLE marker_truth AS SELECT i, loinc, dx_date, rnd(i, 'marker' || CASE loinc WHEN '58483-9' THEN '58415-1' ELSE loinc END) < positive AS is_positive FROM p JOIN disease_marker USING (diagnosis) LEFT JOIN first_seen ON name = loinc WHERE since IS NULL OR dx_date >= since;
 CREATE TABLE marker AS
   SELECT i, loinc, is_positive, (dx_date + days(7 + rnd(i, 'tested on') * 20))::DATE AS on_date
   FROM marker_truth WHERE rnd(i, 'tested' || loinc) < CASE WHEN loinc IN ('16112-5', '16113-3', '85319-2') THEN 0.94 ELSE 0.75 END AND on_date < today()
   UNION ALL
-  SELECT i, loinc, rnd(i, 'marker' || loinc) < positive, (dx_date + days(rnd(i, 'tested' || loinc) * 9000))::DATE AS on_date
-  FROM (FROM p, (VALUES ('8061-4', 0.08), ('5196-1', 0.01), ('94500-6', 0.06), ('104715-8', 0.01), ('21619-2', 0.25), ('4821-5', 0.07), ('8093-7', 0.03)) t(loinc, positive)) ANTI JOIN marker_truth USING (i, loinc)
-  WHERE rnd(i, 'tested' || loinc) < 0.08 AND on_date < today() AND (loinc != '94500-6' OR on_date > DATE '2020-03-15');
--- Who would get which drug: the marker has to fit, and drugs given together are given to the same people.
+  SELECT i, loinc, rnd(i, 'marker' || loinc) < positive, (dx_date + days(rnd(i, 'tested on' || loinc) * 1500))::DATE AS on_date
+  FROM (FROM p, (VALUES ('8061-4', 0.08, 0.08), ('5196-1', 0.01, 0.08), ('94500-6', 0.06, 0.08), ('104715-8', 0.01, 0.08), ('21619-2', 0.25, 0.08), ('4821-5', 0.07, 0.08), ('8093-7', 0.03, 0.08), ('600-7', 0.04, 0.12), ('82675-0', 0.1, 0.12),
+                         ('92142-9', 0.03, 0.06), ('92141-1', 0.02, 0.06), ('92131-2', 0.02, 0.06), ('94762-2', 0.6, 0.08), ('22587-0', 0.01, 0.06), ('16128-1', 0.02, 0.08), ('22322-2', 0.4, 0.08), ('16933-4', 0.05, 0.06), ('56888-1', 0.01, 0.1),
+                         ('17780-8', 0.12, 0.02), ('54067-4', 0.05, 0.02), ('18481-2', 0.1, 0.02), ('22244-8', 0.55, 0.08), ('22296-8', 0.85, 0.04), ('71773-6', 0.04, 0.08), ('11006-4', 0.05, 0.03), ('21613-5', 0.04, 0.05), ('13317-3', 0.05, 0.03),
+                         ('17351-8', 0.03, 0.02), ('17316-1', 0.02, 0.02), ('63310-7', 0.02, 0.02), ('31627-3', 0.01, 0.02), ('8091-1', 0.02, 0.02), ('8092-9', 0.01, 0.02), ('16137-2', 0.02, 0.02), ('27183-3', 0.03, 0.02), ('40647-0', 0.03, 0.02),
+                         ('14236-4', 0.01, 0.02), ('14252-1', 0.04, 0.02), ('21667-1', 0.05, 0.02), ('24475-6', 0.02, 0.02), ('50956-2', 0.06, 0.02), ('45284-7', 0.05, 0.01)) t(loinc, positive, share)) ANTI JOIN marker_truth USING (i, loinc) LEFT JOIN first_seen ON name = loinc
+  WHERE rnd(i, 'tested' || loinc) < share AND on_date < today() AND (since IS NULL OR on_date >= since) AND (loinc != '82675-0' OR is_female);
+-- Who would get which drug: the marker has to fit, where the disease is tested for it, and drugs given together are given to the same people.
 CREATE TABLE prescribed AS
   SELECT i, h.diagnosis, h.dx_date, d.drug, rxnorm, coalesce(partner, lower(d.drug)) AS plan, coalesce(since, DATE '1900-01-01') AS since
   FROM has_disease h JOIN disease_drug d ON d.diagnosis = h.diagnosis LEFT JOIN drug_pair ON drug_pair.drug = lower(d.drug) LEFT JOIN drug_since ON lower(drug_since.drug) = lower(d.drug)
   WHERE rnd(i, 'takes' || CASE WHEN partner IS NOT NULL AND EXISTS (FROM disease_drug o WHERE o.diagnosis = h.diagnosis AND lower(o.drug) = partner) THEN partner ELSE lower(d.drug) END) < share
-    AND (lower(d.drug) NOT IN (SELECT drug FROM drug_marker) OR (i, lower(d.drug)) IN (SELECT (t.i, m.drug) FROM marker_truth t JOIN drug_marker m USING (loinc, is_positive)));
+    AND ((h.diagnosis, lower(d.drug)) NOT IN (SELECT (k.diagnosis, m.drug) FROM disease_marker k JOIN drug_marker m USING (loinc)) OR (i, lower(d.drug)) IN (SELECT (t.i, m.drug) FROM marker_truth t JOIN drug_marker m USING (loinc, is_positive)));
 
 -- Cancer drugs come in lines of therapy: a new line starts when the last one stops working.
 CREATE TABLE cancer_drug AS
@@ -807,14 +1635,14 @@ CREATE TABLE response AS
 CREATE TABLE death AS
   SELECT i, (greatest(coalesce(mets.on_date, dx_date), coalesce(last_event, dx_date)) + days(60 + rnd(i, 'died on') * 1200))::DATE AS died_on
   FROM p LEFT JOIN mets USING (i) LEFT JOIN (SELECT i, greatest(max(on_date), max(seen_on)) AS last_event FROM treatment_line LEFT JOIN response USING (i, line) GROUP BY i) USING (i)
-  WHERE rnd(i, 'dies') < CASE WHEN mets.i IS NOT NULL THEN 0.5 WHEN is_cancer THEN 0.12 WHEN dx_date - birth_date > 65 * 365 THEN 0.08 ELSE 0.01 END AND died_on < today();
+  WHERE rnd(i, 'dies') < CASE WHEN mets.i IS NOT NULL THEN 0.5 WHEN is_cancer THEN 0.12 WHEN diagnosis IN ('alzheimers-disease', 'parkinsons-disease', 'huntington-disease', 'als', 'frontotemporal-dementia', 'lewy-body-dementia', 'psp', 'msa', 'corticobasal', 'cjd') THEN 0.4 WHEN dx_date - birth_date > 65 * 365 THEN 0.08 ELSE 0.01 END AND died_on < today();
 
 CREATE TABLE procedure AS
   SELECT i, diagnosis, d.snomed, cpt,
          -- A transplant comes before what goes wrong with it, and other operations after the diagnosis.
-         (dx_date + days(CASE WHEN diagnosis IN ('kidney-transplant-rejection', 'gvhd') AND d.snomed IN ('70536003', '234336002') THEN -30 - rnd(i, 'procdate' || cpt) * 700 ELSE 20 + rnd(i, 'procdate' || cpt) * 700 END))::DATE AS on_date
+         (dx_date + days(CASE WHEN diagnosis IN ('kidney-transplant-rejection', 'heart-transplant-rejection', 'liver-transplant-rejection', 'lung-transplant-rejection', 'gvhd') AND d.snomed IN ('70536003', '58390007', '32413006', '18027006', '88039007') THEN -30 - rnd(i, 'procdate' || cpt) * 700 ELSE 20 + rnd(i, 'procdate' || cpt) * 700 END))::DATE AS on_date
   FROM has_disease JOIN disease_procedure d USING (diagnosis) LEFT JOIN staged USING (i, diagnosis)
-  WHERE rnd(i, 'proc' || cpt) < share AND on_date < today() AND (stage IS NULL OR stage >= CASE d.snomed WHEN '302497006' THEN 5 WHEN '70536003' THEN 4 ELSE 0 END);
+  WHERE rnd(i, 'proc' || cpt) < share AND on_date < today() AND (stage IS NULL OR stage >= CASE d.snomed WHEN '302497006' THEN 5 WHEN '71192002' THEN 5 WHEN '70536003' THEN 5 ELSE 0 END);
 
 CREATE TABLE drug AS
   FROM (SELECT i, diagnosis, drug, rxnorm, on_date FROM cancer_drug
@@ -828,19 +1656,61 @@ CREATE TABLE drug AS
   WHERE on_date < today()
   QUALIFY row_number() OVER (PARTITION BY i, rxnorm ORDER BY on_date) = 1;
 
+-- What someone's diseases do to each test: the range the results fall in, and from when until when.
+CREATE TABLE expected AS
+  SELECT h.i, h.diagnosis, l.loinc, l.low, l.high, h.dx_date, CASE WHEN a.diagnosis IS NULL THEN today() ELSE h.dx_date + days(90) END::DATE AS until
+  FROM has_disease h LEFT JOIN disease_acute a USING (diagnosis) LEFT JOIN staged s ON s.i = h.i AND s.diagnosis = h.diagnosis
+    JOIN (SELECT diagnosis, NULL AS stage_snomed, loinc, low, high FROM disease_lab UNION ALL SELECT diagnosis, stage_snomed, loinc, l.low, l.high FROM stage_lab l JOIN disease_stage d ON d.snomed = l.stage_snomed) l
+      ON l.diagnosis = h.diagnosis AND (l.stage_snomed IS NULL OR l.stage_snomed = s.snomed);
+-- Up to three tests for each. Scores and rates are whole numbers.
+CREATE MACRO result(i, salt, loinc, low, high) AS round(low + rnd(i, salt || loinc) * (high - low), CASE WHEN loinc IN ('72172-0', '72106-8', '44261-6', '70274-6', '89247-1', '9274-2', '8867-4', '59408-5', '8480-6', '8462-4', '49051-6', '8339-4', '777-3') THEN 0 WHEN high < 3 THEN 2 ELSE 1 END);
 CREATE TABLE lab AS
-  SELECT i, loinc, round(coalesce(s.low, l.low) + rnd(i, 'value' || n || loinc) * (coalesce(s.high, l.high) - coalesce(s.low, l.low)), 1) AS value, (dx_date + days(rnd(i, 'labdate' || n || loinc) * 1500))::DATE AS on_date
-  FROM has_disease JOIN disease_lab l USING (diagnosis) LEFT JOIN staged s USING (i, diagnosis), range(1, 4) t(n) WHERE on_date < today();
--- Ordinary tests, whatever someone came in for. share: how many have it on record.
+  SELECT i, loinc, result(i, 'value' || n, loinc, low, high) AS value, (dx_date + days(rnd(i, 'labdate' || n || loinc) * least(1500, until - dx_date)))::DATE AS on_date
+  FROM expected, range(1, 4) t(n) WHERE rnd(i, 'lab done' || n || loinc) < 0.6 AND on_date < today();
+-- Ordinary tests, whatever someone came in for. share: how many have it on record. If a disease they have by then changes the result, the one that changes it most decides.
+CREATE TABLE ordinary_lab AS FROM (VALUES
+  ('6690-2', 4, 11, 0.5, NULL), ('777-3', 150, 400, 0.45, NULL), ('751-8', 1.8, 7.5, 0.4, NULL), ('731-0', 1, 4, 0.4, NULL), ('711-2', 0.1, 0.5, 0.35, NULL), ('1751-7', 3.5, 5, 0.4, NULL), ('1742-6', 7, 50, 0.4, NULL),
+  ('1920-8', 8, 45, 0.4, NULL), ('6768-6', 40, 130, 0.35, NULL), ('1975-2', 0.2, 1.2, 0.35, NULL), ('2093-3', 130, 260, 0.35, NULL), ('2085-9', 30, 80, 0.35, NULL), ('2571-8', 50, 220, 0.3, NULL), ('13457-7', 60, 160, 0.3, NULL),
+  ('39156-5', 18.5, 38, 0.6, NULL), ('8480-6', 100, 155, 0.6, NULL), ('8462-4', 60, 95, 0.6, NULL), ('4548-4', 4.8, 5.7, 0.2, NULL), ('1558-6', 72, 105, 0.2, NULL), ('3016-3', 0.5, 4.5, 0.25, NULL), ('3024-7', 0.8, 1.8, 0.1, NULL),
+  ('17861-6', 8.6, 10.3, 0.35, NULL), ('1989-3', 12, 60, 0.15, NULL), ('2132-9', 200, 900, 0.1, NULL), ('2276-4', 15, 300, 0.12, NULL), ('3084-1', 3, 8, 0.08, NULL), ('1988-5', 0.2, 9, 0.15, NULL), ('4537-7', 2, 30, 0.1, NULL),
+  ('6301-6', 0.9, 1.2, 0.15, NULL), ('2524-7', 0.5, 2, 0.05, NULL), ('48065-7', 100, 500, 0.05, NULL), ('89579-7', 1, 14, 0.06, NULL), ('33762-6', 10, 300, 0.08, NULL), ('10230-1', 52, 70, 0.08, NULL),
+  ('2465-3', 700, 1600, 0.04, NULL), ('4485-9', 90, 180, 0.04, NULL), ('4498-2', 10, 40, 0.04, NULL), ('5130-0', 0.5, 25, 0.03, NULL), ('19113-0', 2, 120, 0.05, NULL), ('2157-6', 30, 200, 0.06, NULL), ('2324-2', 8, 60, 0.1, NULL),
+  ('3040-3', 10, 60, 0.05, NULL), ('2143-6', 5, 20, 0.04, NULL), ('2731-8', 15, 65, 0.05, NULL), ('33959-8', 0.1, 0.3, 0.03, NULL), ('11572-5', 3, 14, 0.04, NULL), ('9318-7', 2, 29, 0.1, NULL), ('101281-4', 5, 25, 0.02, NULL),
+  ('103675-5', 0.6, 2, 0.02, NULL), ('104663-0', 0.1, 0.3, 0.02, NULL), ('718-7', 13.2, 17.2, 0.5, 'men'), ('718-7', 11.8, 15.6, 0.5, 'women'), ('2160-0', 0.7, 1.3, 0.5, 'men'), ('2160-0', 0.55, 1.05, 0.5, 'women'),
+  ('2986-8', 250, 900, 0.07, 'men'), ('2986-8', 10, 60, 0.07, 'women'), ('2243-4', 10, 42, 0.05, 'men'), ('2243-4', 15, 350, 0.05, 'women'), ('2857-1', 0.3, 4, 0.3, 'men over 45'), ('98979-8', 62, 118, 0.4, NULL),
+  ('2823-3', 3.5, 5.1, 0.4, NULL), ('2951-2', 135, 145, 0.4, NULL), ('2075-0', 98, 107, 0.25, NULL), ('1963-8', 22, 29, 0.25, NULL), ('3094-0', 7, 22, 0.35, NULL), ('19123-9', 1.7, 2.3, 0.12, NULL), ('2777-1', 2.5, 4.5, 0.15, NULL),
+  ('2345-7', 70, 135, 0.35, NULL), ('20448-7', 2, 20, 0.05, NULL), ('787-2', 80, 98, 0.3, NULL), ('4679-7', 0.5, 2, 0.05, NULL), ('742-7', 0.2, 0.9, 0.25, NULL), ('2885-2', 6, 8.3, 0.25, NULL), ('14804-9', 120, 240, 0.1, NULL),
+  ('5902-2', 11, 13.5, 0.1, NULL), ('14979-9', 25, 36, 0.1, NULL), ('3255-7', 200, 400, 0.05, NULL), ('2498-4', 50, 170, 0.1, NULL), ('2502-3', 15, 50, 0.1, NULL), ('2284-8', 4, 20, 0.08, NULL), ('4542-7', 35, 200, 0.03, NULL),
+  ('1798-8', 30, 110, 0.04, NULL), ('30522-7', 0.2, 5, 0.08, NULL), ('13965-9', 5, 15, 0.03, NULL), ('1869-7', 100, 200, 0.03, NULL), ('1884-6', 50, 130, 0.05, NULL), ('2484-4', 60, 280, 0.03, NULL), ('38476-8', 0.5, 6, 0.06, 'women'),
+  ('2842-3', 3, 20, 0.05, NULL), ('2191-5', 30, 400, 0.03, NULL), ('2839-9', 0.2, 18, 0.05, 'women'), ('1992-7', 1, 8, 0.02, NULL), ('2141-0', 8, 60, 0.02, NULL), ('1763-2', 3, 25, 0.02, NULL), ('4576-5', 0.1, 1, 0.02, NULL),
+  ('14875-9', 35, 90, 0.01, NULL), ('48378-4', 0.3, 1.6, 0.02, NULL), ('1952-1', 1, 2.5, 0.02, NULL), ('72172-0', 25, 30, 0.06, 'over 50'), ('72106-8', 26, 30, 0.08, 'over 50'), ('44261-6', 1, 7, 0.12, NULL),
+  ('70274-6', 1, 6, 0.08, NULL), ('2458-8', 70, 400, 0.03, NULL), ('2472-9', 40, 230, 0.03, NULL), ('1825-9', 90, 200, 0.02, NULL), ('21582-2', 1, 11, 0.02, NULL), ('30934-4', 5, 90, 0.06, NULL), ('67151-1', 3, 14, 0.05, NULL),
+  ('20150-9', 2, 4.5, 0.06, NULL), ('19926-5', 71, 88, 0.06, NULL), ('19911-7', 18, 34, 0.03, NULL), ('8867-4', 55, 100, 0.4, NULL), ('59408-5', 95, 100, 0.3, NULL), ('8310-5', 36.1, 37.3, 0.2, NULL), ('33863-2', 0.6, 1.1, 0.05, NULL),
+  ('15060-7', 5, 15, 0.01, NULL), ('55180-4', 30, 120, 0.02, 'women'), ('10886-0', 0.1, 1, 0.06, 'men over 45'), ('3013-0', 1, 40, 0.02, NULL), ('3074-2', 1, 8, 0.03, NULL), ('33211-4', 2, 15, 0.02, NULL),
+  ('26848-2', 1, 9, 0.02, NULL), ('27415-9', 0.5, 12, 0.02, NULL), ('34694-0', 10, 120, 0.02, NULL), ('8099-4', 0.5, 34, 0.06, NULL), ('13926-1', 0.5, 5, 0.01, NULL), ('6206-7', 0.1, 0.3, 0.01, NULL), ('21365-2', 2, 25, 0.02, NULL),
+  ('47828-9', 4, 25, 0.02, NULL), ('24966-4', 0.96, 1.35, 0.05, 'over 50'), ('97604-3', 40, 160, 0.02, NULL), ('3187-2', 65, 150, 0.01, NULL), ('107378-2', 55, 180, 0.01, NULL), ('88055-9', 6.5, 9.2, 0.02, NULL),
+  ('77615-3', 3, 7, 0.03, NULL), ('22763-7', 15, 60, 0.02, NULL), ('56844-4', 10, 21, 0.04, NULL), ('96269-6', 5, 25, 0.02, NULL), ('2880-3', 15, 45, 0.01, NULL), ('2915-7', 0.5, 4, 0.02, NULL), ('8116-6', 100, 500, 0.02, NULL),
+  ('15061-5', 3, 18, 0.02, NULL), ('2991-8', 50, 210, 0.04, 'men')
+) t(loinc, low, high, share, who);
 INSERT INTO lab
-  SELECT i, loinc, round(low + rnd(i, 'ordinary' || loinc) * (high - low), 1), (dx_date + days(rnd(i, 'checkup' || loinc) * 900))::DATE AS on_date
-  FROM p, (VALUES ('718-7', 11.8, 17, 0.5), ('4544-3', 36, 50, 0.5), ('6690-2', 4, 11, 0.5), ('777-3', 150, 400, 0.45), ('751-8', 1.8, 7.5, 0.4), ('731-0', 1, 4, 0.4), ('711-2', 0.1, 0.5, 0.35), ('2160-0', 0.6, 1.3, 0.5), ('1751-7', 3.5, 5, 0.4),
-                  ('1742-6', 7, 50, 0.4), ('1920-8', 8, 45, 0.4), ('6768-6', 40, 130, 0.35), ('1975-2', 0.2, 1.2, 0.35), ('2093-3', 130, 260, 0.35), ('2085-9', 30, 80, 0.35), ('2571-8', 50, 220, 0.3), ('13457-7', 60, 160, 0.3), ('39156-5', 18.5, 38, 0.6), ('8480-6', 100, 155, 0.6), ('8462-4', 60, 95, 0.6),
-                  ('4548-4', 4.8, 5.7, 0.2), ('1558-6', 72, 105, 0.2), ('3016-3', 0.5, 4.5, 0.25), ('3024-7', 0.8, 1.8, 0.1), ('17861-6', 8.6, 10.3, 0.35), ('1989-3', 12, 60, 0.15), ('2132-9', 200, 900, 0.1), ('2276-4', 15, 300, 0.12), ('3084-1', 3, 8, 0.08), ('1988-5', 0.2, 9, 0.15), ('4537-7', 2, 30, 0.1),
-                  ('6301-6', 0.9, 1.2, 0.15), ('2524-7', 0.5, 2, 0.05), ('48065-7', 100, 500, 0.05), ('89579-7', 1, 14, 0.06), ('33762-6', 10, 300, 0.08), ('10230-1', 52, 70, 0.08), ('2465-3', 700, 1600, 0.04), ('4485-9', 90, 180, 0.04), ('4498-2', 10, 40, 0.04), ('5130-0', 0.5, 25, 0.03), ('19113-0', 2, 120, 0.05),
-                  ('2157-6', 30, 200, 0.06), ('2324-2', 8, 60, 0.1), ('3040-3', 10, 60, 0.05), ('2143-6', 5, 20, 0.04), ('2731-8', 15, 65, 0.05), ('33959-8', 0.1, 0.3, 0.03), ('11572-5', 3, 14, 0.04), ('9318-7', 2, 29, 0.1), ('2857-1', 0.3, 4, 0.3), ('2986-8', 10, 60, 0.05), ('2243-4', 15, 350, 0.04),
-                  ('101281-4', 5, 25, 0.02), ('103675-5', 0.6, 2, 0.02), ('104663-0', 0.1, 0.3, 0.02)) t(loinc, low, high, share)
-  WHERE rnd(i, 'has' || loinc) < share AND on_date < today() AND dx_date - birth_date > 18 * 365 AND (loinc != '2857-1' OR (NOT is_female AND dx_date - birth_date > 45 * 365)) AND (loinc NOT IN ('2986-8', '2243-4') OR is_female);
+  WITH test AS (
+    SELECT i, loinc, low, high, (dx_date + days(rnd(i, 'checkup' || loinc) * 900))::DATE AS on_date
+    FROM p, ordinary_lab WHERE rnd(i, 'has' || loinc) < share AND on_date < today() AND dx_date - birth_date > 18 * 365
+      AND CASE who WHEN 'women' THEN is_female WHEN 'men' THEN NOT is_female WHEN 'men over 45' THEN NOT is_female AND dx_date - birth_date > 45 * 365 WHEN 'over 50' THEN dx_date - birth_date > 50 * 365 ELSE true END),
+  changed AS (
+    SELECT t.i, t.loinc, arg_max({'low': e.low, 'high': e.high}, abs(e.low + e.high - t.low - t.high)) AS r
+    FROM test t JOIN expected e ON e.i = t.i AND e.loinc = t.loinc AND t.on_date BETWEEN e.dx_date - 30 AND e.until GROUP BY ALL)
+  SELECT i, loinc, result(i, 'ordinary', loinc, coalesce(r.low, low), coalesce(r.high, high)), on_date FROM test LEFT JOIN changed USING (i, loinc);
+-- Tests that go with another one: hematocrit is about three times hemoglobin, and weight follows from the body mass index and height.
+INSERT INTO lab
+  SELECT i, '4544-3', round(value * (2.85 + rnd(i, 'hematocrit') * 0.3), 1), on_date FROM lab WHERE loinc = '718-7' AND rnd(i, 'with hematocrit') < 0.9;
+INSERT INTO lab
+  WITH tall AS (SELECT i, round(CASE WHEN is_female THEN 150 ELSE 163 END + rnd(i, 'tall') * 27) AS cm FROM p),
+  bmi AS (SELECT i, value, on_date, cm FROM lab JOIN tall USING (i) WHERE loinc = '39156-5' AND rnd(i, 'weighed') < 0.8)
+  SELECT i, '29463-7', round(value * (cm / 100) ** 2, 1), on_date FROM bmi UNION ALL SELECT i, '8302-2', cm, min(on_date) FROM bmi GROUP BY i, cm;
+INSERT INTO lab
+  SELECT i, loinc, result(i, 'level value', loinc, low, high), (on_date + days(7 + rnd(i, 'level date' || loinc) * 200))::DATE AS measured_on
+  FROM (SELECT i, lower(drug) AS drug, on_date FROM drug) JOIN drug_lab USING (drug) WHERE rnd(i, 'level' || loinc) < share AND measured_on < today();
 
 -- Nothing happens to anyone after their death.
 DELETE FROM drug USING death WHERE drug.i = death.i AND on_date > died_on;

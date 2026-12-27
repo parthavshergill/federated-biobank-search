@@ -18,9 +18,9 @@ CREATE TABLE fhir_condition AS
          -- 1% of records were entered in error and never removed.
          {'coding': [{'code': CASE WHEN rnd(i, 'err') < 0.01 THEN 'entered-in-error' ELSE 'confirmed' END}]} AS "verificationStatus",
          on_date::VARCHAR AS "onsetDateTime"
-  FROM (FROM condition UNION ALL SELECT i, '77386006', 'Z34.90', (dx_date - days(rnd(i, 'pregnant') * 60))::DATE FROM p WHERE diagnosis IN ('pregnancy', 'preeclampsia', 'preterm-labor', 'gestational-diabetes', 'miscarriage'))
+  FROM (FROM condition UNION ALL SELECT i, '77386006', 'Z34.90', (dx_date - days(rnd(i, 'pregnant') * 60))::DATE FROM p WHERE diagnosis IN ('pregnancy', 'preeclampsia', 'preterm-labor', 'gestational-diabetes', 'miscarriage', 'gestational-hypertension', 'fetal-growth-restriction', 'ectopic-pregnancy'))
   UNION ALL
-  SELECT 'Condition', patient(i), snomed(CASE WHEN rnd(i, 'msite') < 0.5 THEN '94222008' ELSE '94381002' END),
+  SELECT 'Condition', patient(i), snomed(CASE site WHEN 'bone' THEN '94222008' WHEN 'liver' THEN '94381002' WHEN 'lung' THEN '94391008' ELSE '94225005' END),
          {'coding': [{'code': 'confirmed'}]},
          -- FHIR allows a bare year, and 15% of these have only that.
          CASE WHEN rnd(i, 'partial') < 0.15 THEN year(on_date)::VARCHAR ELSE on_date::VARCHAR END
@@ -45,7 +45,17 @@ CREATE TABLE fhir_observation AS
                ('2465-3', 'mg/dL'), ('19113-0', '[IU]/L'), ('711-2', '10*3/uL'), ('6690-2', '10*3/uL'), ('751-8', '10*3/uL'), ('731-0', '10*3/uL'), ('718-7', 'g/dL'), ('4544-3', '%'),
                ('777-3', '10*3/uL'), ('2276-4', 'ng/mL'), ('2157-6', 'U/L'), ('2064-4', 'mg/dL'), ('2524-7', 'mmol/L'), ('33959-8', 'ng/mL'), ('26881-3', 'pg/mL'), ('24467-3', '/uL'),
                ('20447-9', '{copies}/mL'), ('1834-1', 'ng/mL'), ('2039-6', 'ng/mL'), ('24108-3', '[arb''U]/mL'), ('10334-1', '[arb''U]/mL'), ('6875-9', '[arb''U]/mL'),
-               ('9811-1', 'ng/mL'), ('101281-4', 'pg/mL'), ('30160-6', 'pg/mL'), ('33203-1', 'pg/mL'), ('19868-9', 'L'), ('39156-5', 'kg/m2'), ('8480-6', 'mm[Hg]'), ('8462-4', 'mm[Hg]')) u(loinc, unit) USING (loinc)
+               ('9811-1', 'ng/mL'), ('101281-4', 'pg/mL'), ('30160-6', 'pg/mL'), ('33203-1', 'pg/mL'), ('19868-9', 'L'), ('39156-5', 'kg/m2'), ('8480-6', 'mm[Hg]'), ('8462-4', 'mm[Hg]'),
+               ('2823-3', 'mmol/L'), ('2951-2', 'mmol/L'), ('2075-0', 'mmol/L'), ('1963-8', 'mmol/L'), ('3094-0', 'mg/dL'), ('19123-9', 'mg/dL'), ('2777-1', 'mg/dL'), ('2345-7', 'mg/dL'), ('20448-7', 'u[IU]/mL'), ('787-2', 'fL'), ('4679-7', '%'),
+               ('742-7', '10*3/uL'), ('2885-2', 'g/dL'), ('14804-9', 'U/L'), ('5902-2', 's'), ('14979-9', 's'), ('3255-7', 'mg/dL'), ('2498-4', 'ug/dL'), ('2502-3', '%'), ('2284-8', 'ng/mL'), ('4542-7', 'mg/dL'), ('1798-8', 'U/L'),
+               ('30522-7', 'mg/L'), ('13965-9', 'umol/L'), ('1869-7', 'mg/dL'), ('1884-6', 'mg/dL'), ('2484-4', 'ng/mL'), ('38476-8', 'ng/mL'), ('2842-3', 'ng/mL'), ('2191-5', 'ug/dL'), ('2839-9', 'ng/mL'), ('1992-7', 'pg/mL'), ('2141-0', 'pg/mL'),
+               ('1763-2', 'ng/dL'), ('4576-5', '%'), ('14875-9', 'umol/L'), ('33358-3', 'g/dL'), ('48378-4', '{ratio}'), ('1952-1', 'mg/L'), ('72172-0', '{score}'), ('72106-8', '{score}'), ('44261-6', '{score}'), ('70274-6', '{score}'),
+               ('89247-1', '{score}'), ('42595-9', '[IU]/mL'), ('2458-8', 'mg/dL'), ('2472-9', 'mg/dL'), ('1825-9', 'mg/dL'), ('21582-2', 'ng/mL'), ('30934-4', 'pg/mL'), ('67151-1', 'ng/L'), ('20150-9', 'L'), ('19926-5', '%'),
+               ('19911-7', 'mL/min/mm[Hg]'), ('8867-4', '/min'), ('59408-5', '%'), ('8310-5', 'Cel'), ('29463-7', 'kg'), ('8302-2', 'cm'), ('33863-2', 'mg/L'), ('15060-7', 'ng/mL'), ('55180-4', 'pmol/L'), ('10886-0', 'ng/mL'), ('3013-0', 'ng/mL'),
+               ('3074-2', 'pg/mL'), ('33211-4', 'pg/mL'), ('26848-2', 'pg/mL'), ('27415-9', 'pg/mL'), ('34694-0', 'pg/mL'), ('8099-4', '[IU]/mL'), ('13926-1', '[IU]/mL'), ('6206-7', 'k[IU]/L'), ('21365-2', 'ng/mL'), ('47828-9', 'ug/mL'),
+               ('24966-4', 'g/cm2'), ('97604-3', 'pg/mL'), ('74757-6', '{ratio}'), ('3187-2', '%'), ('107378-2', '%'), ('69380-4', '%'), ('2077-6', 'mmol/L'), ('88055-9', '{score}'), ('77615-3', 'kPa'), ('22763-7', 'ug/dL'), ('56844-4', 'mm[Hg]'),
+               ('96269-6', '[ppb]'), ('9274-2', '{score}'), ('49051-6', 'wk'), ('8339-4', 'g'), ('2880-3', 'mg/dL'), ('14334-7', 'mmol/L'), ('11253-2', 'ng/mL'), ('20578-1', 'ug/mL'), ('3520-4', 'ng/mL'), ('10535-3', 'ng/mL'), ('4086-5', 'ug/mL'),
+               ('39803-2', 'ug/mL'), ('1813-5', 'nmol/h/mL'), ('2915-7', 'ng/mL/h'), ('8116-6', '/uL'), ('15061-5', 'm[IU]/mL'), ('2991-8', 'pg/mL')) u(loinc, unit) USING (loinc)
   UNION ALL -- smoking status, asked of four in five
   SELECT 'Observation', patient(i), coding('http://loinc.org', '72166-2'), dx_date::VARCHAR, NULL, snomed(CASE WHEN is_smoker THEN '77176002' WHEN rnd(i, 'smoked') < 0.2 THEN '8517006' ELSE '266919005' END)
   FROM p WHERE rnd(i, 'social') < 0.8 AND dx_date - birth_date > 15 * 365;
