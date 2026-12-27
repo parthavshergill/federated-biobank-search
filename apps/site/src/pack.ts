@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { AddOns, Capability, Code, EventType, SMALLEST_COUNT, TermsList } from "@fbs/contracts";
+import { AddOns, Capability, Code, EventType, SMALLEST_COUNT, TermsList, Use } from "@fbs/contracts";
 import { z } from "zod";
 import { rarelyShowsTen } from "./privacy.ts";
 
@@ -14,6 +14,11 @@ const SitePack = z.strictObject({
    * diagnoses. A question about any other code gets "cannot answer", not a misleading "too few".
    */
   recordsOnly: z.partialRecord(EventType, z.array(Code).min(1)).default({}),
+  /**
+   * Uses that every patient here who allows anything also allows, because one agreement covers them. The build
+   * checks it. Naming one can't change a count, so a question gets the same noise with it or without.
+   */
+  alwaysPermitted: z.array(Use).default([]),
   /** What the hospital offers with its specimens at extra cost. Published as it stands. */
   addOns: AddOns.default([]),
   /** Prices, shipping time and permitted uses. Published as it stands. */

@@ -5,7 +5,7 @@ import { missingCapabilities, openTask, Query, signTask, SiteAnswer, summarize, 
 
 const plasma = { system: "SNOMED", code: "119361006" } as const;
 const query: Query = {
-  version: 2,
+  version: 3, intendedUse: ["academic-research"],
   has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
   indexEvent: { type: "treatment", codes: [{ system: "RxNorm", code: "224905" }] },
   specimenGroups: [
@@ -24,7 +24,13 @@ test("a question rejects unknown keys and timing without an index event", () => 
   assert.ok(Query.safeParse(query).success);
   assert.ok(!Query.safeParse({ ...query, sql: "select 1" }).success);
   assert.ok(!Query.safeParse({ ...query, indexEvent: undefined }).success);
-  assert.ok(Query.safeParse({ version: 2, specimenGroups: [{ types: [plasma] }] }).success, "anyone, healthy donors included");
+  assert.ok(Query.safeParse({ version: 3, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma] }] }).success, "anyone, healthy donors included");
+});
+
+test("a question has to say what the specimens are for", () => {
+  const use = (intendedUse: unknown) => Query.safeParse({ ...query, intendedUse }).success;
+  assert.ok(use(["commercial-research", "ai-training", "genetic-research"]));
+  assert.deepEqual([use(undefined), use([]), use(["ai-training"]), use(["academic-research", "commercial-research"]), use(["marketing"])], [false, false, false, false, false]);
 });
 
 test("values belong to measurements, and every limit comes in steps", () => {
@@ -35,9 +41,9 @@ test("values belong to measurements, and every limit comes in steps", () => {
   assert.ok(!has({ type: "diagnosis", codes: [plasma], result: "positive" }));
   const value = (min: number) => has({ type: "measurement", codes: [a1c], value: { min, unit: "%" } });
   assert.deepEqual([value(130), value(6.51), value(0.0001)], [true, false, false]);
-  const tube = (group: object) => Query.safeParse({ version: 2, specimenGroups: [{ types: [plasma], ...group }] }).success;
+  const tube = (group: object) => Query.safeParse({ version: 3, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma], ...group }] }).success;
   assert.deepEqual([tube({ minVolumeMl: 0.5 }), tube({ minVolumeMl: 0.0001 }), tube({ maxFreezeThawCycles: 50 }), tube({ maxHoursToProcessing: 5 })], [true, false, false, false]);
-  const aged = (donorAge: object) => Query.safeParse({ version: 2, specimenGroups: [{ types: [plasma], donorAge }] }).success;
+  const aged = (donorAge: object) => Query.safeParse({ version: 3, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma], donorAge }] }).success;
   assert.deepEqual([aged({ from: 18, under: 65 }), aged({ from: 47 }), aged({ under: 95 })], [true, false, false]);
 });
 
@@ -50,8 +56,8 @@ test("an answer cannot carry anything beyond counts", () => {
 
 test("missing capabilities depend on what the question needs", () => {
   assert.deepEqual(missingCapabilities(query, ["diagnosis", "specimen-type", "specimen-date"]), ["treatment"]);
-  assert.deepEqual(missingCapabilities({ version: 2, specimenGroups: [{ types: [plasma] }] }, ["specimen-type"]), []);
-  const handled: Query = { version: 2, sex: "male", specimenGroups: [{ types: [plasma], minVolumeMl: 1, maxFreezeThawCycles: 0, analyses: ["proteomics"] }] };
+  assert.deepEqual(missingCapabilities({ version: 3, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma] }] }, ["specimen-type"]), []);
+  const handled: Query = { version: 3, intendedUse: ["academic-research"], sex: "male", specimenGroups: [{ types: [plasma], minVolumeMl: 1, maxFreezeThawCycles: 0, analyses: ["proteomics"] }] };
   assert.deepEqual(missingCapabilities(handled, ["specimen-type", "volume"]), ["sex", "freeze-thaw-cycles", "analyses"]);
 });
 

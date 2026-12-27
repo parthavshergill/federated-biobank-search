@@ -52,8 +52,6 @@ export function fitting(query: Query, addOns: OfferedAddOn[]): (OfferedAddOn & {
   });
 }
 
-const TITLES = { "specimen-type": "Specimen type", "collection-year": "Collected, approximate", "donor-age": "Donor age", sex: "Sex" } as const;
-
 /** A breakdown as the page shows it, with a column for each hospital that gave one. */
 export interface BreakdownTable {
   title: string;
@@ -67,12 +65,9 @@ export function breakdownTable(query: Query, sites: ({ name: string } & (SiteAns
   const by = query.breakdown;
   const given = sites.flatMap((s) => (s.status === "answered" && s.breakdown ? [{ name: s.name, groups: s.breakdown }] : []));
   if (!by || given.length === 0) return undefined;
-  const label = (value: string) => {
-    const text = by === "specimen-type" && value !== "other" ? specimenName(value) : value.replace(/^(\d+)-(\d+)$/, "$1 to $2").replace("90+", "90 and over");
-    return text[0]!.toUpperCase() + text.slice(1);
-  };
+  const label = (value: string) => (by === "specimen-type" ? specimenName(value) : value);
   const values = [...new Set(given.flatMap((s) => s.groups.map((g) => g.value)))];
   const all = values.map((value) => ({ name: label(value), patients: given.map((s) => s.groups.find((g) => g.value === value)?.patients ?? null) }));
   const groups = all.filter((g) => g.patients.some((n) => n !== null));
-  return { title: TITLES[by], sites: given.map((s) => s.name), groups, hidden: all.length - groups.length };
+  return { title: by, sites: given.map((s) => s.name), groups, hidden: all.length - groups.length };
 }

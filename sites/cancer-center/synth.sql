@@ -22,7 +22,7 @@ CREATE TABLE registry AS
   WHERE is_cancer;
 
 CREATE TABLE bsi_study AS FROM (VALUES
-  ('ST-01', 'Broad research'), ('ST-02', 'Broad research'), ('ST-03', 'This study only')) s(study_id, consent_scope);
+  ('ST-01', 'Broad research and AI'), ('ST-02', 'Broad research'), ('ST-03', 'This study only'), ('ST-04', 'Non-profit research')) s(study_id, consent_scope);
 CREATE TABLE bsi_subject AS
   SELECT mrn(i) AS mrn, CASE WHEN is_female THEN '2' ELSE '1' END AS sex, compact(birth_date) AS date_of_birth,
          CASE WHEN is_cancer THEN 'Patient' ELSE 'Healthy control' END AS subject_type, compact(dx_date) AS date_enrolled
@@ -41,7 +41,7 @@ CREATE TABLE bsi_vial AS
          CASE WHEN m.material != 'FFPE Block' THEN floor(rnd(i, 'thaw' || d || m.n) ** 2 * 5)::INT END AS thaws,
          CASE WHEN rnd(i, 'status' || d || m.n) < 0.8 THEN 'In' ELSE 'Out' END AS vial_status,
          CASE WHEN rnd(i, 'wes' || d) < 0.25 AND m.material = 'FFPE Block' THEN 'WES' END AS genomics,
-         'ST-0' || (1 + floor(rnd(i, 'study') * 3))::INT AS study_id, mrn(i) AS "UDF_101",
+         CASE WHEN rnd(i, 'study') < 0.33 THEN 'ST-01' WHEN rnd(i, 'study') < 0.5 THEN 'ST-02' WHEN rnd(i, 'study') < 0.667 THEN 'ST-04' ELSE 'ST-03' END AS study_id, mrn(i) AS "UDF_101",
          -- One in ten has no recorded processing time.
          CASE WHEN rnd(i, 'nohours' || d) >= 0.1 THEN round(0.5 + rnd(i, 'hours' || d) ** 2 * 24, 1) END AS "UDF_102"
   FROM draw LEFT JOIN disease_material USING (diagnosis), (VALUES (1, 'Whole Blood'), (2, 'Plasma'), (3, 'FFPE Block')) m(n, material)

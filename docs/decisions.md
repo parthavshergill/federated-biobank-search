@@ -50,6 +50,22 @@ Questions can only reach that store. One shift per patient keeps the time betwee
 exact, so "before" and "after" still work. The key back to the hospital's ids is a separate file
 that the question-answering process never reads. Keeping it means ids stay the same after a refresh.
 
+**Every question names its intended use, with no default.** Consent isn't yes or no: a patient may allow academic
+research but not companies, or research but not training AI. So the store lists each specimen's permitted uses, and
+the runner counts only specimens that allow everything the question names. It works per specimen, because consent can
+differ by study or form.
+
+- *What nobody asked the patient about isn't permitted.* An old consent form without a question on AI is a no.
+- *Uses are rows, not columns or ranked tiers.* Consent forms ask about them separately, and a patient can allow AI but not
+  companies. A new use is one more name in `Use`.
+- *Hospital policy counts too.* The published `terms` say which uses a hospital offers per specimen type. If they
+  rule out every type in a group that they cover, the hospital declines and says why. That comes from public settings, so it reveals nothing.
+  Patients' own choices show up only in the noisy counts.
+- *The cost is privacy.* Up to eight versions of one question differ only in use, and where most patients allow everything
+  they count nearly the same people. Where one agreement covers a use for everybody, `alwaysPermitted` in `site.json` says so,
+  the build checks it, and naming that use gets the same noise as leaving it out. Only a budget covers the rest; the demo hospitals have none.
+- *It is what the researcher says.* Nothing checks it yet. That needs a login and an approval step.
+
 **Counts are differentially private.** A minimum count alone fails: asking two overlapping questions
 and subtracting gave us 21 of 29 hidden counts. Now each count gets two-sided geometric noise, sized so
 that one patient's presence hardly changes the odds of any answer, and is then rounded. Hiding small groups
@@ -59,7 +75,10 @@ At `epsilon` 0.5, 95 in 100 patient counts are within 6 before rounding.
 
 - *Same question, same noise.* The noise is keyed by a site secret, the question and the build of the
   data, so repeating or reordering a question gives nothing new.
-- *An answer is three counts*, so it costs three times `epsilon`: 1.5 at the demo setting.
+- *An answer is three counts*, so it costs three times `epsilon`: 1.5 at the demo setting. With several specimen
+  groups, such as before and after, it also has the available specimens in each. All groups together are one more release, 2 in total,
+  because a patient's share of the cap is split between them. So with two groups, one patient counts for at most half the cap in each.
+  If every group asks for specimens in stock, matching and available specimens are the same count and are released once.
 - *The guarantee holds up to a total.* `budget` caps what one build of the data can give away, over all
   questioners. Without it, noise only slows an attacker: averaging many overlapping questions
   recovered a hidden count 7% of the time with 2 questions, 23% with 20 and 78% with 400. Guessing gets 10%.
@@ -74,7 +93,7 @@ At `epsilon` 0.5, 95 in 100 patient counts are within 6 before rounding.
 
 **A breakdown is one more release, not many.** It counts patients per group, and one patient is in at most
 three groups (one for sex). Noise three times as strong on every group then covers the whole breakdown for a
-single `epsilon`. So an answer with a breakdown costs four instead of three.
+single `epsilon`. So an answer with a breakdown costs one `epsilon` more.
 
 - *Groups are a fixed list in code*, and every one comes back. Which groups exist would otherwise be a fact about patients.
 - *A patient in more than three is counted in three picked by hash*, which depends on nobody else. So groups read
@@ -97,6 +116,10 @@ counts enter the total.
 
 **Failures carry no detail.** Database errors can quote patient values. The
 detail stays in the site's log.
+
+**Matching is not the same as being in stock.** A patient can match a before-and-after question with a tube that
+has since been used up. `availableNow` on a specimen group asks for tubes in stock, so with it on every group the
+patient count means complete sets. Stock is as fresh as the hospital's last data load, so an order still needs a check.
 
 **"Before and after"** an event means the same patient has a specimen on each
 side of the first one on record. Same-day collections count as neither.
@@ -147,7 +170,8 @@ and our code puts in the hospital's number and its citation. A draft with a type
 is sent back, and is not shown if it stays. The check can't catch numbers spelled out as words.
 
 **The model picks codes from a list.** A wrong SNOMED code that exists would quietly count the
-wrong patients. The page also prints each query in words written by our code, so a misreading shows.
+wrong patients. The page also prints each query field by field, with the official name of
+every code, so a misreading shows.
 
 **A plain Claude API loop, not an agent framework.** There is one tool and no files or shell, so
 it fits in the Worker. The model sees only what the hospitals released.
@@ -173,9 +197,13 @@ and same answer (tested), a little slower. Other sites run the single statement.
 one has been silent. Longer than a held request plus 10 seconds counts as disconnected.
 
 **The page draws the results, the model adds a sentence or two.** Counts, prices, reasons and
-the query in words come from code. The model turns a goal into a query, lists what it assumed,
+the query come from code. The model turns a goal into a query, lists what it assumed,
 and closes with a short answer whose figures are references that code fills in. It can misjudge
 a count, but it can't invent one.
+
+**The page shows fields and values as they are.** `has[0].codes` and `commercial-research` read worse than a
+sentence, but a new field or value then shows without any change to the page. Refusals show their reason
+codes the same way. The one addition is a code's official name beside its number.
 
 **A query can run without the model.** Removing a condition, or editing the query, asks the
 hospitals directly. It costs no model call, so it doesn't count towards the daily limit.

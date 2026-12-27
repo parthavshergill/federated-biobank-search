@@ -47,6 +47,7 @@ CREATE TABLE inventory AS
   SELECT 'RN' || lpad(i::VARCHAR, 7, '0') || d || n AS barcode, replace(patient(i).reference, 'Patient/', '') AS patient_ref, material,
          strftime(drawn, '%m/%d/%Y') AS collected,
          CASE WHEN rnd(i, 'gone' || d || n) < 0.85 THEN 'IN FREEZER' ELSE 'USED' END AS disposition,
+         CASE WHEN rnd(i, 'noindustry') < 0.12 THEN 'Y' ELSE 'N' END AS no_industry,
          CASE WHEN rnd(i, 'optout') < 0.03 THEN 'Y' ELSE 'N' END AS opted_out
   FROM item;
 
