@@ -61,6 +61,8 @@ export const SpecimenGroup = z.strictObject({
   minVolumeMl: oneOf(0.1, 0.25, 0.5, 1, 2, 5, 10).optional(),
   maxFreezeThawCycles: oneOf(0, 1, 2, 3, 4, 5).optional(),
   maxHoursToProcessing: oneOf(1, 2, 4, 8, 24, 48, 72).optional(),
+  /** In stock when the hospital last loaded its data. In every group, it means patients who still have all of them. */
+  availableNow: z.literal(true).optional(),
   /** All of these were already done on the specimen. */
   analyses: z.array(Analysis).min(1).max(5).optional(),
 });

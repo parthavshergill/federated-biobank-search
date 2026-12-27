@@ -198,6 +198,7 @@ export function profile(query: Query): Profile {
       ["minVolumeMl", g.minVolumeMl === undefined ? undefined : `Holds at least ${g.minVolumeMl} mL`],
       ["maxFreezeThawCycles", g.maxFreezeThawCycles === undefined ? undefined : g.maxFreezeThawCycles === 0 ? "Never thawed" : `Thawed at most ${g.maxFreezeThawCycles === 1 ? "once" : `${g.maxFreezeThawCycles} times`}`],
       ["maxHoursToProcessing", g.maxHoursToProcessing === undefined ? undefined : `Processed within ${g.maxHoursToProcessing} ${g.maxHoursToProcessing === 1 ? "hour" : "hours"}`],
+      ["availableNow", g.availableNow && "In stock"],
       ["analyses", g.analyses && `Already has ${g.analyses.map((a) => ANALYSES[a]).join(" and ")}`],
     ];
     return [

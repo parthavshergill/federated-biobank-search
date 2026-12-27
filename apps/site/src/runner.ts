@@ -1,6 +1,6 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
 import { breakdownGroups, eventsIn, type Breakdown, type Code, type EventType, type Query, type RecordedEvent, type SiteAnswer } from "@fbs/contracts";
-import { GROUPS_PER_PATIENT } from "./gate.ts";
+import { GROUPS_PER_PATIENT, perGroup } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
 import type { Step } from "./tracer.ts";
 
@@ -9,6 +9,8 @@ export interface RawCounts {
   patients: number;
   specimens: number;
   availableSpecimens: number;
+  /** Available specimens per specimen group. */
+  byGroup: number[];
 }
 
 type Param = string | number;
@@ -96,6 +98,7 @@ function compile(query: Query, { maxPerPatient, notOffered }: Rules): Compiled {
     if (group.maxFreezeThawCycles !== undefined) tests.push(`inv.freeze_thaw_cycles <= ${bind(group.maxFreezeThawCycles)}`);
     if (group.maxHoursToProcessing !== undefined) tests.push(`inv.hours_to_processing <= ${bind(group.maxHoursToProcessing)}`);
     for (const analysis of analyses ?? []) tests.push(`s.specimen_id IN (SELECT specimen_id FROM specimen_analysis WHERE analysis = ${bind(analysis)})`);
+    if (group.availableNow) tests.push("inv.is_available");
     for (const use of query.intendedUse) tests.push(`s.specimen_id IN (SELECT specimen_id FROM specimen_permitted_use WHERE permitted_use = ${bind(use)})`);
     // Exactly these types, not narrower ones, as in the published terms.
     if (notOffered.length > 0) tests.push(`s.specimen_concept_id NOT IN (
@@ -121,7 +124,10 @@ function compile(query: Query, { maxPerPatient, notOffered }: Rules): Compiled {
   const count = `
     SELECT count(*)::INT AS patients,
            coalesce(sum(least(n, ${maxPerPatient})), 0)::INT AS specimens,
-           coalesce(sum(least(n_available, ${maxPerPatient})), 0)::INT AS "availableSpecimens"
+           coalesce(sum(least(n_available, ${maxPerPatient})), 0)::INT AS "availableSpecimens",
+           [${groups.map((g) => `(
+             SELECT coalesce(sum(least(n, ${perGroup(maxPerPatient, groups.length)})), 0)::INT
+             FROM (SELECT count(*) AS n FROM ${g} SEMI JOIN matched USING (person_id) WHERE is_available GROUP BY person_id))`).join(", ")}] AS "byGroup"
     FROM (
       SELECT count(*) AS n, count(*) FILTER (is_available) AS n_available
       FROM matched_specimens GROUP BY person_id)`;
@@ -129,7 +135,7 @@ function compile(query: Query, { maxPerPatient, notOffered }: Rules): Compiled {
 }
 
 const counts = async (db: DuckDBConnection, sql: string, params: Param[]) =>
-  (await db.runAndReadAll(sql, params)).getRowObjectsJS()[0] as unknown as RawCounts;
+  (await db.runAndReadAll(sql, params)).getRowObjectsJson()[0] as unknown as RawCounts;
 
 /** What each breakdown splits by, for one specimen. NULL means the last group. */
 const SPLITS: Record<Breakdown, string> = {

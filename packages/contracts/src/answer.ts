@@ -21,6 +21,12 @@ export const SiteAnswer = z.discriminatedUnion("status", [
     specimens: Count,
     /** null means too few to show. */
     availableSpecimens: Count.nullable(),
+    /**
+     * Available specimens in each of the question's specimen groups, in its order. A specimen that fits two
+     * groups counts in both, and each has its own noise, so they don't add up to the count above. null means
+     * too few to show. Answers saved by an earlier version don't have it.
+     */
+    availableByGroup: z.array(Count.nullable()).min(1).max(4).optional(),
     dataAsOf: z.iso.date(),
     /**
      * Only if the question asked for one: every group breakdownGroups lists, in that order. null means the site

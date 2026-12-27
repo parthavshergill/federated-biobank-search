@@ -74,7 +74,9 @@ At `epsilon` 0.5, 95 in 100 patient counts are within 6 before rounding.
 
 - *Same question, same noise.* The noise is keyed by a site secret, the question and the build of the
   data, so repeating or reordering a question gives nothing new.
-- *An answer is three counts*, so it costs three times `epsilon`: 1.5 at the demo setting.
+- *An answer is three counts*, so it costs three times `epsilon`: 1.5 at the demo setting. With several specimen
+  groups, such as before and after, it also has the available specimens in each. All groups together are one more release, 2 in total,
+  because a patient's share of the cap is split between them. So with two groups, one patient counts for at most half the cap in each.
 - *The guarantee holds up to a total.* `budget` caps what one build of the data can give away, over all
   questioners. Without it, noise only slows an attacker: averaging many overlapping questions
   recovered a hidden count 7% of the time with 2 questions, 23% with 20 and 78% with 400. Guessing gets 10%.
@@ -89,7 +91,7 @@ At `epsilon` 0.5, 95 in 100 patient counts are within 6 before rounding.
 
 **A breakdown is one more release, not many.** It counts patients per group, and one patient is in at most
 three groups (one for sex). Noise three times as strong on every group then covers the whole breakdown for a
-single `epsilon`. So an answer with a breakdown costs four instead of three.
+single `epsilon`. So an answer with a breakdown costs one `epsilon` more.
 
 - *Groups are a fixed list in code*, and every one comes back. Which groups exist would otherwise be a fact about patients.
 - *A patient in more than three is counted in three picked by hash*, which depends on nobody else. So groups read
@@ -112,6 +114,10 @@ counts enter the total.
 
 **Failures carry no detail.** Database errors can quote patient values. The
 detail stays in the site's log.
+
+**Matching is not the same as being in stock.** A patient can match a before-and-after question with a tube that
+has since been used up. `availableNow` on a specimen group asks for tubes in stock, so with it on every group the
+patient count means complete sets. Stock is as fresh as the hospital's last data load, so an order still needs a check.
 
 **"Before and after"** an event means the same patient has a specimen on each
 side of the first one on record. Same-day collections count as neither.

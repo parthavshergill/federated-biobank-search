@@ -65,7 +65,7 @@ async function openSite(tubes: Tube[], overrides: Partial<SitePack> = {}) {
   }
   const site = await Site.open(db, { ...pack, ...overrides }, { noise: () => 0.5, ledger: noLedger });
   /** The exact counts, before the release gate. */
-  const count = async (query: Query) => Object.values(await runQuery(db, query, { maxPerPatient: 3, notOffered: [] }));
+  const count = async (query: Query) => Object.values(await runQuery(db, query, { maxPerPatient: 3, notOffered: [] })).slice(0, 3);
   const patients = async (query: Query) => (await count(query))[0];
   return { db, site, count, patients };
 }
@@ -146,7 +146,7 @@ test("working in traced steps gives the same answer, twice in a row, and shows t
     assert.match(cohort.text, /'SNOMED', '254837009'/);
     assert.doesNotMatch(trace.steps.slice(1).map((s) => s.text).join(), /\$\d/);
     assert.deepEqual([cohort.start, cohort.ms], [3, 1]);
-    assert.deepEqual(await runQueryInSteps(db, query, { maxPerPatient: 3, notOffered: [] }, trace.step), { patients: 1, specimens: 2, availableSpecimens: 1 });
+    assert.deepEqual(await runQueryInSteps(db, query, { maxPerPatient: 3, notOffered: [] }, trace.step), { patients: 1, specimens: 2, availableSpecimens: 1, byGroup: [1, 0] });
   }
 });
 
@@ -199,7 +199,7 @@ test("only specimens that may be used for all of the intended use count", async 
   assert.deepEqual(await count({ ...ask({}), intendedUse: ["commercial-research"], specimenGroups: [{ types: [plasma] }, { types: [serum] }] }), [0, 0, 0]);
   // The hospital's own terms count too, for exactly the types they name.
   const rules = { maxPerPatient: 3, notOffered: [serum] };
-  assert.deepEqual(Object.values(await runQuery(db, ask(anyBlood), rules)), [2, 3, 3]);
+  assert.deepEqual(Object.values(await runQuery(db, ask(anyBlood), rules)).slice(0, 3), [2, 3, 3]);
   assert.deepEqual([...await runBreakdown(db, ask(anyBlood), rules.notOffered, "specimen-type", "2026-12-01")], [[plasma.code, 2]]);
   assert.equal((await site.answer(ask({}, { intendedUse: ["ai-training", "commercial-research"] }))).status, "too-few");
 });
@@ -217,6 +217,45 @@ test("a hospital declines a use its terms never offer, whoever its patients are"
   assert.equal(await status(snomed("119297000")), "too-few", "blood covers serum");
   assert.equal(await status(tissue), "too-few", "no terms for tissue");
   assert.equal((await site.answer(ask({}))).status, "too-few");
+});
+
+test("available now needs every group in stock, and each group is counted on its own", async () => {
+  const day = { before: "2020-01-01", after: "2021-01-01" };
+  const { db } = await openSite([
+    // 1 has both in stock. 2 has used up what came after.
+    ...[1, 2, 3, 4].map((id) => ({ id, person: 1, on: day.before })), { id: 5, person: 1, on: day.after }, { id: 6, person: 1, on: day.after, available: false },
+    { id: 7, person: 2, on: day.before }, { id: 8, person: 2, on: day.after, available: false },
+  ]);
+  const run = (query: Query, maxPerPatient = 8) => runQuery(db, query, { maxPerPatient, notOffered: [] });
+  assert.deepEqual(await run(beforeAndAfter), { patients: 2, specimens: 8, availableSpecimens: 6, byGroup: [5, 1] });
+  const inStock = { ...beforeAndAfter, specimenGroups: beforeAndAfter.specimenGroups.map((g) => ({ ...g, availableNow: true as const })) };
+  assert.deepEqual(await run(inStock), { patients: 1, specimens: 5, availableSpecimens: 5, byGroup: [4, 1] });
+  // The cap is shared between the groups, so one patient adds at most 4 to both together.
+  assert.deepEqual((await run(inStock, 4)).byGroup, [2, 1]);
+});
+
+test("counts per group follow the group, not its place, and a repeated group changes nothing", async () => {
+  const { db } = await openSite([]);
+  await db.run(`
+    INSERT INTO person SELECT i, 8532 FROM range(100, 300) r(i);
+    INSERT INTO specimen SELECT i * 10 + k, i, concept_for('SNOMED', CASE k WHEN 0 THEN '119361006' ELSE '119364003' END), DATE '2020-01-01', NULL FROM range(100, 300) r(i), range(0, 3) s(k);
+    INSERT INTO specimen_inventory SELECT specimen_id, NULL, true, NULL, NULL, NULL, NULL FROM specimen;
+    INSERT INTO specimen_permitted_use SELECT specimen_id, 'academic-research' FROM specimen`);
+  const charges: Charge[][] = [];
+  const site = await Site.open(db, { ...pack, release: { ...pack.release, maxSpecimensPerPatient: 4 } }, { noise: keyedNoise("s"), ledger: { spend: async (c) => { charges.push(c); return true; } } });
+  const answer = async (...types: Code[]) => {
+    const a = await site.answer({ ...ask({}), specimenGroups: types.map((t) => ({ types: [t] })) });
+    assert.ok(a.status === "answered");
+    return a;
+  };
+  const both = await answer(plasma, serum), one = await answer(plasma);
+  assert.ok(both.availableByGroup![0]! < both.availableByGroup![1]!);
+  assert.deepEqual(await answer(serum, plasma), { ...both, availableByGroup: both.availableByGroup!.toReversed() });
+  assert.deepEqual(await answer(plasma, serum, plasma), { ...both, availableByGroup: [...both.availableByGroup!, both.availableByGroup![0]] });
+  assert.deepEqual(one.availableByGroup, [one.availableSpecimens]);
+  assert.deepEqual(await answer(plasma, plasma), { ...one, availableByGroup: [one.availableSpecimens, one.availableSpecimens] });
+  assert.deepEqual(charges.map((c) => c[0]!.epsilon), [2, 1.5, 2, 2, 1.5]);
+  assert.equal(new Set(charges.map((c) => c[0]!.question)).size, 2);
 });
 
 test("one patient adds only so many specimens", async () => {

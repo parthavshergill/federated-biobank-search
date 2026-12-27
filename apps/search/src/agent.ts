@@ -81,7 +81,7 @@ ${list(SPECIMEN_TYPES)}
 Body sites, for tissue
 ${list(BODY_SITES)}
 
-Specimens and available count only the tubes that fit the query's specimen groups. In a before-and-after query, an available count does not show that any patient still has both.
+Specimens and available count only the tubes that fit the query's specimen groups. In a before-and-after query, that count does not show that any patient still has both. Set availableNow in every specimen group to count only patients who still have all of them in stock. Set it when the researcher wants to order or needs complete sets now, and leave it out when they only want to know what exists. availableByGroup in a result gives the available specimens in each specimen group, in the query's order.
 
 Use as few queries as the question needs, and never more than ${MAX_SEARCHES}. Use several only to compare things the researcher asked to compare. Never vary a query to work out a count a hospital withheld.
 

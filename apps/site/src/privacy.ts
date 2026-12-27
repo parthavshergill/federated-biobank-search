@@ -34,14 +34,14 @@ export const rarelyShowsTen = (epsilon: number, minCount: number) => Math.exp(-e
  * repeats, because every list in a question is a set. It covers every field there
  * is, so two different questions can never share their noise.
  */
-export function normalize(query: Query): string {
-  const canonical = (value: unknown): string => {
-    if (Array.isArray(value)) return `[${[...new Set(value.map(canonical))].sort().join()}]`;
-    if (typeof value !== "object" || value === null) return JSON.stringify(value);
-    const fields = Object.entries(value).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1));
-    return `{${fields.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join()}}`;
-  };
-  return canonical(query);
+export const normalize = (query: Query): string => canonical(query);
+
+/** The same for any part of a question. */
+export function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${[...new Set(value.map(canonical))].sort().join()}]`;
+  if (typeof value !== "object" || value === null) return JSON.stringify(value);
+  const fields = Object.entries(value).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1));
+  return `{${fields.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join()}}`;
 }
 
 /**
