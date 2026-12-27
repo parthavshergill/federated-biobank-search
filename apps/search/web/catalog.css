@@ -39,6 +39,7 @@
 .panels h3 .muted { font-weight: 400; }
 .stackedpanels { display: grid; gap: 20px; }
 .pick.row { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 4px 6px 6px; border-bottom: 0; } .pick.row .bars { grid-column: 1 / -1; } .pick.row .fill { height: 5px; }
+.all { padding: 6px; font-size: 13px; }
 .timeline { display: flex; margin-top: 6px; } .timeline > div { flex-basis: 0; min-width: 70px; } .timeline b { display: block; padding: 2px 7px; border: 1px solid var(--ink); border-left-width: 0; font-weight: 600; } .timeline > :first-child b { border-left-width: 1px; }
 .timeline span { display: block; padding: 4px 8px 0 0; font-size: 13px; overflow-wrap: normal; } .timeline .s1 { background: var(--rule); } .timeline .s2 { background: var(--ink); color: #fff; } .timeline .s3 { background: var(--muted); color: #fff; } .panels section > p { margin-top: 6px; font-size: 13px; }
 .count { display: grid; grid-template-columns: 152px 1fr 30px; gap: 8px; align-items: center; padding: 4px 0; font-size: 13px; } .count.mid .fill { background: var(--muted); } .count.red .fill { background: var(--red); }

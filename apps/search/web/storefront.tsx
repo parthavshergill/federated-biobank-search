@@ -1,4 +1,5 @@
 import type { Service } from "@fbs/contracts";
+import { useState } from "react";
 import type { Biobank, Catalog } from "../src/catalog.ts";
 import { Bar, width } from "./bars.tsx";
 import { addressOf, amount, arrival, choices, inStock, least, lots, recordKey, requestLink, useAddress, useKey, useName, type Held } from "./stock.ts";
@@ -12,14 +13,18 @@ const degrees = (t: number) => `${t < 0 ? "−" : ""}${Math.abs(t)} °C`;
 /** One word, and what its figures are if that isn't plain. */
 const Head = ({ name, note }: { name: string; note?: string }) => <h3>{name}{note && <span className="muted">{note}</span>}</h3>;
 
-/** Rows that can be picked, each with its share of the largest. */
+const SHOWN = 15;
+
+/** Rows that can be picked, each with its share of the largest. A long list starts with its first rows and the picked one. */
 function Picks({ rows, on, onPick }: { rows: { key: string; name: string; held: Held }[]; on: string; onPick(key: string): void }) {
+  const [open, setOpen] = useState(false);
   const most = Math.max(...rows.map((r) => least(r.held)));
-  return rows.map((r) => (
+  const shown = open ? rows : rows.filter((r, i) => i < SHOWN || r.key === on);
+  return <>{shown.map((r) => (
     <button key={r.key} type="button" className="pick row" aria-pressed={r.key === on} onClick={() => onPick(r.key)}>
       <span>{r.name}</span><span className="num">{amount(r.held)}</span><Bar n={least(r.held)} of={most} />
     </button>
-  ));
+  ))}{shown.length < rows.length && <button type="button" className="link all" onClick={() => setOpen(true)}>All {rows.length}</button>}</>;
 }
 
 function Histogram({ groups, values, label }: { groups: string[]; values: (number | null)[]; label: string }) {
@@ -35,17 +40,22 @@ function Histogram({ groups, values, label }: { groups: string[]; values: (numbe
 
 /** One line per way of handling, over the temperatures that this biobank uses. */
 function ColdChain({ chain, names }: { chain: Service["coldChain"]; names: Catalog["names"] }) {
-  const steps = ["collect", "process", "store", "ship"] as const, left = 58, step = 84, top = 34, gap = 34;
+  const steps = ["collect", "process", "store", "ship"] as const, left = 58, step = 70, top = 34, gap = 34;
   const levels = [...new Set(chain.temperatures.flatMap((t) => steps.map((s) => t[s])))].sort((a, b) => b - a);
   const y = (t: number) => top + levels.indexOf(t) * gap, end = left + steps.length * step, bottom = top + (levels.length - 1) * gap + 14;
   const short = (name: string) => name.replace(/ specimen$/, "");
+  const LINE = 36; // letters that fit beside the lines
+  const label = (types: string[]) => {
+    const shown = types.slice(0, types.slice(0, 2).map(short).join(", ").length > LINE ? 1 : 2);
+    return shown.map(short).join(", ") + (types.length > shown.length ? ` and ${types.length - shown.length} more` : "");
+  };
   const shipped = levels.map((t) => ({ t, types: chain.temperatures.filter((x) => x.ship === t).flatMap((x) => x.specimenTypes.map((c) => names[c.code] ?? c.code)) })).filter((l) => l.types.length > 0);
   return (
     <svg viewBox={`0 0 680 ${bottom + 4}`} role="img" aria-label={`Temperature at each step. ${chain.temperatures.map((t) => `${t.specimenTypes.map((c) => names[c.code] ?? c.code).join(", ")}: ${steps.map((s) => `${s} ${degrees(t[s])}`).join(", ")}`).join(". ")}`}>
       {steps.map((s, i) => <g key={s}><path className="grid" d={`M${left + i * step} 6V${bottom}`} /><text x={left + i * step + 6} y="14" className="label">{capital(s)}</text></g>)}
       {levels.map((t) => <text key={t} x="0" y={y(t) + 4} className="label">{degrees(t)}</text>)}
       {chain.temperatures.map((t, i) => <path key={i} className="line" d={`M${left} ${y(t.collect)}${steps.map((s, j) => `V${y(t[s])}H${left + (j + 1) * step}`).join("")}`} />)}
-      {shipped.map(({ t, types }) => <text key={t} x={end + 8} y={y(t) + 4}><title>{types.join(", ")}</title>{types.slice(0, 2).map(short).join(", ")}{types.length > 2 && ` and ${types.length - 2} more`}</text>)}
+      {shipped.map(({ t, types }) => <text key={t} x={end + 8} y={y(t) + 4}><title>{types.join(", ")}</title>{label(types)}</text>)}
     </svg>
   );
 }
