@@ -35,6 +35,8 @@ function price({ addOns, terms }: Catalogue, kind: string, seller: string, id: s
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const count = (n: number) => n.toLocaleString("en-US");
+/** Hospitals add noise to every count and round it. */
+const about = (n: number) => `≈${count(n)}`;
 const date = (iso: string) =>
   new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
@@ -49,9 +51,9 @@ function siteField(site: SiteResult, field: string): string | undefined {
   if (!["patients", "specimens", "available", "date"].includes(field)) return undefined;
   if (field === "date" && "dataAsOf" in site) return date(site.dataAsOf);
   if (site.status !== "answered") return STATUS_WORDS[site.status];
-  if (field === "patients") return count(site.patients);
-  if (field === "specimens") return count(site.specimens);
-  return site.availableSpecimens === null ? STATUS_WORDS["too-few"] : count(site.availableSpecimens);
+  if (field === "patients") return about(site.patients);
+  if (field === "specimens") return about(site.specimens);
+  return site.availableSpecimens === null ? STATUS_WORDS["too-few"] : about(site.availableSpecimens);
 }
 
 /** The text a reference stands for, or undefined if it points at nothing. */
@@ -62,10 +64,10 @@ export function resolve(searches: Search[], n: string, source: string, field: st
     // Zero from nobody is not a count.
     if (!["patients", "specimens", "available"].includes(field)) return undefined;
     if (result.total.sitesCounted === 0) return "no count";
-    if (field === "patients") return `${result.total.sitesCounted > 1 ? "up to " : ""}${count(result.total.patientsUpTo)}`;
-    if (field === "specimens") return count(result.total.specimens);
+    if (field === "patients") return `${result.total.sitesCounted > 1 ? "up to " : ""}${about(result.total.patientsUpTo)}`;
+    if (field === "specimens") return about(result.total.specimens);
     const shown = result.sites.flatMap((s) => (s.status === "answered" ? [s.availableSpecimens] : []));
-    return `${shown.includes(null) ? "at least " : ""}${count(shown.reduce<number>((sum, n) => sum + (n ?? 0), 0))}`;
+    return `${shown.includes(null) ? "at least " : ""}${about(shown.reduce<number>((sum, n) => sum + (n ?? 0), 0))}`;
   }
   const site = result.sites.find((s) => s.siteId === source);
   return site && siteField(site, field);
