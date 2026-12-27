@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { Query, SpecimenGroup, Timing, Use, type Code, type RecordedEvent, type TimedEvent } from "@fbs/contracts";
+import { LISTED_VALUES, Query, SpecimenGroup, Timing, Use, type Code, type RecordedEvent, type TimedEvent } from "@fbs/contracts";
 import { buildStore } from "@fbs/site/build";
 import { loadPack, type SitePack } from "@fbs/site/pack";
 import { noLedger } from "@fbs/site/privacy";
@@ -40,6 +40,11 @@ const YEARS = [2004, 2008, 2012, 2016, 2020];
 const allowed = (schema: { unwrap(): { values: Set<unknown> } }) => [...schema.unwrap().values] as number[];
 
 type Group = Required<SpecimenGroup>;
+/** What this tube has on record, if anything, with others from the list beside it now and then. */
+const listed = <T extends string>(d: Dice, all: readonly T[], own: string | null): T[] => {
+  const others = d.some(all, 0.15);
+  return own !== null && d.chance(0.8) ? [...new Set([own as T, ...others])] : others.length > 0 ? others : [d.pick(all)];
+};
 /** A random value for each optional part of a group, most often one that this tube passes. */
 const VALUES: { [K in Exclude<keyof Group, "types">]: (d: Dice, tube: Tube, store: Store, person: Person) => Group[K] | undefined } = {
   bodySites: (d, t, store) => (t.bodySite ? [code(d.pick(store.wider.get(t.bodySite)!.codes))] : undefined),
@@ -49,6 +54,9 @@ const VALUES: { [K in Exclude<keyof Group, "types">]: (d: Dice, tube: Tube, stor
   minVolumeMl: (d) => d.pick(allowed(SpecimenGroup.shape.minVolumeMl)) as Group["minVolumeMl"],
   maxFreezeThawCycles: (d) => d.pick(allowed(SpecimenGroup.shape.maxFreezeThawCycles)) as Group["maxFreezeThawCycles"],
   maxHoursToProcessing: (d) => d.pick(allowed(SpecimenGroup.shape.maxHoursToProcessing)) as Group["maxHoursToProcessing"],
+  tubeTypes: (d, t) => listed(d, LISTED_VALUES.tubeTypes, t.tubeType),
+  preservations: (d, t) => listed(d, LISTED_VALUES.preservations, t.preservation),
+  tissueStatuses: (d, t) => listed(d, LISTED_VALUES.tissueStatuses, t.tissueStatus),
   minTotalVolumeMl: (d) => d.pick(allowed(SpecimenGroup.shape.minTotalVolumeMl)) as Group["minTotalVolumeMl"],
   tubes: (d) => d.pick([2, 2, 3, 3, 4, 5, 6, 8, 10]) as Group["tubes"],
   minDraws: (d) => d.pick([2, 2, 3, 4, 5, 6]) as Group["minDraws"],

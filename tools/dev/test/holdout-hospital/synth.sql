@@ -53,6 +53,19 @@ CREATE TABLE vial AS
   UNION ALL -- collected on their own, and from healthy volunteers too
   SELECT 'X' || i || '.' || n || '.' || contents, NULL, i * 10, contents, fm(drawn), 5, 0, 1
   FROM visit, (VALUES ('UR', 0.3), ('ST', 0.2), ('CSF', 0.15), ('UNLABELLED', 0.05)) x(contents, share) WHERE rnd(i, contents || n) < share;
+-- Pieces of tissue from operations. Labels are this hospital's own, and now and then nobody wrote one down.
+INSERT INTO vial
+  SELECT 'T' || i || '.' || n || '.' || side, NULL, i * 10, 'TIS', fm(drawn), NULL, NULL, 1
+  FROM visit, (VALUES ('T', 0.12), ('NL ADJ', 0.08), ('DZ', 0.1), ('?', 0.02)) x(side, share) WHERE NOT is_volunteer AND rnd(i, 'tissue' || side || n) < share;
+CREATE TABLE label AS
+  SELECT vial_no,
+         -- By the color of the cap. Vials split off a mother tube keep its label.
+         CASE WHEN contents IN ('WB', 'PL', 'BC', 'SE') AND rnd(ien, 'cap' || drawn) < 0.9 THEN
+           CASE WHEN contents = 'SE' THEN 'RED' WHEN rnd(ien, 'color' || drawn) < 0.6 THEN 'LAV' WHEN rnd(ien, 'color' || drawn) < 0.85 THEN 'GRN' ELSE 'BLU' END END AS cap,
+         CASE WHEN contents = 'TIS' THEN CASE WHEN rnd(vial_no, 'block') < 0.6 THEN 'BLOCK' ELSE 'LN2' END
+              WHEN contents = 'WB' AND rnd(vial_no, 'card') < 0.2 THEN 'CARD' WHEN rnd(vial_no, 'kept') < 0.95 THEN 'MINUS 80' END AS stored,
+         CASE WHEN contents = 'TIS' THEN nullif(split_part(vial_no, '.', 3), '?') END AS piece
+  FROM vial;
 -- Permission is a form per person. The latest one counts, and what it allows is spelled out in letters:
 -- U universities, C companies, D DNA work, M machine learning. Some people allow companies only.
 CREATE TABLE permission AS
@@ -60,4 +73,4 @@ CREATE TABLE permission AS
          fm(entry) AS signed FROM p
   UNION ALL SELECT 'E' || i, 'NONE', fm(entry + 700) FROM p WHERE rnd(i, 'withdrew') < 0.07;
 
-CREATE TABLE exports AS FROM (VALUES ('veteran', 'veteran.csv'), ('clinical', 'clinical.parquet'), ('vial', 'vial.csv'), ('permission', 'permission.csv')) e(table_name, file_name);
+CREATE TABLE exports AS FROM (VALUES ('veteran', 'veteran.csv'), ('clinical', 'clinical.parquet'), ('vial', 'vial.csv'), ('label', 'label.csv'), ('permission', 'permission.csv')) e(table_name, file_name);

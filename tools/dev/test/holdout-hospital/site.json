@@ -1,7 +1,7 @@
 {
   "siteId": "holdout",
   "name": "Holdout hospital",
-  "capabilities": ["diagnosis", "treatment", "procedure", "measurement", "observation", "sex", "donor-age", "specimen-type", "specimen-date", "volume", "freeze-thaw-cycles"],
+  "capabilities": ["diagnosis", "treatment", "procedure", "measurement", "observation", "sex", "donor-age", "specimen-type", "specimen-date", "volume", "freeze-thaw-cycles", "tube-type", "preservation", "tissue-status"],
   "recordsOnly": {
     "diagnosis": [
       { "system": "SNOMED", "code": "363346000" }, { "system": "SNOMED", "code": "73211009" }, { "system": "SNOMED", "code": "38341003" },
@@ -16,9 +16,11 @@
   "doesNotRecord": {
     "diagnosis": [
       { "system": "SNOMED", "code": "46635009" }, { "system": "SNOMED", "code": "44054006" },
-      { "system": "SNOMED", "code": "254837009" }, { "system": "SNOMED", "code": "363358000" }, { "system": "SNOMED", "code": "363406005" }, { "system": "SNOMED", "code": "399068003" }
+      { "system": "SNOMED", "code": "254837009" }, { "system": "SNOMED", "code": "363358000" }, { "system": "SNOMED", "code": "363406005" }, { "system": "SNOMED", "code": "399068003" },
+      { "system": "SNOMED", "code": "431855005" }, { "system": "SNOMED", "code": "431856006" }, { "system": "SNOMED", "code": "433144002" }, { "system": "SNOMED", "code": "431857002" }, { "system": "SNOMED", "code": "433146000" }
     ]
   },
+  "recordsValues": { "preservations": ["frozen", "formalin-fixed", "dried"], "tissueStatuses": ["tumor", "normal-adjacent", "affected"] },
   "terms": [
     { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }], "priceUsd": 400, "per": "patient", "turnaroundDays": 60, "permittedUses": ["academic-research", "commercial-research", "ai-training"] }
   ],
