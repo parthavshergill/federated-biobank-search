@@ -77,6 +77,7 @@ At `epsilon` 0.5, 95 in 100 patient counts are within 6 before rounding.
 - *An answer is three counts*, so it costs three times `epsilon`: 1.5 at the demo setting. With several specimen
   groups, such as before and after, it also has the available specimens in each. All groups together are one more release, 2 in total,
   because a patient's share of the cap is split between them. So with two groups, one patient counts for at most half the cap in each.
+  If every group asks for specimens in stock, matching and available specimens are the same count and are released once.
 - *The guarantee holds up to a total.* `budget` caps what one build of the data can give away, over all
   questioners. Without it, noise only slows an attacker: averaging many overlapping questions
   recovered a hidden count 7% of the time with 2 questions, 23% with 20 and 78% with 400. Guessing gets 10%.

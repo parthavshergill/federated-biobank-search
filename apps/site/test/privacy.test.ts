@@ -10,7 +10,7 @@ import { fileLedger, geometricNoise, keyedNoise, normalize } from "../src/privac
 const rules = { epsilon: 0.5, minCount: 20, maxSpecimensPerPatient: 5, budget: null };
 const quiet = () => 0.5; // both halves of the noise cancel out
 const gate = (patients: number, specimens: number, availableSpecimens: number, noise = quiet as (label: string) => number, question = "q") =>
-  release({ patients, specimens, availableSpecimens, byGroup: [availableSpecimens] }, rules, noise, question, ["g"], "2026-12-01");
+  release({ patients, specimens, availableSpecimens, byGroup: [availableSpecimens] }, rules, noise, question, { groups: ["g"], allInStock: false }, "2026-12-01");
 
 test("the gate rounds counts and hides small ones, zero included", () => {
   assert.deepEqual(gate(772, 9364, 6721), { status: "answered", patients: 770, specimens: 9360, availableSpecimens: 6720, availableByGroup: [6720], dataAsOf: "2026-12-01" });

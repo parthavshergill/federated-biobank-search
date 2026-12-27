@@ -256,6 +256,10 @@ test("counts per group follow the group, not its place, and a repeated group cha
   assert.deepEqual(await answer(plasma, plasma), { ...one, availableByGroup: [one.availableSpecimens, one.availableSpecimens] });
   assert.deepEqual(charges.map((c) => c[0]!.epsilon), [2, 1.5, 2, 2, 1.5]);
   assert.equal(new Set(charges.map((c) => c[0]!.question)).size, 2);
+  // All in stock: matching and available specimens are the same count, so they get the same noise, once.
+  const stocked = await site.answer(ask({ availableNow: true }));
+  assert.ok(stocked.status === "answered" && stocked.specimens === stocked.availableSpecimens);
+  assert.equal(charges.at(-1)![0]!.epsilon, 1);
 });
 
 test("one patient adds only so many specimens", async () => {

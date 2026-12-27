@@ -100,17 +100,18 @@ export class Site implements Answerer {
     // A repeated group means nothing, so it must not change a count either.
     const asked = query.specimenGroups.map(canonical), groups = [...new Set(asked)];
     const counted = { ...rest, specimenGroups: groups.map((g) => query.specimenGroups[asked.indexOf(g)]!) };
+    const shape = { groups, allInStock: counted.specimenGroups.every((g) => g.availableNow) };
     const question = `${this.#buildId} ${normalize(counted)}`;
     const split = `${this.#buildId} ${normalize(query)}`;
     const splits = by && this.#pack.capabilities.includes(BREAKDOWN_NEEDS[by]);
-    const charges = [{ question, epsilon: releases(groups.length) * epsilon }, ...(splits ? [{ question: split, epsilon }] : [])];
+    const charges = [{ question, epsilon: releases(shape) * epsilon }, ...(splits ? [{ question: split, epsilon }] : [])];
     if (!(await this.#privacy.ledger.spend(charges))) return { status: "declined" };
     const raw = step
       ? await runQueryInSteps(this.#db, counted, { maxPerPatient: maxSpecimensPerPatient, notOffered }, step)
       : await runQuery(this.#db, counted, { maxPerPatient: maxSpecimensPerPatient, notOffered });
     const byValue = splits && await trace("breakdown", "sql", breakdownSql(by, this.#dataAsOf).trim(), () => runBreakdown(this.#db, counted, notOffered, by, this.#dataAsOf));
     return trace("release", "code", `release(raw, { epsilon: ${epsilon}, minCount: ${minCount}, maxSpecimensPerPatient: ${maxSpecimensPerPatient} }, noise, question, dataAsOf)`, () => {
-      const answer = release(raw, rules, this.#privacy.noise, question, groups, this.#dataAsOf);
+      const answer = release(raw, rules, this.#privacy.noise, question, shape, this.#dataAsOf);
       if (answer.status !== "answered") return answer;
       answer.availableByGroup = asked.map((g) => answer.availableByGroup![groups.indexOf(g)]!);
       if (!by) return answer;
