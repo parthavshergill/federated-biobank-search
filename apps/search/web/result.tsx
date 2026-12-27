@@ -62,6 +62,8 @@ export function Result({ entry, entries, first, busy, full, onAsk, onChange }: {
   const changes = asked.filter((a) => a.change), planned = asked.filter((a) => !a.change);
   const counted = (n: number) => planned.find((a) => a.search.number === n && a.sites?.result.total.sitesCounted);
   const base = planned.find((a) => a.search.number === answer?.suggested) ?? restsOn(entry).map(counted).find(Boolean) ?? planned[0];
+  // The card can only be for a search with a count, so it says when that isn't the one the page leads to.
+  const leads = planned.find((a) => a.search.number === restsOn(entry)[0]), strictest = leads !== base && leads?.sites?.result.complete && !counted(leads.search.number) ? leads.search.label : undefined;
   const chosen = asked.find((a) => a.search.number === picked) ?? changes.at(-1) ?? base;
   const done = asked.length > 0 && asked.every((a) => a.sites?.result.complete);
   const Title = first ? "h1" : "h2";
@@ -93,7 +95,7 @@ export function Result({ entry, entries, first, busy, full, onAsk, onChange }: {
         {chosen && <section>
           {asked.some((a) => a.sites?.result.total.sitesCounted) && <p className="small muted">≈ Hospitals add a little random noise to each count, then round it to the nearest 10. A change of 10 patients may be noise alone. We count only the specimens this search asks each patient for, so a hospital may hold more.</p>}
           {asked.length > 1 && <h3>{chosen.change ?? chosen.search.label}</h3>}
-          <Fields asked={chosen} assumed={[...new Set(planned.flatMap((a) => a.search.assumed))]} busy={busy || full} onChange={change} />
+          <Fields asked={chosen} assumed={[...new Set([...planned.slice(0, 1), chosen].flatMap((a) => a.search.assumed))]} busy={busy || full} onChange={change} />
         </section>}
         {literature && <div className="small muted">
           {"unsettled" in literature && literature.unsettled && <p>{literature.unsettled}</p>}
@@ -102,7 +104,7 @@ export function Result({ entry, entries, first, busy, full, onAsk, onChange }: {
         {done && chosen && <Raw asked={chosen} busy={busy || full} onRun={(query) => change(query, "Your own query")} />}
         {answer && answer.next.length > 0 && <div className="next">{answer.next.map((text) => <button key={text} type="button" className="link" disabled={busy || full} onClick={() => onAsk(text)}>{text}</button>)}</div>}
       </div>
-      {done && chosen && (chosen.sites?.result.total.sitesCounted ?? 0) > 0 && <RequestCard key={chosen.search.number} asked={chosen} need={chosen.search.need ?? (chosen.change ? base?.search.need ?? null : null)} />}
+      {done && chosen && (chosen.sites?.result.total.sitesCounted ?? 0) > 0 && <RequestCard key={chosen.search.number} asked={chosen} name={asked.length > 1 ? chosen.change ?? chosen.search.label : undefined} uncounted={chosen === base ? strictest : undefined} need={chosen.search.need ?? (chosen.change ? base?.search.need ?? null : null)} />}
     </article>
   );
 }

@@ -21,7 +21,7 @@ function Cost({ lines, total }: { lines: Line[]; total: number | null }) {
 }
 
 /** Asks for a number of patients from each hospital, starting from how many the researcher said they need. */
-export function RequestCard({ asked: { search, sites }, need }: { asked: Asked; need: Asked["search"]["need"] }) {
+export function RequestCard({ asked: { search, sites }, need, name, uncounted }: { asked: Asked; need: Asked["search"]["need"]; /** The search, when the page has several. */ name?: string | undefined; /** The search the page leads to, if no hospital counted it. */ uncounted?: string | undefined }) {
   const { result, rows } = sites!;
   const groups = search.query.specimenGroups, each = search.perPatient;
   const given = result.sites.filter((s): s is Answered => s.status === "answered").map((s) => ({ ...s, offer: rows.find((r) => r.siteId === s.siteId)?.offer }));
@@ -84,6 +84,8 @@ export function RequestCard({ asked: { search, sites }, need }: { asked: Asked; 
   }
   return (
     <aside ref={card} aria-label="Specimen request">
+      {name && <h3>{name}</h3>}
+      {uncounted && <p className="small">No hospital gave a count for “{uncounted}”, so you can't request it here.</p>}
       {each && <p>Each patient gives {each === 1 ? "one specimen" : each === groups.length ? "one of each specimen" : `${each} specimens`}</p>}
       <table>
         <thead><tr><th scope="col">Hospital</th><th scope="col" className="num">Patients</th></tr></thead>

@@ -5,7 +5,7 @@ import { problems, reason, render, shortName, type Search } from "./answer.ts";
 import { Finding, findEvidence } from "./evidence.ts";
 import { paperUrl, type Literature } from "./literature.ts";
 import { breakdownTable, catalogue, fitting, offer, type BreakdownTable, type Catalogue, type SiteOffer } from "./offer.ts";
-import { pieceList, toSpec, View, viewProblems } from "./view.ts";
+import { pieceList, saidAmount, toSpec, View, viewProblems } from "./view.ts";
 import type { HubClient } from "./hub-client.ts";
 import type { Model, ModelRequest } from "./model.ts";
 import { BODY_SITES, describe, EVENTS, fields, SPECIMEN_TYPES, specimenName, unknownCodes, type Field } from "./vocabulary.ts";
@@ -158,7 +158,7 @@ Some analyses and data can be ordered with specimens at extra cost. Mention an a
 # Writing the answer
 The page you arranged is already there, with every count in it. Don't repeat them. Your last message is JSON.
 
-"answer" says what the researcher should take from the results. They think in physical specimens they can get, so lead with how many are available and where, and give patients second, or leave them out when each gives one specimen, because the number is the same. For a query with several specimen groups, lead with patients instead, as people with a complete set. For a plain request, write one or two short sentences, at most about 40 words: what the counts mean, then the one limit that matters most, if there is one. For a goal, write up to three sentences, at most about 70 words: whether the available specimens make the study feasible and with which option, what the evidence-based limits cost, and what they still have to confirm. If they said how many they need, or a finding shows how many similar studies used, say whether the counts look sufficient. Take a position where the evidence allows one. Don't describe the search, list the hospitals one by one, or end with an offer or a question. No headings, tables, lists, HTML or links. If the researcher asks something that needs no search, answer it as briefly.
+"answer" says what the researcher should take from the results. They think in physical specimens they can get, so lead with how many are available and where, and give patients second, or leave them out when each gives one specimen, because the number is the same. For a query with several specimen groups, lead with patients instead, as people with a complete set. For a plain request, write one or two short sentences, at most about 40 words: what the counts mean, then the one limit that matters most, if there is one. For a goal, write up to three sentences, at most about 70 words: whether the available specimens make the study feasible and with which option, what the evidence-based limits cost, and what they still have to confirm. If they said how many they need, or a finding shows how many similar studies used, say whether the counts look sufficient. Take a position where the evidence allows one. Say which limit to loosen only if one of your searches shows what that adds. Don't describe the search, list the hospitals one by one, or end with an offer or a question. No headings, tables, lists, HTML or links. If the researcher asks something that needs no search, answer it as briefly.
 
 "options" sets two or more of this question's searches side by side, when the researcher has a real choice between them, such as strict handling or more patients. The page adds the counts. In "tradeoff", say what they gain and give up. Put the number of the option that fits the goal best in "suggested", or null if it is a close call. A comparison group is not an option. They stand under a Compare piece and are about its searches, so with no Compare on the page leave "options" empty.
 
@@ -299,7 +299,7 @@ export async function* search({ hub, model, literature, clock }: SearchConfig, h
       const parsed = SearchCall.safeParse(input);
       if (!parsed.success) { refuse(id, z.prettifyError(parsed.error)); continue; }
       const { need } = parsed.data;
-      if (need && !asked.some((text) => text.replaceAll(",", "").includes(String(need.count)))) { refuse(id, `The researcher never said they need ${need.count}. Set "need" to null.`); continue; }
+      if (need && !asked.some((text) => saidAmount(text, need.count))) { refuse(id, `The researcher never said they need ${need.count}. Set "need" to null.`); continue; }
       const unknown = unknownCodes(parsed.data.query);
       if (unknown.length > 0) { refuse(id, `${unknown.join(". ")}.`); continue; }
       if (searches.length - earlier.searches + queries.length >= MAX_SEARCHES) { refuse(id, "No more searches for this question. Answer with what you have."); continue; }
@@ -314,7 +314,7 @@ export async function* search({ hub, model, literature, clock }: SearchConfig, h
         queries: [...searches.map((s) => s.query), ...sent], findings: findings.length, asked,
         text: (text) => problems(text, searches, words, offers, findings),
       });
-      if (wrong.length > 0) { refuse(id, `The page can't be shown. Send it again with these fixed, and don't repeat queries that were answered:\n${wrong.join("\n")}`); continue; }
+      if (wrong.length > 0) { refuse(id, `The page can't be shown. Send it again with these fixed, and don't repeat queries that were answered${queries.length < calls.filter((c) => c.name === SEARCH.name).length ? ". A search sent with it was refused too, so fix that first" : ""}:\n${wrong.join("\n")}`); continue; }
       view = parsed.data;
       yield { type: "view", spec: toSpec({ pieces: view.pieces.map((p) => (p.type === "Text" ? { ...p, props: { text: render(p.props.text, searches, offers, findings) } } : p)) }) };
       results.set(id, { content: "Shown." });

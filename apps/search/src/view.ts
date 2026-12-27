@@ -114,9 +114,13 @@ const at = (query: Query, path: string) => path.replace(/\[(\d+)\]/g, ".$1").spl
 type Json = { [key: string]: unknown };
 /** Limits where a larger number lets fewer specimens through. In the other ones a smaller number does. */
 const RISING = /^(min|tubes$|from$)/;
+/** Whether each one can have a partner of its own, so that two equal specimen groups don't share one. */
+const pairs = (all: unknown[], partners: (one: unknown) => number[], taken: number[] = []): boolean =>
+  all.length === 0 || partners(all[0]).some((i) => !taken.includes(i) && pairs(all.slice(1), partners, [...taken, i]));
 /** Whether everything that matches the narrow part of a query also matches the wide one. */
 function within(narrow: unknown, wide: unknown, key = ""): boolean {
-  if (wide === undefined || key === "version" || key === "breakdown") return true;
+  // One tube is what a group needs when it names no number.
+  if (wide === undefined || (key === "tubes" && wide === 1) || key === "version" || key === "breakdown") return true;
   if (narrow === undefined) return false;
   if (typeof wide === "number") return RISING.test(key) ? (narrow as number) >= wide : (narrow as number) <= wide;
   if (Array.isArray(wide)) {
@@ -125,21 +129,31 @@ function within(narrow: unknown, wide: unknown, key = ""): boolean {
     if (["types", "bodySites", "codes"].includes(key)) return list.every((n) => wide.some((w) => covers(w, n as never)));
     // Ruling out more is stricter.
     if (key === "lacks") return wide.every((w) => list.some((n) => within(w, n)));
-    return wide.every((w) => list.some((n) => (typeof w === "object" ? within(n, w) : n === w)));
+    return pairs(wide, (w) => list.flatMap((n, i) => ((typeof w === "object" ? within(n, w) : n === w) ? [i] : [])));
   }
   if (typeof wide === "object" && wide !== null) return Object.keys(wide).every((k) => within((narrow as Json)[k], (wide as Json)[k], k));
   return narrow === wide;
 }
 
-/** Whether the researcher gave this number as an amount, not as an age, a time or a volume. */
-function saidAmount(said: string, count: number): boolean {
-  const text = said.replace(/(\d),(?=\d{3})/g, "$1");
-  const things = /^\W*(?:[\w-]+\W+){0,3}?(?:patients?|people|samples?|specimens?|tubes?|donors?|cases?|individuals?|participants?|subjects?|blocks?|pairs?|sets?|controls?|each)\b/i;
-  return [...text.matchAll(/(?<![\w.])\d+(?!\.\d|\d|\w)/g)].some((m) => {
-    if (Number(m[0]) !== count) return false;
+const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+const valueOf = (word: string) => (/^an?$/.test(word) ? 1 : WORDS.includes(word) ? WORDS.indexOf(word) : TENS.includes(word) ? TENS.indexOf(word) * 10 : Number(word));
+/** "1,500", "1.5k" and "fifteen hundred" are written many ways, so all become plain digits. */
+const digits = (text: string) => text.toLowerCase().replace(/(\d),(?=\d{3})/g, "$1").replace(/(\d+(?:\.\d+)?)\s?k\b/g, (_, n: string) => String(Math.round(Number(n) * 1000)))
+  .replace(new RegExp(`\\b(an?|${[...WORDS, ...TENS.filter(Boolean)].join("|")}|\\d+)\\s+(hundred|thousand)\\b`, "g"), (_, n: string, of: string) => String(valueOf(n) * (of === "hundred" ? 100 : 1000)))
+  .replace(new RegExp(`\\b(${[...WORDS.slice(2), ...TENS.filter(Boolean)].join("|")})\\b`, "g"), (n) => String(valueOf(n)));
+
+const THING = "(?:patients?|people|persons?|adults|women|men|children|donors?|cases|individuals|participants|subjects|samples?|specimens?|tubes?|vials?|aliquots?|blocks?|slides|pairs?|sets?|controls)";
+const KIND = "(?:(?:ffpe|fixed|frozen|fresh|serum|plasma|blood|csf|urine|tissue|tumou?r|dna|rna|matched|paired|healthy|separate|more|different|unique|breast|lung|cancer)\\s+){0,2}";
+/** Right before something that is counted, unless it is what each patient gives. */
+const COUNTED = new RegExp(`^\\s+${KIND}${THING}\\b(?!\\s+(?:from\\s+each|per|each|apiece)\\b)`);
+/** Whether the researcher gave this number as an amount. Any other number, such as an age, a stage or a year, is not one. */
+export function saidAmount(said: string, count: number): boolean {
+  const text = digits(said);
+  return [...text.matchAll(/(?<![\w.])\d+(?![\w.+%]*[\w+%])/g)].some((m) => {
     const before = text.slice(0, m.index), after = text.slice(m.index + m[0].length);
-    if (/^\s*(?:-\s*)?(?:years?|yrs?|days?|weeks?|months?|hours?|hrs?|h\b|ml|µl|ul|%|°)/i.test(after)) return false;
-    return things.test(after) || !/\b(?:over|under|above|below|aged?|than|within|past|last|between|type|stage|grade)\s*$/i.test(before);
+    if (Number(m[0]) !== count || /\b(?:aged?|ages|type|stage|grade|phase|since|(?<!\bup )to|over the age of)\s*$/.test(before)) return false;
+    return COUNTED.test(after) || (/(?:\b(?:need|want|require)(?:\s+(?:at least|about|around|up to|over|more than))?|\bn\s*=)\s*$/.test(before) && /^\s*(?:[.,;?!]|$|of\b|from\b|with\b|for\b)/.test(after));
   });
 }
 
