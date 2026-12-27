@@ -99,7 +99,7 @@ test("a query shows as its fields and values, every one of them", () => {
     ["specimenGroups[0].types", "Plasma specimen SNOMED 119361006", undefined],
     ["specimenGroups[0].timing.when", "after", "specimenGroups[0].timing"],
     ["specimenGroups[0].timing.event.type", "treatment", undefined],
-    ["specimenGroups[0].timing.event.codes", "Semaglutide RxNorm 1991302, RxNorm 1", undefined],
+    ["specimenGroups[0].timing.event.codes", "semaglutide RxNorm 1991302, RxNorm 1", undefined],
     ["specimenGroups[0].timing.withinDays", "365", "specimenGroups[0].timing.withinDays"],
     ["specimenGroups[0].maxFreezeThawCycles", "0", "specimenGroups[0].maxFreezeThawCycles"],
     ["specimenGroups[0].tubes", "2", "specimenGroups[0].tubes"],
@@ -135,7 +135,7 @@ test("a hospital that gives no count shows its status and reasons as they came",
   assert.deepEqual([
     site({ status: "too-few" }), site({ status: "declined" }), site({ status: "declined", why: "intended-use" }),
     site({ status: "indeterminate", undetermined: [{ path: "sex", why: "not-recorded" }, { path: "has[0].codes", why: "not-recorded", code: semaglutide }], upTo: null }),
-  ], ["too-few", "declined", "declined: intended-use", "indeterminate: sex not-recorded, Semaglutide RxNorm 1991302 not-recorded"]);
+  ], ["too-few", "declined", "declined: intended-use", "indeterminate: sex not-recorded, semaglutide RxNorm 1991302 not-recorded"]);
 });
 
 test("prices, add-ons and breakdowns follow the query", () => {

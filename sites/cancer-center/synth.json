@@ -6,15 +6,18 @@
     "multiple-myeloma": 3, "healthy-donor": 4, "bladder-cancer": 3, "kidney-cancer": 2.5, "liver-cancer": 2,
     "bile-duct-cancer": 0.9, "stomach-cancer": 1.6, "esophageal-cancer": 1.5, "head-neck-cancer": 3,
     "thyroid-cancer": 2, "cervical-cancer": 1.5, "endometrial-cancer": 2.4, "rectal-cancer": 2.5,
-    "testicular-cancer": 0.8, "hodgkin-lymphoma": 1.2, "diffuse-large-b-cell-lymphoma": 2, "follicular-lymphoma": 1.2,
-    "mantle-cell-lymphoma": 0.7, "chronic-lymphocytic-leukemia": 1.8, "acute-lymphoblastic-leukemia": 1.2,
-    "chronic-myeloid-leukemia": 0.9, "myelodysplastic-syndrome": 1, "soft-tissue-sarcoma": 1.5, "osteosarcoma": 0.9,
-    "mesothelioma": 0.8, "glioblastoma": 2, "neuroblastoma": 0.4, "merkel-cell-carcinoma": 0.4, "gist": 0.7,
-    "serous-ovarian-cancer": 2.5,
-    "medullary-thyroid-cancer": 1, "papillary-thyroid-cancer": 1.6, "wilms-tumor": 0.6, "ewing-sarcoma": 0.7, "medulloblastoma": 0.7, "retinoblastoma": 0.4,
-    "rhabdomyosarcoma": 0.6, "hepatoblastoma": 0.35, "leiomyosarcoma": 0.6, "liposarcoma": 0.7, "astrocytoma": 0.9, "oligodendroglioma": 0.6,
-    "cutaneous-t-cell-lymphoma": 0.6, "peripheral-t-cell-lymphoma": 0.5, "marginal-zone-lymphoma": 0.6, "burkitt-lymphoma": 0.4, "waldenstrom": 0.5,
-    "hairy-cell-leukemia": 0.4, "cmml": 0.4, "acute-promyelocytic-leukemia": 0.5, "uveal-melanoma": 0.6, "anal-cancer": 0.6, "gallbladder-cancer": 0.5,
-    "laryngeal-cancer": 0.7, "nasopharyngeal-cancer": 0.4, "thymoma": 0.4, "adrenocortical-carcinoma": 0.35
+    "testicular-cancer": 0.8, "hodgkin-lymphoma": 1.2, "diffuse-large-b-cell-lymphoma": 2,
+    "follicular-lymphoma": 1.2, "mantle-cell-lymphoma": 0.7, "chronic-lymphocytic-leukemia": 1.8,
+    "acute-lymphoblastic-leukemia": 1.2, "chronic-myeloid-leukemia": 0.9, "myelodysplastic-syndrome": 1,
+    "soft-tissue-sarcoma": 1.5, "osteosarcoma": 0.9, "mesothelioma": 0.8, "glioblastoma": 2, "neuroblastoma": 0.4,
+    "merkel-cell-carcinoma": 0.4, "gist": 0.7, "serous-ovarian-cancer": 2.5, "medullary-thyroid-cancer": 1,
+    "papillary-thyroid-cancer": 1.6, "wilms-tumor": 0.6, "ewing-sarcoma": 0.7, "medulloblastoma": 0.7,
+    "retinoblastoma": 0.4, "rhabdomyosarcoma": 0.6, "hepatoblastoma": 0.35, "leiomyosarcoma": 0.6,
+    "liposarcoma": 0.7, "astrocytoma": 0.9, "oligodendroglioma": 0.6, "cutaneous-t-cell-lymphoma": 0.6,
+    "peripheral-t-cell-lymphoma": 0.5, "marginal-zone-lymphoma": 0.6, "burkitt-lymphoma": 0.4, "waldenstrom": 0.5,
+    "hairy-cell-leukemia": 0.4, "cmml": 0.4, "acute-promyelocytic-leukemia": 0.5, "uveal-melanoma": 0.6,
+    "anal-cancer": 0.6, "gallbladder-cancer": 0.5, "laryngeal-cancer": 0.7, "nasopharyngeal-cancer": 0.4,
+    "thymoma": 0.4, "adrenocortical-carcinoma": 0.35, "vulvar-cancer": 0.6, "vaginal-cancer": 0.4,
+    "penile-cancer": 0.45, "oral-cancer": 1.6, "small-bowel-cancer": 0.6
   }
 }

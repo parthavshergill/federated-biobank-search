@@ -100,7 +100,7 @@ INSERT INTO specimen (specimen_id, person_id, specimen_concept_id, specimen_date
                     ('pancreas', '15776009'), ('ovary', '15497006'), ('skin', '39937001'), ('brain', '12738006'), ('kidney', '64033007'), ('liver', '10200004'),
                     ('bladder', '89837001'), ('stomach', '69695003'), ('esophagus', '32849002'), ('oropharynx', '31389004'), ('thyroid', '69748006'), ('cervix', '71252005'),
                ('uterus', '35039007'), ('rectum', '34402009'), ('testis', '40689003'), ('lymph node', '59441001'), ('muscle', '71616004'), ('bone', '272673000'), ('adrenal', '23451007'),
-               ('adipose', '55603005'), ('bile duct', '28273000'), ('endometrium', '2739003'), ('eye', '81745001'), ('fallopian tube', '31435000'), ('gallbladder', '28231008'), ('larynx', '4596009'), ('nose', '45206002'), ('thymus', '9875009')) o(anatomic_site, code) USING (anatomic_site);
+               ('adipose', '55603005'), ('bile duct', '28273000'), ('endometrium', '2739003'), ('eye', '81745001'), ('fallopian tube', '31435000'), ('gallbladder', '28231008'), ('larynx', '4596009'), ('nose', '45206002'), ('thymus', '9875009'), ('mouth', '74262004'), ('small intestine', '30315005')) o(anatomic_site, code) USING (anatomic_site);
 
 INSERT INTO specimen_inventory (specimen_id, parent_specimen_id, is_available, volume_ml, freeze_thaw_cycles, hours_to_processing, tube_type, preservation, tissue_status)
   SELECT v.specimen_id, parent.specimen_id, v.vial_status = 'In', v.volume::DOUBLE, v.thaws::INTEGER, v."UDF_102"::DOUBLE,

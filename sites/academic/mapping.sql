@@ -26,9 +26,10 @@ INSERT INTO drug_exposure
 INSERT INTO procedure_occurrence
   SELECT row_number() OVER (), person_id, concept_for('SNOMED', snomed), performed_on
   FROM native('warehouse_procedure')
-  JOIN (VALUES ('50360', '70536003'), ('33533', '232717009'), ('19303', '172043006'), ('44140', '23968004'), ('32480', '173171007'), ('38240', '58390007'), ('38241', '234336002'), ('47000', '86259008'), ('50200', '7246002'), ('38228', '1156961008'), ('35301', '233296007'), ('49320', '73632009'),
+  JOIN (VALUES ('90686', '86198006'), ('90677', '12866006'), ('90750', '722215002'), ('90678', '1303503001'), ('61645', '21710002'), ('37187', '397028007'), ('43260', '712470002'), ('43274', '709197008'), ('52332', '428817001'), ('92920', '415070008'),
+               ('50360', '70536003'), ('33533', '232717009'), ('19303', '172043006'), ('44140', '23968004'), ('32480', '173171007'), ('38240', '58390007'), ('38241', '234336002'), ('47000', '86259008'), ('50200', '7246002'), ('38228', '1156961008'), ('35301', '233296007'), ('49320', '73632009'),
                ('19301', '392021009'), ('44150', '26390003'), ('55866', '90470006'), ('58661', '83152002'), ('58150', '236886002'), ('50230', '108022006'), ('48150', '33149006'),
-               ('43620', '53442002'), ('60240', '13619001'), ('77427', '1287742003'), ('47135', '18027006'), ('33945', '32413006'), ('32853', '88039007'), ('92928', '415070008'),
+               ('43620', '53442002'), ('60240', '13619001'), ('77427', '1287742003'), ('47135', '18027006'), ('33945', '32413006'), ('32853', '88039007'), ('92928', '36969009'),
                ('93656', '18286008'), ('33208', '307280005'), ('27130', '52734007'), ('27447', '609588000'), ('90935', '302497006'), ('47562', '38102005'), ('59510', '11466000'),
                ('45378', '73761001'), ('94002', '40617009'), ('96413', '367336001'),
                ('43775', '427074001'), ('43644', '442338001'), ('51595', '108034003'), ('55700', '65575008'), ('58970', '52637005'), ('66170', '30880003'), ('66984', '54885007'), ('44950', '80146002'), ('93454', '33367005'),
@@ -59,9 +60,9 @@ INSERT INTO measurement
                ('CSF AB42', '33203-1'), ('FVC', '19868-9'), ('BMI', '39156-5'), ('SBP', '8480-6'), ('DBP', '8462-4'), ('EGFR MUT', '21665-5'), ('KRAS MUT', '21702-6'),
                ('ALK FISH', '78205-2'), ('ROS1 MUT', '102038-7'), ('BRAF V600E', '58415-1'), ('BRCA1 MUT', '21636-6'), ('BRCA2 MUT', '38530-2'), ('PIK3CA MUT', '60033-8'),
                ('TP53 MUT', '21739-8'), ('PD-L1 IHC', '83052-1'), ('MSI IHC', '62862-8'), ('HER2 TISSUE IHC', '18474-7'), ('ANA', '8061-4'), ('HBSAG', '5196-1'),
-               ('SARS-COV-2 PCR', '94500-6'),
+               ('SARS-COV-2 PCR', '94500-6'), ('DAT POLY', '1007-4'), ('FIT', '29771-3'), ('CSF OCB', '32358-4'), ('EBV DNA', '107925-0'),
                ('K', '2823-3'), ('NA', '2951-2'), ('CL', '2075-0'), ('HCO3', '1963-8'), ('BUN', '3094-0'), ('MG', '19123-9'), ('PHOS', '2777-1'), ('GLUC', '2345-7'), ('INSULIN', '20448-7'), ('MCV', '787-2'), ('RETIC', '4679-7'),
-               ('MONO ABS', '742-7'), ('TP', '2885-2'), ('LDH', '14804-9'), ('PT', '5902-2'), ('PTT', '14979-9'), ('FIBRINOGEN', '3255-7'), ('IRON', '2498-4'), ('TSAT', '2502-3'), ('FOLATE', '2284-8'), ('HAPTO', '4542-7'), ('AMYLASE', '1798-8'),
+               ('MONO ABS', '742-7'), ('TP', '2885-2'), ('CD8 ABS', '14135-8'), ('NK ABS', '20402-4'), ('IL-17A', '82334-4'), ('IGG1', '2466-1'), ('IGG2', '2467-9'), ('IGG4', '2469-5'), ('ETHANOL', '5640-8'), ('LDH', '14804-9'), ('PT', '5902-2'), ('PTT', '14979-9'), ('FIBRINOGEN', '3255-7'), ('IRON', '2498-4'), ('TSAT', '2502-3'), ('FOLATE', '2284-8'), ('HAPTO', '4542-7'), ('AMYLASE', '1798-8'),
                ('HS-CRP', '30522-7'), ('HCY', '13965-9'), ('APO A1', '1869-7'), ('APO B', '1884-6'), ('IGF-1', '2484-4'), ('AMH', '38476-8'), ('PROLACTIN', '2842-3'), ('DHEA-S', '2191-5'), ('PROG', '2839-9'), ('CALCITONIN', '1992-7'),
                ('ACTH', '2141-0'), ('ALDO', '1763-2'), ('HGB F', '4576-5'), ('PHE', '14875-9'), ('M-SPIKE', '33358-3'), ('FLC RATIO', '48378-4'), ('B2M', '1952-1'), ('MOCA', '72172-0'), ('MMSE', '72106-8'), ('PHQ-9', '44261-6'),
                ('GAD-7', '70274-6'), ('ECOG', '89247-1'), ('HBV DNA', '42595-9'), ('IGA', '2458-8'), ('IGM', '2472-9'), ('A1AT', '1825-9'), ('TRYPTASE', '21582-2'), ('BNP', '30934-4'), ('HS-TNT', '67151-1'), ('FEV1', '20150-9'),
@@ -145,7 +146,7 @@ INSERT INTO specimen (specimen_id, person_id, specimen_concept_id, specimen_date
                ('adipose', '55603005'), ('vein', '29092000'), ('artery', '51114001'), ('gallbladder', '28231008'), ('bile duct', '28273000'), ('spleen', '78961009'), ('thymus', '9875009'), ('tonsil', '75573002'), ('eye', '81745001'),
                ('retina', '5665001'), ('cornea', '28726007'), ('spinal cord', '2748008'), ('peripheral nerve', '84782009'), ('cartilage', '309312004'), ('synovium', '64331004'), ('tendon', '13024002'), ('pituitary', '56329008'),
                ('parathyroid', '111002'), ('hippocampus', '5366008'), ('ileum', '34516001'), ('appendix', '66754008'), ('endometrium', '2739003'), ('fallopian tube', '31435000'), ('salivary gland', '385294005'), ('gingiva', '113279002'),
-               ('heart valve', '17401000')) o(organ, code)
+               ('heart valve', '17401000'), ('mouth', '74262004')) o(organ, code)
     USING (organ);
 
 -- Time to processing is not recorded here. The tube is part of the name for plasma only.
@@ -153,7 +154,7 @@ INSERT INTO specimen_inventory (specimen_id, parent_specimen_id, is_available, v
   SELECT l.specimen_id, parent.specimen_id, l.storage_status = 'Stored', l.volume_ul / 1000, l.thaw_count,
          CASE l.specimen_class WHEN 'Plasma (EDTA)' THEN 'edta' WHEN 'Plasma (Streck)' THEN 'cfdna-stabilizer' WHEN 'Plasma (Heparin)' THEN 'heparin' END,
          CASE WHEN l.specimen_class = 'FFPE Block' THEN 'formalin-fixed' ELSE 'frozen' END,
-         CASE WHEN l.pathology IS NULL THEN NULL WHEN l.pathology = 'Tumor' THEN 'tumor' WHEN l.pathology = 'Adjacent normal' THEN 'normal-adjacent' WHEN l.pathology = 'Lesional' THEN 'affected'
+         CASE WHEN l.pathology IS NULL THEN NULL WHEN l.pathology = 'Tumor' THEN 'tumor' WHEN l.pathology = 'Adjacent normal' THEN 'normal-adjacent' WHEN l.pathology = 'Lesional' THEN 'affected' WHEN l.pathology = 'Normal' THEN 'normal'
               ELSE error('unknown pathology label: ' || l.pathology) END
   FROM linked l LEFT JOIN linked parent ON parent.label = l.parent_label;
 
