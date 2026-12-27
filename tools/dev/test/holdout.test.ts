@@ -50,23 +50,21 @@ const dx = (code: string): RecordedEvent => ({ type: "diagnosis", codes: [snomed
 const event = (type: EventType, system: Code["system"], code: string): RecordedEvent => ({ type, codes: [{ system, code }] });
 const diabetes = dx("73211009"), heartFailure = dx("84114007"), kidneyDisease = dx("709044004"), cancer = dx("363346000");
 const metformin = event("treatment", "RxNorm", "6809"), healthy = event("observation", "SNOMED", "102512003");
-const ask = (rest: Partial<Query>, ...groups: SpecimenGroup[]): Query => ({ version: 3, intendedUse: ["academic-research"], specimenGroups: groups.length ? groups : [{ types: [plasma] }], ...rest });
+const ask = (rest: Partial<Query>, ...groups: SpecimenGroup[]): Query => ({ version: 4, intendedUse: ["academic-research"], specimenGroups: groups.length ? groups : [{ types: [plasma] }], ...rest });
 
 const round = (n: number) => Math.round(n / 10) * 10;
-/** People, specimens and specimens in stock, for a condition on tube t. Only what universities may use, unless told otherwise. One person adds at most the site's cap. */
-async function truth(where: string, letters = "U") {
-  const cap = pack.release.maxSpecimensPerPatient;
+/** People with a tube in stock that fits a condition on tube t, and the tubes they give together. Only what universities may use, unless told otherwise. */
+async function truth(where: string, letters = "U", tubes: number | null = 1) {
   const row = (await native.runAndReadAll(`
-    SELECT count(*)::INT, sum(least(n, ${cap}))::INT, sum(least(stock, ${cap}))::INT
-    FROM (SELECT person, count(*) AS n, count(*) FILTER (in_stock = 1) AS stock FROM tube t WHERE ${[...letters].map((l) => `contains(allows, '${l}') AND `).join("")}${where} GROUP BY person)`)).getRows()[0] as number[];
+    SELECT count(DISTINCT person)::INT FROM tube t WHERE in_stock = 1 AND ${[...letters].map((l) => `contains(allows, '${l}') AND `).join("")}${where}`)).getRows()[0] as number[];
   assert.ok(row[0]! >= 50, `a check needs enough people to mean something, not ${row[0]}`);
-  return row.map(round);
+  return [round(row[0]!), tubes && round(row[0]!) * tubes];
 }
 const has = (code: string) => `person IN (SELECT person FROM fact WHERE local_code = '${code}')`;
 async function counts(query: Query) {
   const answer = await site.answer(query);
   assert.equal(answer.status, "answered", JSON.stringify(answer));
-  return answer.status === "answered" ? [answer.patients, answer.specimens, answer.availableSpecimens] : [];
+  return answer.status === "answered" ? [answer.patients, answer.specimens] : [];
 }
 
 test("people with several diseases are found", async () => {
@@ -78,10 +76,10 @@ test("people with several diseases are found", async () => {
 
 test("before and after an event use its first entry, however often it was written down", async () => {
   const first = "(SELECT min(on_date) FROM fact f WHERE f.person = t.person AND local_code = 'METFORMIN HCL')";
-  const side = (sign: string) => `person IN (SELECT person FROM tube t WHERE contents = 'PL' AND drawn ${sign} ${first})`;
+  const side = (sign: string) => `person IN (SELECT person FROM tube t WHERE in_stock = 1 AND contents = 'PL' AND drawn ${sign} ${first})`;
   assert.deepEqual(
     await counts(ask({ indexEvent: metformin }, { types: [plasma], timing: { when: "before" } }, { types: [plasma], timing: { when: "after" } })),
-    await truth(`contents = 'PL' AND drawn != ${first} AND ${side("<")} AND ${side(">")}`),
+    await truth(`contents = 'PL' AND drawn != ${first} AND ${side("<")} AND ${side(">")}`, "U", 2),
   );
 });
 
@@ -107,27 +105,27 @@ test("a question counts only what each person's form allows, and what the hospit
   assert.deepEqual(await site.answer(ask({ intendedUse: ["academic-research", "genetic-research"] })), { status: "declined", why: "intended-use" });
 });
 
-test("available now means the same person still has every specimen", async () => {
+test("the same person still has every specimen in stock", async () => {
   const stocked = (contents: string) => `person IN (SELECT person FROM tube WHERE contents = '${contents}' AND in_stock = 1)`;
-  const [patients] = await counts(ask({ has: [heartFailure] }, { types: [plasma], availableNow: true }, { types: [snomed("119364003")], availableNow: true }));
+  const [patients] = await counts(ask({ has: [heartFailure] }, { types: [plasma] }, { types: [snomed("119364003")] }));
   assert.equal(patients, (await truth(`contents = 'PL' AND ${has("CHF")} AND ${stocked("PL")} AND ${stocked("SE")}`))[0]);
 });
 
-/** People whose tubes that pass a condition also pass a test together. */
-const together = (tubes: string, test: string) => `${tubes} AND person IN (SELECT person FROM tube t WHERE ${tubes} GROUP BY person HAVING ${test})`;
+/** People whose tubes in stock that pass a condition also pass a test together. */
+const together = (condition: string, test: string) => { const tubes = `in_stock = 1 AND ${condition}`; return `${tubes} AND person IN (SELECT person FROM tube t WHERE ${tubes} GROUP BY person HAVING ${test})`; };
 
 test("a total volume per person can be met by several small tubes", async () => {
   // Every plasma vial here holds 0.25 mL, so no single one comes close.
   await assert.rejects(truth("contents = 'PL' AND ml >= 0.5"));
-  assert.deepEqual(await counts(ask({}, { types: [plasma], minTotalVolumeMl: 5 })), await truth(together("contents = 'PL'", "sum(ml) >= 5")));
-  const stocked = `contents = 'PL' AND in_stock = 1 AND thaws <= 1 AND ${has("DIABETES NOS")}`;
-  assert.deepEqual(await counts(ask({ has: [diabetes] }, { types: [plasma], availableNow: true, maxFreezeThawCycles: 1, minTotalVolumeMl: 1 })), await truth(together(stocked, "sum(ml) >= 1")));
+  assert.deepEqual(await counts(ask({}, { types: [plasma], minTotalVolumeMl: 5 })), await truth(together("contents = 'PL'", "sum(ml) >= 5"), "U", null));
+  const stocked = `contents = 'PL' AND thaws <= 1 AND ${has("DIABETES NOS")}`;
+  assert.deepEqual(await counts(ask({ has: [diabetes] }, { types: [plasma], maxFreezeThawCycles: 1, minTotalVolumeMl: 1 })), await truth(together(stocked, "sum(ml) >= 1"), "U", null));
 });
 
 test("separate draws are counted by day, not by tube", async () => {
-  assert.deepEqual(await counts(ask({}, { types: [plasma], minDraws: 3 })), await truth(together("contents = 'PL'", "count(DISTINCT drawn) >= 3")));
+  assert.deepEqual(await counts(ask({}, { types: [plasma], minDraws: 3 })), await truth(together("contents = 'PL'", "count(DISTINCT drawn) >= 3"), "U", 3));
   const after = "contents = 'PL' AND drawn > (SELECT min(on_date) FROM fact f WHERE f.person = t.person AND local_code = 'METFORMIN HCL')";
-  assert.deepEqual(await counts(ask({ indexEvent: metformin }, { types: [plasma], timing: { when: "after" }, minDraws: 4 })), await truth(together(after, "count(DISTINCT drawn) >= 4")));
+  assert.deepEqual(await counts(ask({ indexEvent: metformin }, { types: [plasma], timing: { when: "after" }, minDraws: 4 })), await truth(together(after, "count(DISTINCT drawn) >= 4"), "U", 4));
 });
 
 /** The upper limit it gives when it can't check the conditions at these paths. */
@@ -135,7 +133,7 @@ const limit = async (query: Query, paths: string[]) => {
   const answer = await site.answer(query);
   assert.ok(answer.status === "indeterminate" && answer.upTo, JSON.stringify(answer));
   assert.deepEqual(answer.undetermined.map((u) => u.path), paths);
-  return [answer.upTo.patients, answer.upTo.specimens, answer.upTo.availableSpecimens];
+  return [answer.upTo.patients, answer.upTo.specimens];
 };
 
 test("a hospital that records only a broader code says it can't tell, not too few", async () => {
@@ -173,7 +171,7 @@ test("it joins a hub that was only given its id and token", async () => {
   await running;
   const [answer] = result.sites;
   assert.ok(answer?.status === "answered");
-  assert.deepEqual([answer.patients, answer.specimens, answer.availableSpecimens], await counts(ask({ has: [diabetes, heartFailure] })));
+  assert.deepEqual([answer.patients, answer.specimens], await counts(ask({ has: [diabetes, heartFailure] })));
   assert.deepEqual(answer.breakdown?.map((g) => g.value), breakdownGroups("collection-year", answer.dataAsOf));
 });
 
@@ -181,15 +179,15 @@ test("excluding something a hospital doesn't record gives an upper limit", async
   assert.deepEqual(await limit(ask({ has: [cancer], lacks: [dx("24700007")] }), ["lacks[0].codes"]), await truth(`contents = 'PL' AND ${has("CANCER NOS")}`));
 });
 
-test("a tube that was split counts while some of it is in stock", { todo: "every split tube is left out" }, async () => {
-  assert.equal((await counts(ask({}, { types: [wholeBlood] })))[2], (await truth("contents = 'WB'"))[2]);
+test("a tube that was split counts while some of it is in stock", async () => {
+  assert.deepEqual(await counts(ask({}, { types: [wholeBlood] })), await truth("contents = 'WB'"));
 });
 
-test("two different specimen groups need two specimens", { todo: "one tube can fill both" }, async () => {
+test("two different specimen groups need two specimens", async () => {
   const fluid = { types: [snomed("258450006")] };
-  // Not the same group twice, which means the same as once. These differ, and one tube fits both.
+  // One tube fits both.
   const [patients] = await counts(ask({}, fluid, { ...fluid, minVolumeMl: 1 }));
-  assert.equal(patients, (await truth("contents = 'CSF' AND person IN (SELECT person FROM tube WHERE contents = 'CSF' GROUP BY 1 HAVING count(*) >= 2)"))[0]);
+  assert.equal(patients, (await truth("contents = 'CSF' AND person IN (SELECT person FROM tube WHERE contents = 'CSF' AND in_stock = 1 GROUP BY 1 HAVING count(*) >= 2 AND max(ml) >= 1)"))[0]);
 });
 
 // The question format can't say this yet. Write the test when it can.

@@ -73,16 +73,12 @@ differ by study or form.
 **Counts are differentially private.** A minimum count alone fails: asking two overlapping questions
 and subtracting gave us 21 of 29 hidden counts. Now each count gets two-sided geometric noise, sized so
 that one patient's presence hardly changes the odds of any answer, and is then rounded. Hiding small groups
-looks only at the noisy count, so a true zero also reads as "too few". One patient adds at most
-`maxSpecimensPerPatient` to a specimen count, because the noise must cover the most they could add.
-At `epsilon` 0.5, 95 in 100 patient counts are within 6 before rounding.
+looks only at the noisy count, so a true zero also reads as "too few". At `epsilon` 0.5, 95 in 100 patient counts are within 6 before rounding.
 
 - *Same question, same noise.* The noise is keyed by a site secret, the question and the build of the
   data, so repeating or reordering a question gives nothing new.
-- *An answer is three counts*, so it costs three times `epsilon`: 1.5 at the demo setting. With several specimen
-  groups, such as before and after, it also has the available specimens in each. All groups together are one more release, 2 in total,
-  because a patient's share of the cap is split between them. So with two groups, one patient counts for at most half the cap in each.
-  If every group asks for specimens in stock, matching and available specimens are the same count and are released once.
+- *An answer is one count.* Specimens are the patients times the tubes the question needs from each, so they need no noise of
+  their own and cost nothing. An answer costs one `epsilon`, down from up to four when it also counted every matching tube.
 - *The guarantee holds up to a total.* `budget` caps what one build of the data can give away, over all
   questioners. Without it, noise only slows an attacker: averaging many overlapping questions
   recovered a hidden count 7% of the time with 2 questions, 23% with 20 and 78% with 400. Guessing gets 10%.
@@ -131,13 +127,20 @@ out, or looks for the closest wider code it records, and says how many it has at
 **Failures carry no detail.** Database errors can quote patient values. The
 detail stays in the site's log.
 
-**Matching is not the same as being in stock.** A patient can match a before-and-after question with a tube that
-has since been used up. `availableNow` on a specimen group asks for tubes in stock, so with it on every group the
-patient count means complete sets. Stock is as fresh as the hospital's last data load, so an order still needs a check.
+**Only what fits the request is available.** A buyer wants to know what they can order. So a hospital counts the patients who
+have enough tubes in stock for everything asked, and the specimens are the tubes those patients would give. It doesn't
+say how many more it holds.
 
-**Amounts can be per patient.** A study needs 5 mL or three draws from one person, not from one tube. So
-a specimen group can ask what a patient's matching specimens come to together. It decides who matches from their own
-records only, so noise and budget stay the same. A draw is a collection day, because tubes from one visit share it.
+- *In stock* means something is left, as of the hospital's last data load, so an order still needs a check. A tube that was split counts
+  while some of it is left, and each aliquot is a tube of its own.
+- *One tube fills one place.* Every specimen group needs tubes of its own, `tubes` from each patient and one unless the question says more. The runner
+  checks that all groups can be filled at once with Hall's theorem: for every choice of groups, the tubes that fit any of them must be
+  at least as many as those groups need together. With at most four groups, that is 15 comparisons per patient.
+- *A draw is a collection day*, because tubes from one visit share it, and a serial study needs a tube from each. So `minDraws` 3 needs three tubes.
+- *A total volume is a condition, not an amount to order.* `minTotalVolumeMl` 5 finds patients whose tubes hold 5 mL together. That can take one tube or
+  twenty, so the answer has patients and no number of specimens. The question alone decides that.
+- *Draws and total volume are checked per group.* Two overlapping groups can both rely on the same tube for their days or their volume.
+  Only the number of tubes is checked over all groups. Groups before and after an event never overlap, so there it makes no difference.
 
 **"Before and after"** an event means the same patient has a specimen on each
 side of the first one on record. Same-day collections count as neither.

@@ -10,16 +10,10 @@ const Count = z.int().nonnegative().multipleOf(10);
 
 /** What a hospital releases about the patients and specimens that fit. */
 const Counts = z.strictObject({
+  /** Patients who can give everything the question asks for. */
   patients: Count.min(SMALLEST_COUNT),
-  specimens: Count,
-  /** null means too few to show. */
-  availableSpecimens: Count.nullable(),
-  /**
-   * Available specimens in each of the question's specimen groups, in its order. A specimen that fits two
-   * groups counts in both, and each has its own noise, so they don't add up to the count above. null means
-   * too few to show. Answers saved by an earlier version don't have it.
-   */
-  availableByGroup: z.array(Count.nullable()).min(1).max(4).optional(),
+  /** What they can give together: tubesPerPatient of the question, times the patients. null if that is. */
+  specimens: Count.nullable(),
   dataAsOf: z.iso.date(),
   /**
    * Only if the question asked for one: every group breakdownGroups lists, in that order. null means the site
@@ -58,7 +52,7 @@ export const SiteAnswer = z.discriminatedUnion("status", [
   /**
    * The hospital can't check every condition. Which ones is decided by its vocabulary and settings alone, never by
    * its patients. upTo is the answer to the same question without those conditions, or with a wider code, so the
-   * true number is about that at most: like every count it is noisy, rounded and capped per patient. There is no
+   * true number is about that at most: like every count it is noisy and rounded. There is no
    * breakdown, because a patient counts in only a few groups and a wider question could move them out of one.
    * null means that what is left would be about other people altogether.
    */
@@ -93,7 +87,7 @@ export interface QueryResult {
    * count can't be worked out from it. Upper limits from indeterminate sites are left out. Patients seen at two sites count twice,
    * so show it as "up to".
    */
-  total: { patientsUpTo: number; specimens: number; sitesCounted: number; sitesAsked: number };
+  total: { patientsUpTo: number; /** null if a site's is. */ specimens: number | null; sitesCounted: number; sitesAsked: number };
 }
 
 /**
@@ -121,7 +115,7 @@ export function summarize(id: string, sites: SiteResult[]): QueryResult {
     sites,
     total: {
       patientsUpTo: counted.reduce((n, s) => n + s.patients, 0),
-      specimens: counted.reduce((n, s) => n + s.specimens, 0),
+      specimens: counted.reduce<number | null>((n, s) => (n === null || s.specimens === null ? null : n + s.specimens), 0),
       sitesCounted: counted.length,
       sitesAsked: sites.length,
     },
