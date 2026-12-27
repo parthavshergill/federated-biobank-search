@@ -10,6 +10,7 @@ function Item({ now, title, children }: { now: boolean; title: string; children?
 
 function Step({ part, live, people }: { part: Entry["steps"][number]; live: boolean; people: boolean }): ReactNode {
   if (part.type === "reasoning") return part.text.trim() && <li className="thought"><p>{part.text.trim()}</p></li>;
+  if (part.type === "tool-find_literature" && part.state === "input-available") return live && <Item now title="Searching PubMed" />;
   if (!("output" in part) || !part.output) return null;
   if (part.type === "tool-find_literature") {
     const { output } = part, { state, terms } = output;
@@ -31,11 +32,12 @@ function Step({ part, live, people }: { part: Entry["steps"][number]; live: bool
   );
 }
 
-/** What is happening while no tool runs. */
-function next({ steps, asked }: Entry): string | undefined {
-  const last = steps.findLast((p) => p.type === "reasoning" || "output" in p);
-  if (last && "output" in last && (last.state !== "output-available" || last.preliminary)) return undefined;
-  return asked.length > 0 ? "Writing the answer" : last?.type === "tool-find_literature" ? "Planning the study" : "Thinking";
+/** What is happening while no step shows it. */
+function next({ steps, asked, literature }: Entry): string | undefined {
+  const running = steps.some((p) => (p.type === "tool-find_literature" && p.state === "input-available")
+    || ("output" in p && p.output && p.state === "output-available" && p.preliminary));
+  if (running) return undefined;
+  return asked.length > 0 ? "Writing the answer" : literature ? "Planning the study" : "Thinking";
 }
 
 /** The assistant's work: open while it goes on, one line once the answer is there. */
