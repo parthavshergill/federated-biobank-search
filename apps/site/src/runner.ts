@@ -106,12 +106,16 @@ function compile(query: Query, { maxPerPatient, notOffered }: Rules): Compiled {
     // A tube that was split is history; only its aliquots can still be requested.
     tests.push(`s.specimen_id NOT IN (
           SELECT parent_specimen_id FROM specimen_inventory WHERE parent_specimen_id IS NOT NULL)`);
+    // What a patient's specimens have to come to together, once everything above has picked them. Rounded, or 0.1 mL fifty times falls short of 5.
+    const together: string[] = [];
+    if (group.minTotalVolumeMl !== undefined) together.push(`round(sum(inv.volume_ml) OVER (PARTITION BY s.person_id), 6) >= ${bind(group.minTotalVolumeMl)}`);
+    if (group.minDraws !== undefined) together.push(`count(DISTINCT s.specimen_date) OVER (PARTITION BY s.person_id) >= ${bind(group.minDraws)}`);
     parts.push({ name: `group_${i}`, sql: `
       SELECT s.person_id, s.specimen_id, inv.is_available
       FROM specimen s
       JOIN cohort USING (person_id) ${eventJoin}
       JOIN specimen_inventory inv USING (specimen_id)
-      WHERE ${tests.join("\n        AND ")}` });
+      WHERE ${tests.join("\n        AND ")}${together.length > 0 ? `\n      QUALIFY ${together.join("\n        AND ")}` : ""}` });
     return `group_${i}`;
   });
   parts.push({ name: "matched", sql: groups.map((g) => `SELECT DISTINCT person_id FROM ${g}`).join("\nINTERSECT\n") });

@@ -49,7 +49,7 @@ way that hospital's systems would.
 
 `packages/contracts/src/query.ts` defines it. Every question says what the specimens are for. Patients: sex, and any diagnosis, treatment, procedure,
 measurement or observation they have or lack. Specimens: type, body site, before or after any such event,
-age at collection, volume, handling, analyses already done, and in stock now. A question can
+age at collection, volume per tube or in total per patient, separate draws, handling, analyses already done, and in stock now. A question can
 also ask for one breakdown of the patient count: by specimen type, collection year, age or sex. To add a disease, drug or test, add it to
 `apps/site/schema/vocabulary.sql` and `apps/search/src/vocabulary.ts`. No code changes.
 

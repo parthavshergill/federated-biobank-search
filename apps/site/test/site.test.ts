@@ -236,6 +236,24 @@ test("available now needs every group in stock, and each group is counted on its
   assert.deepEqual((await run(inStock, 4)).byGroup, [2, 1]);
 });
 
+test("a patient's specimens can add up to a volume, or to separate days", async () => {
+  const { db, count, patients } = await openSite([
+    { id: 1, person: 1, ml: 1 }, { id: 2, person: 1, ml: 1 }, { id: 3, person: 1, ml: 1, on: "2020-02-01", available: false }, { id: 4, person: 1, on: "2020-03-01" },
+    { id: 5, person: 2, ml: 2 }, { id: 6, person: 2, ml: 5, type: serum.code },
+    { id: 7, person: 3 },
+  ]);
+  assert.deepEqual(await count(ask({ minTotalVolumeMl: 2 })), [2, 4, 4]); // the first patient has 4, capped at 3
+  assert.equal(await patients(ask({ minTotalVolumeMl: 5 })), 0); // serum doesn't add to plasma
+  assert.equal(await patients(ask({ minTotalVolumeMl: 2, minVolumeMl: 2 })), 1);
+  assert.deepEqual([await patients(ask({ minDraws: 3 })), await patients(ask({ minDraws: 4 })), await patients(ask({ minDraws: 3, availableNow: true }))], [1, 0, 0]);
+  const drops = await openSite(Array.from({ length: 50 }, (_, i) => ({ id: i + 1, person: 1, ml: 0.1 })));
+  assert.equal(await drops.patients(ask({ minTotalVolumeMl: 5 })), 1);
+  // Traced in steps, it is the same.
+  const query = ask({ minTotalVolumeMl: 2, minDraws: 2 });
+  assert.deepEqual(await runQueryInSteps(db, query, { maxPerPatient: 3, notOffered: [] }, tracer(() => 0).step), await runQuery(db, query, { maxPerPatient: 3, notOffered: [] }));
+  assert.equal(await patients(query), 1);
+});
+
 test("counts per group follow the group, not its place, and a repeated group changes nothing", async () => {
   const { db } = await openSite([]);
   await db.run(`

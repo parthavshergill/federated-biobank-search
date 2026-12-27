@@ -57,6 +57,7 @@ test("an answer cannot carry anything beyond counts", () => {
 test("missing capabilities depend on what the question needs", () => {
   assert.deepEqual(missingCapabilities(query, ["diagnosis", "specimen-type", "specimen-date"]), ["treatment"]);
   assert.deepEqual(missingCapabilities({ version: 3, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma] }] }, ["specimen-type"]), []);
+  assert.deepEqual(missingCapabilities({ version: 3, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma], minTotalVolumeMl: 5, minDraws: 3 }] }, ["specimen-type"]), ["specimen-date", "volume"]);
   const handled: Query = { version: 3, intendedUse: ["academic-research"], sex: "male", specimenGroups: [{ types: [plasma], minVolumeMl: 1, maxFreezeThawCycles: 0, analyses: ["proteomics"] }] };
   assert.deepEqual(missingCapabilities(handled, ["specimen-type", "volume"]), ["sex", "freeze-thaw-cycles", "analyses"]);
 });

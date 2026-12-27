@@ -121,6 +121,10 @@ detail stays in the site's log.
 has since been used up. `availableNow` on a specimen group asks for tubes in stock, so with it on every group the
 patient count means complete sets. Stock is as fresh as the hospital's last data load, so an order still needs a check.
 
+**Amounts can be per patient.** A study needs 5 mL or three draws from one person, not from one tube. So
+a specimen group can ask what a patient's matching specimens come to together. It decides who matches from their own
+records only, so noise and budget stay the same. A draw is a collection day, because tubes from one visit share it.
+
 **"Before and after"** an event means the same patient has a specimen on each
 side of the first one on record. Same-day collections count as neither.
 
