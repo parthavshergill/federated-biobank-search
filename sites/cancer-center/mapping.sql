@@ -18,7 +18,7 @@ INSERT INTO observation
 CREATE TEMP TABLE tumors AS
   SELECT r.*, row_number() OVER (ORDER BY person_id, date_dx) AS id, person_id, CASE WHEN behavior = '2' THEN concept_for('SNOMED', '109889007') ELSE coalesce(concept_for('SNOMED', k.snomed), m.concept_id) END AS concept_id
   FROM native('registry') r JOIN people USING (mrn)
-  LEFT JOIN (VALUES ('C34', '8041', '254632001'), ('C34', '8140', '254626006'), ('C50', '8500', '408643008'), ('C42', '9861', '91861009'), ('C42', '9732', '109989006'), ('C44', '8720', '93655004'),
+  LEFT JOIN (VALUES ('C34', '8041', '254632001'), ('C56', '8441', '1259384008'), ('C34', '8140', '254626006'), ('C50', '8500', '408643008'), ('C42', '9861', '91861009'), ('C42', '9732', '109989006'), ('C44', '8720', '93655004'),
              ('C64', '8312', '702391001'), ('C10', '8070', '716659002'), ('C77', '9650', '118599009'), ('C77', '9680', '109969005'), ('C77', '9690', '308121000'),
              ('C77', '9673', '443487006'), ('C42', '9823', '92814006'), ('C42', '9811', '91857003'), ('C42', '9875', '92818009'), ('C42', '9989', '109995007'),
              ('C41', '9180', '307576001'), ('C38', '9050', '109378008'), ('C71', '9440', '393563007'), ('C74', '9500', '432328008'), ('C44', '8247', '253001006'),
@@ -77,7 +77,7 @@ INSERT INTO measurement
 INSERT INTO measurement
   SELECT -2000000000 - row_number() OVER (ORDER BY person_id, loinc), person_id, concept_for('LOINC', loinc), day(date_reported), NULL, concept_for('LOINC', CASE result WHEN 'DETECTED' THEN 'LA6576-8' WHEN 'NOT DETECTED' THEN 'LA6577-6' END)
   FROM native('molecular') JOIN people USING (mrn)
-  JOIN (VALUES ('EGFR MUT', '21665-5'), ('KRAS MUT', '21702-6'), ('ALK FISH', '78205-2'), ('ROS1 MUT', '102038-7'), ('BRAF V600E', '58415-1'), ('BRCA1 MUT', '21636-6'),
+  JOIN (VALUES ('FLT3 D835', '92843-2'), ('IDH1 MUT', '100022-3'), ('IDH2 MUT', '100023-1'), ('P16 IHC', '49556-4'), ('ABL1 KD MUT', '55135-8'), ('EGFR MUT', '21665-5'), ('KRAS MUT', '21702-6'), ('ALK FISH', '78205-2'), ('ROS1 MUT', '102038-7'), ('BRAF V600E', '58415-1'), ('BRCA1 MUT', '21636-6'),
                ('BRCA2 MUT', '38530-2'), ('PIK3CA MUT', '60033-8'), ('TP53 MUT', '21739-8'), ('PD-L1 IHC', '83052-1'), ('MSI IHC', '62862-8'), ('HER2 TISSUE IHC', '18474-7')) t(test, loinc) USING (test);
 
 -- UDF_101 holds the MRN at this site, UDF_102 the hours from collection to freezer, UDF_103 the tube and UDF_104 tumor or normal.

@@ -28,7 +28,8 @@ CREATE TABLE warehouse_procedure AS SELECT 500000 + i AS person_id, cpt, on_date
 CREATE TABLE warehouse_lab AS
   SELECT 500000 + i AS person_id, n.test_name, value::VARCHAR AS result, on_date AS resulted_on
   FROM lab JOIN (VALUES ('4548-4', 'HGB A1C'), ('13457-7', 'LDL CALC'), ('98979-8', 'EGFR CKD-EPI'), ('2857-1', 'PSA TOTAL'), ('1988-5', 'CRP'),
-                        ('33762-6', 'NT-PROBNP'), ('3016-3', 'TSH'), ('1742-6', 'ALT'),
+                        ('33762-6', 'NT-PROBNP'), ('3016-3', 'TSH'), ('1742-6', 'ALT'), ('5385-0', 'TRAB'), ('31017-7', 'TTG IGA'), ('72260-3', 'CSF PTAU181'), ('103675-5', 'PTAU181 PLASMA'), ('104663-0', 'PTAU217'), ('2742-5', 'ACE'), ('2890-2', 'UPCR'),
+               ('3209-4', 'FACTOR VIII'),
                ('2571-8', 'TRIG'), ('2085-9', 'HDL'), ('2093-3', 'CHOL'), ('10835-7', 'LP(A)'), ('1558-6', 'GLUC FAST'), ('1986-9', 'C-PEPTIDE'), ('10230-1', 'LVEF'),
                ('89579-7', 'HS-TNI'), ('48065-7', 'D-DIMER'), ('3084-1', 'URIC ACID'), ('2986-8', 'TESTO'), ('2243-4', 'E2'), ('10501-5', 'LH'), ('15067-2', 'FSH'), ('19080-1', 'HCG'),
                ('3024-7', 'FT4'), ('2143-6', 'CORTISOL'), ('2731-8', 'PTH'), ('17861-6', 'CALCIUM'), ('1989-3', 'VIT D'), ('2132-9', 'B12'), ('2160-0', 'CREAT'), ('9318-7', 'UACR'),
@@ -39,13 +40,16 @@ CREATE TABLE warehouse_lab AS
                ('2039-6', 'CEA'), ('24108-3', 'CA 19-9'), ('10334-1', 'CA 125'), ('6875-9', 'CA 15-3'), ('9811-1', 'CGA'), ('101281-4', 'NFL'), ('30160-6', 'CSF TAU'),
                ('33203-1', 'CSF AB42'), ('19868-9', 'FVC'), ('39156-5', 'BMI'), ('8480-6', 'SBP'), ('8462-4', 'DBP')) n(loinc, test_name) USING (loinc)
   UNION ALL
-  SELECT 500000 + i, test_name, CASE WHEN rnd(i, marker) < positive THEN 'Positive' ELSE 'Negative' END, (dx_date + days(7))::DATE
-  FROM p, (VALUES ('ER IHC', 'er', 0.78), ('PR IHC', 'pr', 0.65), ('HER2 IHC', 'her2', 0.15)) m(test_name, marker, positive) WHERE diagnosis = 'breast-cancer'
-  UNION ALL
   SELECT 500000 + i, test_name, CASE WHEN is_positive THEN 'Positive' ELSE 'Negative' END, on_date
-  FROM marker JOIN (VALUES ('21665-5', 'EGFR MUT'), ('21702-6', 'KRAS MUT'), ('78205-2', 'ALK FISH'), ('102038-7', 'ROS1 MUT'), ('58415-1', 'BRAF V600E'), ('21636-6', 'BRCA1 MUT'),
+  FROM marker JOIN (VALUES ('16112-5', 'ER IHC'), ('16113-3', 'PR IHC'), ('85319-2', 'HER2 IHC'), ('92843-2', 'FLT3 D835'), ('100022-3', 'IDH1 MUT'), ('100023-1', 'IDH2 MUT'), ('49556-4', 'P16 IHC'),
+               ('8093-7', 'SSA AB'), ('43625-3', 'ACHR AB'), ('21619-2', 'APOE MUT'), ('48174-7', 'MTB NAA'), ('104715-8', 'HCV RNA'), ('3206-0', 'FVIII INHIBITOR'), ('4821-5', 'HLA-B27'),
+               ('55135-8', 'ABL1 KD MUT'), ('21654-9', 'CFTR MUT'),
+               ('21665-5', 'EGFR MUT'), ('21702-6', 'KRAS MUT'), ('78205-2', 'ALK FISH'), ('102038-7', 'ROS1 MUT'), ('58415-1', 'BRAF V600E'), ('21636-6', 'BRCA1 MUT'),
                ('38530-2', 'BRCA2 MUT'), ('60033-8', 'PIK3CA MUT'), ('21739-8', 'TP53 MUT'), ('83052-1', 'PD-L1 IHC'), ('62862-8', 'MSI IHC'), ('18474-7', 'HER2 TISSUE IHC'),
                ('8061-4', 'ANA'), ('5196-1', 'HBSAG'), ('94500-6', 'SARS-COV-2 PCR')) n(loinc, test_name) USING (loinc);
+-- What people said about smoking, for seven in ten.
+CREATE TABLE warehouse_social AS
+  SELECT 500000 + i AS person_id, CASE WHEN is_smoker THEN 'Current' WHEN rnd(i, 'smoked') < 0.2 THEN 'Former' ELSE 'Never' END AS tobacco, dx_date AS asked_on FROM p WHERE rnd(i, 'social') < 0.7 AND dx_date - birth_date > 15 * 365;
 -- The oncology clinic keeps its own log of treatment: one row for each line of therapy, with what the scans showed.
 CREATE TABLE warehouse_oncology AS
   SELECT 500000 + i AS person_id, line AS line_no, t.on_date AS started_on, r.outcome AS best_response, r.seen_on AS responded_on, x.seen_on AS progressed_on
@@ -99,13 +103,13 @@ CREATE TABLE tube AS
   FROM p JOIN disease_material USING (diagnosis)
   JOIN (VALUES ('tissue', 'FFPE Block'), ('stool', 'Stool'), ('urine', 'Urine'), ('csf', 'CSF'), ('synovial fluid', 'Synovial Fluid'), ('swab', 'NP Swab'), ('marrow', 'Bone Marrow'), ('saliva', 'Saliva'),
                ('cord blood', 'Cord Blood'), ('sputum', 'Sputum'), ('lavage', 'BAL'), ('breast milk', 'Breast Milk'), ('amniotic fluid', 'Amniotic Fluid'), ('placenta', 'Placenta'),
-               ('pleural fluid', 'Pleural Fluid'), ('ascites', 'Ascites'), ('semen', 'Semen'), ('aqueous humor', 'Aqueous Humor'), ('nasal swab', 'Nasal Swab'),
+               ('pleural fluid', 'Pleural Fluid'), ('ascites', 'Ascites'), ('semen', 'Semen'), ('aqueous humor', 'Aqueous Humor'), ('vitreous', 'Vitreous'), ('tears', 'Tears'), ('dried blood', 'Dried Blood Spot'), ('hair', 'Hair'), ('nasal swab', 'Nasal Swab'),
                ('vaginal swab', 'Vaginal Swab')) m(material, class) USING (material)
   WHERE (is_female OR material NOT IN ('vaginal swab', 'breast milk')) AND rnd(i, 'collects' || material) < CASE WHEN diagnosis = 'healthy-donor' THEN 0.2 ELSE 0.5 END AND dx_date < DATE '2026-09-01'
   UNION ALL -- some operations also give frozen tissue, or healthy tissue from beside the tumor
   SELECT i, 1, extra.a, NULL, class, organ, (dx_date + days(rnd(i, 'extra') * 60))::DATE, NULL
   FROM p JOIN disease_material USING (diagnosis), (VALUES (30, 'Frozen Tissue', 0.3), (31, 'FFPE Block', 0.35), (32, 'Frozen Tissue', 0.12)) extra(a, class, share)
-  WHERE material = 'tissue' AND rnd(i, 'collectstissue') < 0.5 AND (extra.a = 30 OR is_cancer) AND rnd(i, 'also' || extra.a) < share AND dx_date < DATE '2026-09-01';
+  WHERE material = 'tissue' AND rnd(i, 'collectstissue') < 0.5 AND (extra.a = 30 OR is_cancer OR diagnosis IN ('uterine-fibroids', 'crohns-disease', 'ulcerative-colitis', 'psoriasis')) AND rnd(i, 'also' || extra.a) < share AND dx_date < DATE '2026-09-01';
 CREATE TABLE lims_specimen AS
   SELECT 'BB' || i || '-' || d || CASE WHEN a > 0 THEN '-' || a ELSE '' END AS label, 'BB' || i AS participant, parent_label,
          specimen_class, organ, drawn AS collected_on,
@@ -124,5 +128,5 @@ CREATE TABLE lims_assay AS
   USING (specimen_class) WHERE rnd(label, assay) < share;
 
 CREATE TABLE exports AS SELECT t AS table_name, t || '.parquet' AS file_name FROM (VALUES
-  ('warehouse_person'), ('warehouse_condition'), ('warehouse_medication'), ('warehouse_procedure'), ('warehouse_lab'), ('warehouse_staging'), ('warehouse_oncology'),
+  ('warehouse_person'), ('warehouse_condition'), ('warehouse_medication'), ('warehouse_procedure'), ('warehouse_lab'), ('warehouse_staging'), ('warehouse_oncology'), ('warehouse_social'),
   ('lims_participant'), ('lims_specimen'), ('lims_assay')) e(t);

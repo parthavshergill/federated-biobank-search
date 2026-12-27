@@ -45,7 +45,7 @@ test("the pipeline removes identity and withdrawn consent, and a running site fo
   for (const table of ["condition_occurrence", "drug_exposure", "procedure_occurrence", "measurement"]) {
     assert.deepEqual(await rows(paths.storePath, `SELECT count(*) > 0 AND count(DISTINCT person_id) > 0 FROM ${table} SEMI JOIN person USING (person_id)`), [[true]], table);
   }
-  assert.deepEqual(await rows(paths.storePath, "SELECT max(donor_age), count(*) FILTER (donor_age IS NULL)::INT FROM specimen_inventory"), [[90, 0]]);
+  assert.deepEqual(await rows(paths.storePath, "SELECT max(donor_age), count(*) FILTER (donor_age IS NULL) BETWEEN 1 AND count(*) * 0.05 FROM specimen_inventory"), [[90, true]], "2% of patients gave only a birth year, so their age is unknown and not 90");
   assert.deepEqual(await rows(paths.linkPath, "SELECT min(days_back) >= 1 AND max(days_back) <= 365 AND count(DISTINCT days_back) > 100 FROM person"), [[true]]);
 
   const query: Query = {

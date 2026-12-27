@@ -10,7 +10,7 @@ CREATE MACRO compact(d) AS strftime(d, '%Y%m%d');
 -- is in situ, 3 is malignant. The registry knows about cancer and its treatment, and nothing else about the patient.
 CREATE TABLE histology AS FROM (VALUES
   ('small-cell-lung-cancer', '8041', NULL), ('acute-myeloid-leukemia', '9861', 'C421'), ('multiple-myeloma', '9732', 'C421'),
-  ('melanoma', '8720', 'C449'), ('brain-cancer', '9400', NULL), ('ovarian-cancer', '8461', NULL),
+  ('melanoma', '8720', 'C449'), ('brain-cancer', '9400', NULL), ('ovarian-cancer', '8380', NULL), ('serous-ovarian-cancer', '8441', NULL),
   ('bladder-cancer', '8120', NULL), ('kidney-cancer', '8312', NULL), ('liver-cancer', '8170', NULL), ('bile-duct-cancer', '8160', NULL), ('stomach-cancer', '8140', NULL),
   ('head-neck-cancer', '8070', NULL), ('thyroid-cancer', '8260', NULL), ('cervical-cancer', '8070', NULL), ('endometrial-cancer', '8380', NULL),
   ('testicular-cancer', '9061', NULL), ('hodgkin-lymphoma', '9650', 'C779'), ('diffuse-large-b-cell-lymphoma', '9680', 'C779'), ('follicular-lymphoma', '9690', 'C779'),
@@ -18,7 +18,7 @@ CREATE TABLE histology AS FROM (VALUES
   ('chronic-myeloid-leukemia', '9875', 'C421'), ('myelodysplastic-syndrome', '9989', 'C421'), ('soft-tissue-sarcoma', '8890', NULL), ('osteosarcoma', '9180', NULL),
   ('mesothelioma', '9050', 'C384'), ('glioblastoma', '9440', NULL), ('neuroblastoma', '9500', NULL), ('merkel-cell-carcinoma', '8247', 'C449'), ('gist', '8936', 'C169')) h(diagnosis, code, topography);
 -- Summary of a tumor marker: 1 positive, 0 negative, 9 unknown.
-CREATE MACRO marker(i, name, positive) AS CASE WHEN rnd(i, name) < positive THEN '1' WHEN rnd(i, name) < 0.94 THEN '0' ELSE '9' END;
+CREATE MACRO summary(p, test) AS (SELECT CASE WHEN bool_or(is_positive) THEN '1' WHEN count(*) > 0 THEN '0' ELSE '9' END FROM marker WHERE marker.i = p AND loinc = test);
 CREATE TABLE registry AS
   SELECT mrn(p.i) AS mrn, coalesce(h.topography, rpad(replace(icd10cm, '.', '')[:4], 4, '9')) AS topography,
          CASE WHEN p.diagnosis = 'breast-cancer' THEN CASE WHEN rnd(p.i, 'lobular') < 0.2 THEN '8520' ELSE '8500' END WHEN p.diagnosis = 'lung-cancer' THEN CASE WHEN rnd(p.i, 'cell type') < 0.3 THEN '8070' WHEN rnd(p.i, 'cell type') < 0.42 THEN '8046' ELSE '8140' END ELSE coalesce(h.code, '8140') END AS histology,
@@ -28,16 +28,16 @@ CREATE TABLE registry AS
          CASE WHEN p.diagnosis = 'breast-cancer' AND rnd(p.i, 'insitu') < 0.16 THEN '0' WHEN tumor_stage.i IS NULL THEN '8' WHEN rnd(p.i, 'unstaged') < 0.06 THEN '9' ELSE stage::VARCHAR END AS stage_group,
          CASE WHEN mets.on_date = dx_date THEN '1' ELSE '0' END AS mets_at_dx,
          CASE WHEN mets.on_date > dx_date THEN left(compact(mets.on_date), CASE WHEN rnd(p.i, 'noday') < 0.1 THEN 6 ELSE 8 END) END AS date_distant_recurrence, -- day unknown
-         CASE WHEN p.diagnosis = 'breast-cancer' THEN marker(p.i, 'er', 0.7) END AS er_summary,
-         CASE WHEN p.diagnosis = 'breast-cancer' THEN marker(p.i, 'pr', 0.6) END AS pr_summary,
-         CASE WHEN p.diagnosis = 'breast-cancer' THEN marker(p.i, 'her2', 0.16) END AS her2_summary,
+         CASE WHEN p.diagnosis = 'breast-cancer' THEN summary(p.i, '16112-5') END AS er_summary,
+         CASE WHEN p.diagnosis = 'breast-cancer' THEN summary(p.i, '16113-3') END AS pr_summary,
+         CASE WHEN p.diagnosis = 'breast-cancer' THEN summary(p.i, '85319-2') END AS her2_summary,
          CASE WHEN proc.i IS NULL OR proc.cpt LIKE '382%' THEN '00' WHEN p.diagnosis = 'breast-cancer' AND proc.cpt = '19303' THEN '41' ELSE coalesce(op.code, '30') END AS surgery_code,
          CASE WHEN proc.cpt LIKE '382%' THEN '10' ELSE '00' END AS transplant_code, compact(proc.on_date) AS date_surgery,
          compact(radiation.on_date) AS date_radiation, compact(chemo.on_date) AS date_chemo, CASE WHEN death.i IS NULL THEN '1' ELSE '0' END AS vital_status, compact(death.died_on) AS date_of_death
   FROM p LEFT JOIN histology h ON h.diagnosis = p.diagnosis LEFT JOIN mets ON mets.i = p.i LEFT JOIN tumor_stage ON tumor_stage.i = p.i
     -- Only the first operation is on file.
     LEFT JOIN (SELECT i, diagnosis, arg_min(cpt, on_date) AS cpt, min(on_date) AS on_date FROM procedure WHERE cpt NOT IN ('77427', '96413', '45378') GROUP BY ALL) proc ON proc.i = p.i AND proc.diagnosis = p.diagnosis
-    LEFT JOIN (VALUES ('breast-cancer', '19301', '22'), ('prostate-cancer', '55866', '50'), ('ovarian-cancer', '58661', '25'), ('endometrial-cancer', '58150', '40'),
+    LEFT JOIN (VALUES ('breast-cancer', '19301', '22'), ('prostate-cancer', '55866', '50'), ('ovarian-cancer', '58661', '25'), ('serous-ovarian-cancer', '58661', '25'), ('endometrial-cancer', '58150', '40'),
       ('cervical-cancer', '58150', '40'), ('kidney-cancer', '50230', '40'), ('pancreatic-cancer', '48150', '40'), ('stomach-cancer', '43620', '40'),
       ('thyroid-cancer', '60240', '50')) op(diagnosis, cpt, code) ON op.diagnosis = p.diagnosis AND op.cpt = proc.cpt
     LEFT JOIN procedure radiation ON radiation.i = p.i AND radiation.diagnosis = p.diagnosis AND radiation.cpt = '77427'
@@ -52,7 +52,7 @@ CREATE TABLE treatment AS
 -- The molecular lab's reports, by the name of the test.
 CREATE TABLE molecular AS
   SELECT mrn(i) AS mrn, test, CASE WHEN is_positive THEN 'DETECTED' ELSE 'NOT DETECTED' END AS result, compact(on_date) AS date_reported
-  FROM marker JOIN (VALUES ('21665-5', 'EGFR MUT'), ('21702-6', 'KRAS MUT'), ('78205-2', 'ALK FISH'), ('102038-7', 'ROS1 MUT'), ('58415-1', 'BRAF V600E'), ('21636-6', 'BRCA1 MUT'),
+  FROM marker JOIN (VALUES ('92843-2', 'FLT3 D835'), ('100022-3', 'IDH1 MUT'), ('100023-1', 'IDH2 MUT'), ('49556-4', 'P16 IHC'), ('55135-8', 'ABL1 KD MUT'), ('21665-5', 'EGFR MUT'), ('21702-6', 'KRAS MUT'), ('78205-2', 'ALK FISH'), ('102038-7', 'ROS1 MUT'), ('58415-1', 'BRAF V600E'), ('21636-6', 'BRCA1 MUT'),
                ('38530-2', 'BRCA2 MUT'), ('60033-8', 'PIK3CA MUT'), ('21739-8', 'TP53 MUT'), ('83052-1', 'PD-L1 IHC'), ('62862-8', 'MSI IHC'), ('18474-7', 'HER2 TISSUE IHC')) n(loinc, test) USING (loinc);
 
 CREATE TABLE bsi_study AS FROM (VALUES

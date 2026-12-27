@@ -60,9 +60,9 @@ INSERT INTO store.specimen
   SELECT ns.specimen_id, np.person_id, s.specimen_concept_id, s.specimen_date - np.days_back, s.anatomic_site_concept_id
   FROM specimen s JOIN new_specimen ns ON ns.old_id = s.specimen_id JOIN new_person np ON np.old_id = s.person_id
   ORDER BY 1;
--- Birth dates stop here. Ages of 90 and over are grouped, because they are rare enough to identify someone.
+-- Birth dates stop here. Ages of 90 and over are grouped, because they are rare enough to identify someone. least() skips NULL, so an unknown age has to be kept unknown.
 INSERT INTO store.specimen_inventory
-  SELECT ns.specimen_id, parent.specimen_id, i.is_available, least(date_sub('year', p.birth_date, s.specimen_date), 90),
+  SELECT ns.specimen_id, parent.specimen_id, i.is_available, CASE WHEN p.birth_date IS NOT NULL THEN least(date_sub('year', p.birth_date, s.specimen_date), 90) END,
          i.volume_ml, i.freeze_thaw_cycles, i.hours_to_processing, i.tube_type, i.preservation, i.tissue_status
   FROM specimen_inventory i JOIN new_specimen ns ON ns.old_id = i.specimen_id
   JOIN specimen s ON s.specimen_id = i.specimen_id JOIN person p USING (person_id)

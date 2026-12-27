@@ -25,7 +25,7 @@ INSERT INTO drug_exposure
 INSERT INTO procedure_occurrence
   SELECT row_number() OVER (), person_id, concept_for('SNOMED', snomed), performed_on
   FROM native('warehouse_procedure')
-  JOIN (VALUES ('50360', '70536003'), ('33533', '232717009'), ('19303', '172043006'), ('44140', '23968004'), ('32480', '173171007'), ('38240', '234336002'), ('38241', '234336002'),
+  JOIN (VALUES ('50360', '70536003'), ('33533', '232717009'), ('19303', '172043006'), ('44140', '23968004'), ('32480', '173171007'), ('38240', '234336002'), ('38241', '234336002'), ('47000', '86259008'), ('50200', '7246002'), ('38228', '1156961008'), ('35301', '233296007'), ('49320', '73632009'),
                ('19301', '392021009'), ('44150', '26390003'), ('55866', '90470006'), ('58661', '83152002'), ('58150', '236886002'), ('50230', '108022006'), ('48150', '33149006'),
                ('43620', '53442002'), ('60240', '13619001'), ('77427', '1287742003'), ('47135', '18027006'), ('33945', '32413006'), ('32853', '88039007'), ('92928', '415070008'),
                ('93656', '18286008'), ('33208', '307280005'), ('27130', '52734007'), ('27447', '609588000'), ('90935', '302497006'), ('47562', '38102005'), ('59510', '11466000'),
@@ -36,7 +36,10 @@ INSERT INTO measurement
   SELECT row_number() OVER (), person_id, concept_for('LOINC', loinc), resulted_on, TRY_CAST(result AS DOUBLE),
          CASE result WHEN 'Positive' THEN concept_for('LOINC', 'LA6576-8') WHEN 'Negative' THEN concept_for('LOINC', 'LA6577-6') END
   FROM native('warehouse_lab')
-  JOIN (VALUES ('HGB A1C', '4548-4'), ('LDL CALC', '13457-7'), ('EGFR CKD-EPI', '98979-8'), ('PSA TOTAL', '2857-1'), ('CRP', '1988-5'), ('NT-PROBNP', '33762-6'), ('TSH', '3016-3'), ('ALT', '1742-6'),
+  JOIN (VALUES ('HGB A1C', '4548-4'), ('LDL CALC', '13457-7'), ('EGFR CKD-EPI', '98979-8'), ('PSA TOTAL', '2857-1'), ('CRP', '1988-5'), ('NT-PROBNP', '33762-6'), ('TSH', '3016-3'), ('ALT', '1742-6'), ('TRAB', '5385-0'), ('TTG IGA', '31017-7'), ('CSF PTAU181', '72260-3'), ('PTAU181 PLASMA', '103675-5'), ('PTAU217', '104663-0'), ('ACE', '2742-5'), ('UPCR', '2890-2'),
+               ('FACTOR VIII', '3209-4'), ('FLT3 D835', '92843-2'), ('IDH1 MUT', '100022-3'), ('IDH2 MUT', '100023-1'), ('P16 IHC', '49556-4'), ('SSA AB', '8093-7'), ('ACHR AB', '43625-3'),
+               ('APOE MUT', '21619-2'), ('MTB NAA', '48174-7'), ('HCV RNA', '104715-8'), ('FVIII INHIBITOR', '3206-0'), ('HLA-B27', '4821-5'), ('ABL1 KD MUT', '55135-8'), ('CFTR MUT', '21654-9'),
+               
                ('ER IHC', '16112-5'), ('PR IHC', '16113-3'), ('HER2 IHC', '85319-2'),
                ('TRIG', '2571-8'), ('HDL', '2085-9'), ('CHOL', '2093-3'), ('LP(A)', '10835-7'), ('GLUC FAST', '1558-6'), ('C-PEPTIDE', '1986-9'), ('LVEF', '10230-1'),
                ('HS-TNI', '89579-7'), ('D-DIMER', '48065-7'), ('URIC ACID', '3084-1'), ('TESTO', '2986-8'), ('E2', '2243-4'), ('LH', '10501-5'), ('FSH', '15067-2'), ('HCG', '19080-1'),
@@ -79,6 +82,8 @@ INSERT INTO observation
     JOIN (VALUES ('F17.2', '77176002'), ('Z87.891', '8517006'), ('Z34', '77386006'), ('Z78.0', '76498008'), ('Z80.3', '429740004')) t(code, snomed) ON starts_with(icd10cm, code)
     UNION ALL
     SELECT person_id, concept_for('SNOMED', '419099009'), death_date FROM native('warehouse_person') WHERE death_date IS NOT NULL
+    UNION ALL
+    SELECT person_id, concept_for('SNOMED', '266919005'), asked_on FROM native('warehouse_social') WHERE tobacco = 'Never'
     UNION ALL -- the oncology log: when each line of therapy started and how the tumor responded
     SELECT person_id, concept_for('SNOMED', ['708255002', '708256001', '708257005'][line_no]), started_on FROM native('warehouse_oncology')
     UNION ALL
@@ -93,11 +98,11 @@ INSERT INTO specimen (specimen_id, person_id, specimen_concept_id, specimen_date
                     ('Stool', '119339001'), ('Urine', '122575003'), ('CSF', '258450006'), ('Synovial Fluid', '119332005'), ('NP Swab', '258500001'),
                     ('Buffy Coat', '258587000'), ('RNA', '441673008'), ('Bone Marrow', '119359002'), ('Saliva', '119342007'),
                     ('PBMC', '404798000'), ('Cord Blood', '122556008'), ('Sputum', '119334006'), ('BAL', '258607008'), ('Breast Milk', '446676001'), ('Amniotic Fluid', '119373006'),
-               ('Placenta', '122736005'), ('Pleural Fluid', '418564007'), ('Ascites', '309201001'), ('Semen', '119347001'), ('Aqueous Humor', '258444001'), ('Nasal Swab', '697989009'),
+               ('Placenta', '122736005'), ('Pleural Fluid', '418564007'), ('Ascites', '309201001'), ('Semen', '119347001'), ('Aqueous Humor', '258444001'), ('Nasal Swab', '697989009'), ('Vitreous', '258438000'), ('Tears', '122594008'), ('Dried Blood Spot', '440500007'), ('Hair', '119326000'),
                ('Vaginal Swab', '258520000')) t(specimen_class, code)
     USING (specimen_class)
   LEFT JOIN (VALUES ('breast', '76752008'), ('lung', '39607008'), ('colon', '71854001'), ('prostate', '41216001'), ('kidney', '64033007'), ('heart', '80891009'),
-                    ('pancreas', '15776009'), ('ovary', '15497006'), ('skin', '39937001'), ('brain', '12738006'), ('liver', '10200004'),
+                    ('pancreas', '15776009'), ('ovary', '15497006'), ('skin', '39937001'), ('brain', '12738006'), ('liver', '10200004'), ('aorta', '15825003'), ('carotid artery', '69105007'),
                     ('bladder', '89837001'), ('stomach', '69695003'), ('esophagus', '32849002'), ('oropharynx', '31389004'), ('thyroid', '69748006'), ('cervix', '71252005'),
                ('uterus', '35039007'), ('rectum', '34402009'), ('testis', '40689003'), ('lymph node', '59441001'), ('muscle', '71616004'), ('bone', '272673000'),
                ('small intestine', '30315005'), ('placenta', '78067005'), ('nose', '45206002')) o(organ, code)

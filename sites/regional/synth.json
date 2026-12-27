@@ -1,5 +1,5 @@
 {
-  "patients": 145000,
+  "patients": 148000,
   "diagnoses": {
     "breast-cancer": 2, "ductal-breast-cancer": 3, "lung-cancer": 2, "small-cell-lung-cancer": 0.4, "colon-cancer": 2,
     "prostate-cancer": 2, "melanoma": 0.7, "type-1-diabetes": 1, "type-2-diabetes": 15, "hypertension": 20,
@@ -47,6 +47,8 @@
     "hearing-loss": 0.4, "periodontitis": 0.1, "down-syndrome": 0.04, "parkinsons-disease": 0.8,
     "multiple-sclerosis": 0.4, "crohns-disease": 0.5, "ulcerative-colitis": 0.6, "lupus": 0.3,
     "pancreatic-cancer": 0.3, "ovarian-cancer": 0.25, "multiple-myeloma": 0.25, "acute-myeloid-leukemia": 0.12,
-    "sickle-cell-disease": 0.15, "cystic-fibrosis": 0.06, "als": 0.06, "addison-disease": 0.05, "scleroderma": 0.06
+    "sickle-cell-disease": 0.15, "cystic-fibrosis": 0.06, "als": 0.06, "addison-disease": 0.05, "scleroderma": 0.06,
+    "serous-ovarian-cancer": 0.15, "hepatic-fibrosis": 0.15, "drug-liver-injury": 0.1, "muscle-pain": 0.5,
+    "stemi": 0.7, "pregnancy": 1.5
   }
 }

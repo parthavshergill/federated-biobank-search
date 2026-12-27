@@ -52,7 +52,7 @@ CREATE TABLE disease AS FROM (VALUES
   ('cystic-fibrosis',        '190905008', 'E84.0',   0.48,  0, 30, NULL),
   ('sickle-cell-disease',    '417357006', 'D57.1',   0.51,  0, 40, NULL),
   ('covid-19',               '840539006', 'U07.1',   0.52, 18, 92, NULL),
-  ('healthy-donor',          NULL,        NULL,      0.55, 18, 75, NULL),
+  ('healthy-donor',          NULL,        NULL,      0.55,  4, 75, NULL),
   ('bladder-cancer',                     '399326009', 'C67.9', 0.25, 45, 90, 'spreads'),
   ('kidney-cancer',                      '702391001', 'C64.9', 0.36, 40, 88, 'spreads'),
   ('liver-cancer',                       '109841003', 'C22.0', 0.27, 40, 85, 'spreads'),
@@ -275,7 +275,12 @@ CREATE TABLE disease AS FROM (VALUES
   ('fragile-x',                          '613003',    'Q99.2', 0.30, 1, 40, NULL),
   ('turner-syndrome',                    '38804009',  'Q96.9', 1.00, 0, 50, NULL),
   ('bronchopulmonary-dysplasia',         '67569000',  'P27.1', 0.44, 0, 1, NULL),
-  ('necrotizing-enterocolitis',          '2707005',   'P77.9', 0.46, 0, 1, NULL)
+  ('necrotizing-enterocolitis',          '2707005',   'P77.9', 0.46, 0, 1, NULL),
+  ('serous-ovarian-cancer',              '1259384008','C56.9', 1.00, 45, 85, 'spreads'),
+  ('hepatic-fibrosis',                   '62484002',  'K74.00', 0.45, 30, 80, NULL),
+  ('drug-liver-injury',                  '427399008', 'K71.9', 0.55, 25, 85, NULL),
+  ('muscle-pain',                        '68962001',  'M79.10', 0.60, 18, 85, NULL),
+  ('stemi',                              '401303003', 'I21.3', 0.30, 40, 90, NULL)
 ) d(diagnosis, snomed, icd10cm, female, age_from, age_to, cancer);
 
 -- What people often have as well, each decided on its own. The shares are made up, but follow
@@ -335,36 +340,37 @@ CREATE TABLE disease_also AS FROM (VALUES
   ('ulcerative-colitis', 'iron-deficiency', 0.15), ('lupus', 'sjogren', 0.10), ('copd', 'coronary-artery-disease', 0.20), ('covid-19', 'long-covid', 0.12), ('covid-19', 'pneumonia', 0.15),
   ('lung-cancer', 'coronary-artery-disease', 0.15), ('breast-cancer', 'osteoporosis', 0.12), ('breast-cancer', 'depression', 0.12), ('prostate-cancer', 'benign-prostate', 0.30),
   ('parkinsons-disease', 'dementia', 0.15), ('multiple-myeloma', 'anemia', 0.40), ('chronic-kidney-disease', 'anemia', 0.35), ('fatty-liver', 'steatohepatitis', 0.20),
-  ('psoriasis', 'psoriatic-arthritis', 0.20)
+  ('psoriasis', 'psoriatic-arthritis', 0.20),
+  ('fatty-liver', 'hepatic-fibrosis', 0.15), ('hepatitis-c', 'hepatic-fibrosis', 0.30), ('hepatitis-b', 'hepatic-fibrosis', 0.20), ('steatohepatitis', 'hepatic-fibrosis', 0.45), ('stemi', 'coronary-artery-disease', 0.80), ('stemi', 'hypertension', 0.50)
 ) a(diagnosis, other, share);
 
 -- share: how many of the patients get it.
 CREATE TABLE disease_drug AS FROM (VALUES
-  ('breast-cancer', 'trastuzumab', '224905', 0.18), ('ductal-breast-cancer', 'trastuzumab', '224905', 0.18),
+  ('breast-cancer', 'trastuzumab', '224905', 0.85), ('ductal-breast-cancer', 'trastuzumab', '224905', 0.85),
   ('lung-cancer', 'pembrolizumab', '1547545', 0.35),
   ('type-2-diabetes', 'metformin', '6809', 0.65), ('type-2-diabetes', 'semaglutide', '1991302', 0.20),
   ('hypertension', 'atorvastatin', '83367', 0.35), ('heart-failure', 'atorvastatin', '83367', 0.55),
   ('alzheimers-disease', 'donepezil', '135447', 0.50), ('parkinsons-disease', 'levodopa', '6375', 0.70),
   ('rheumatoid-arthritis', 'methotrexate', '6851', 0.60), ('rheumatoid-arthritis', 'adalimumab', '327361', 0.25),
   ('crohns-disease', 'adalimumab', '327361', 0.40), ('ulcerative-colitis', 'adalimumab', '327361', 0.25),
-  ('breast-cancer', 'tamoxifen', '10324', 0.40), ('breast-cancer', 'paclitaxel', '56946', 0.30), ('ductal-breast-cancer', 'tamoxifen', '10324', 0.40),
-  ('lung-cancer', 'osimertinib', '1721560', 0.12), ('lung-cancer', 'carboplatin', '40048', 0.40), ('small-cell-lung-cancer', 'carboplatin', '40048', 0.70),
-  ('ovarian-cancer', 'carboplatin', '40048', 0.70), ('ovarian-cancer', 'olaparib', '1597582', 0.20), ('melanoma', 'pembrolizumab', '1547545', 0.40),
+  ('breast-cancer', 'tamoxifen', '10324', 0.50), ('breast-cancer', 'paclitaxel', '56946', 0.30), ('ductal-breast-cancer', 'tamoxifen', '10324', 0.50),
+  ('lung-cancer', 'osimertinib', '1721560', 0.75), ('lung-cancer', 'carboplatin', '40048', 0.40), ('small-cell-lung-cancer', 'carboplatin', '40048', 0.70),
+  ('ovarian-cancer', 'carboplatin', '40048', 0.70), ('ovarian-cancer', 'olaparib', '1597582', 0.70), ('melanoma', 'pembrolizumab', '1547545', 0.40),
   ('type-1-diabetes', 'insulin glargine', '274783', 0.70), ('type-2-diabetes', 'insulin glargine', '274783', 0.20), ('obesity', 'semaglutide', '1991302', 0.12),
   ('hypertension', 'lisinopril', '29046', 0.45), ('heart-failure', 'lisinopril', '29046', 0.50), ('heart-attack', 'atorvastatin', '83367', 0.75), ('stroke', 'atorvastatin', '83367', 0.60),
   ('atrial-fibrillation', 'apixaban', '1364430', 0.55), ('depression', 'sertraline', '36437', 0.35), ('hypothyroidism', 'levothyroxine', '10582', 0.80),
   ('asthma', 'albuterol', '435', 0.70), ('copd', 'albuterol', '435', 0.60), ('lupus', 'prednisone', '8640', 0.50), ('rheumatoid-arthritis', 'prednisone', '8640', 0.35),
   ('multiple-sclerosis', 'ocrelizumab', '1876366', 0.30), ('psoriasis', 'adalimumab', '327361', 0.15), ('sickle-cell-disease', 'hydroxyurea', '5552', 0.55),
   ('bladder-cancer', 'Pembrolizumab', '1547545', 0.25), ('bladder-cancer', 'cisplatin', '2555', 0.40), ('bladder-cancer', 'gemcitabine', '12574', 0.40),
-  ('bladder-cancer', 'enfortumab vedotin', '2277607', 0.08), ('kidney-cancer', 'nivolumab', '1597876', 0.30), ('kidney-cancer', 'sunitinib', '357977', 0.20),
+  ('bladder-cancer', 'enfortumab vedotin', '2277607', 0.20), ('kidney-cancer', 'nivolumab', '1597876', 0.30), ('kidney-cancer', 'sunitinib', '357977', 0.20),
   ('kidney-cancer', 'ipilimumab', '1094833', 0.15), ('kidney-cancer', 'cabozantinib', '1363268', 0.15), ('liver-cancer', 'sorafenib', '495881', 0.25),
   ('liver-cancer', 'atezolizumab', '1792776', 0.25), ('liver-cancer', 'bevacizumab', '253337', 0.25), ('bile-duct-cancer', 'gemcitabine', '12574', 0.50),
   ('bile-duct-cancer', 'cisplatin', '2555', 0.45), ('stomach-cancer', 'fluorouracil', '4492', 0.50), ('stomach-cancer', 'oxaliplatin', '32592', 0.45),
-  ('stomach-cancer', 'Trastuzumab', '224905', 0.12), ('esophageal-cancer', 'Carboplatin', '40048', 0.40), ('esophageal-cancer', 'Paclitaxel', '56946', 0.40),
+  ('stomach-cancer', 'trastuzumab', '224905', 0.70), ('esophageal-cancer', 'Carboplatin', '40048', 0.40), ('esophageal-cancer', 'Paclitaxel', '56946', 0.40),
   ('esophageal-cancer', 'nivolumab', '1597876', 0.20), ('head-neck-cancer', 'cisplatin', '2555', 0.50), ('head-neck-cancer', 'cetuximab', '318341', 0.20),
   ('head-neck-cancer', 'Pembrolizumab', '1547545', 0.20), ('thyroid-cancer', 'Levothyroxine', '10582', 0.85), ('cervical-cancer', 'cisplatin', '2555', 0.50),
   ('cervical-cancer', 'bevacizumab', '253337', 0.15), ('cervical-cancer', 'Pembrolizumab', '1547545', 0.15), ('endometrial-cancer', 'Carboplatin', '40048', 0.35),
-  ('endometrial-cancer', 'Paclitaxel', '56946', 0.35), ('endometrial-cancer', 'dostarlimab', '2539967', 0.08), ('rectal-cancer', 'capecitabine', '194000', 0.50),
+  ('endometrial-cancer', 'Paclitaxel', '56946', 0.35), ('endometrial-cancer', 'dostarlimab', '2539967', 0.15), ('rectal-cancer', 'capecitabine', '194000', 0.50),
   ('rectal-cancer', 'oxaliplatin', '32592', 0.35), ('rectal-cancer', 'fluorouracil', '4492', 0.30), ('testicular-cancer', 'cisplatin', '2555', 0.50),
   ('testicular-cancer', 'etoposide', '4179', 0.45), ('hodgkin-lymphoma', 'doxorubicin', '3639', 0.70), ('hodgkin-lymphoma', 'brentuximab vedotin', '1147320', 0.20),
   ('diffuse-large-b-cell-lymphoma', 'rituximab', '121191', 0.80), ('diffuse-large-b-cell-lymphoma', 'doxorubicin', '3639', 0.70),
@@ -380,8 +386,8 @@ CREATE TABLE disease_drug AS FROM (VALUES
   ('neuroblastoma', 'cyclophosphamide', '3002', 0.60), ('neuroblastoma', 'dinutuximab', '1606274', 0.30), ('neuroendocrine-tumor', 'octreotide', '7617', 0.45),
   ('neuroendocrine-tumor', 'lutetium Lu 177 dotatate', '1999335', 0.15), ('ductal-carcinoma-in-situ', 'Tamoxifen', '10324', 0.40),
   ('triple-negative-breast-cancer', 'Carboplatin', '40048', 0.35), ('triple-negative-breast-cancer', 'Paclitaxel', '56946', 0.50),
-  ('triple-negative-breast-cancer', 'Pembrolizumab', '1547545', 0.30), ('triple-negative-breast-cancer', 'sacituzumab govitecan', '2360232', 0.10),
-  ('lung-adenocarcinoma', 'Pembrolizumab', '1547545', 0.35), ('lung-adenocarcinoma', 'Osimertinib', '1721560', 0.15), ('lung-adenocarcinoma', 'Carboplatin', '40048', 0.40),
+  ('triple-negative-breast-cancer', 'Pembrolizumab', '1547545', 0.30), ('triple-negative-breast-cancer', 'sacituzumab govitecan', '2360232', 0.25),
+  ('lung-adenocarcinoma', 'Pembrolizumab', '1547545', 0.35), ('lung-adenocarcinoma', 'osimertinib', '1721560', 0.75), ('lung-adenocarcinoma', 'Carboplatin', '40048', 0.40),
   ('lung-adenocarcinoma', 'pemetrexed', '68446', 0.35), ('lung-squamous-cancer', 'Pembrolizumab', '1547545', 0.35), ('lung-squamous-cancer', 'Carboplatin', '40048', 0.45),
   ('lung-squamous-cancer', 'Paclitaxel', '56946', 0.30), ('merkel-cell-carcinoma', 'avelumab', '1875534', 0.35), ('merkel-cell-carcinoma', 'Pembrolizumab', '1547545', 0.30),
   ('gist', 'imatinib', '282388', 0.65), ('gist', 'sunitinib', '357977', 0.15), ('high-cholesterol', 'Atorvastatin', '83367', 0.50), ('high-cholesterol', 'rosuvastatin', '301542', 0.25),
@@ -407,7 +413,7 @@ CREATE TABLE disease_drug AS FROM (VALUES
   ('lupus-nephritis', 'mycophenolate mofetil', '68149', 0.60), ('lupus-nephritis', 'hydroxychloroquine', '5521', 0.70), ('lupus-nephritis', 'belimumab', '1092437', 0.20),
   ('lupus-nephritis', 'voclosporin', '2475166', 0.08), ('nephrotic-syndrome', 'Prednisone', '8640', 0.70), ('nephrotic-syndrome', 'rituximab', '121191', 0.15),
   ('focal-segmental-glomerulosclerosis', 'Prednisone', '8640', 0.50), ('focal-segmental-glomerulosclerosis', 'tacrolimus', '42316', 0.25), ('kidney-stones', 'tamsulosin', '77492', 0.35),
-  ('kidney-transplant-rejection', 'tacrolimus', '42316', 0.90), ('kidney-transplant-rejection', 'mycophenolate mofetil', '68149', 0.80),
+  ('kidney-transplant-rejection', 'tacrolimus', '42316', 0.95), ('kidney-transplant-rejection', 'mycophenolate mofetil', '68149', 0.80),
   ('kidney-transplant-rejection', 'belatacept', '1112973', 0.06), ('gerd', 'omeprazole', '7646', 0.70), ('barretts', 'omeprazole', '7646', 0.85),
   ('eosinophilic-esophagitis', 'dupilumab', '1876376', 0.20), ('eosinophilic-esophagitis', 'budesonide', '19831', 0.40), ('hepatitis-b', 'tenofovir', '117466', 0.30),
   ('hepatitis-b', 'entecavir', '306266', 0.40), ('hepatitis-c', 'sofosbuvir', '1484911', 0.55), ('cirrhosis', 'spironolactone', '9997', 0.45), ('cirrhosis', 'rifaximin', '35619', 0.25),
@@ -465,24 +471,24 @@ CREATE TABLE disease_drug AS FROM (VALUES
   ('tuberous-sclerosis', 'everolimus', '141704', 0.35), ('neurofibromatosis', 'selumetinib', '2289380', 0.15), ('wilson-disease', 'penicillamine', '7975', 0.50),
   ('amyloidosis', 'tafamidis', '1545063', 0.30), ('amyloidosis', 'daratumumab', '1721947', 0.20), ('amyloidosis', 'patisiran', '2053490', 0.08),
   ('hereditary-angioedema', 'lanadelumab', '2055641', 0.45), ('hereditary-angioedema', 'icatibant', '1148138', 0.40), ('turner-syndrome', 'somatropin', '61148', 0.55),
-  ('bronchopulmonary-dysplasia', 'caffeine', '1886', 0.60), ('breast-cancer', 'letrozole', '72965', 0.35), ('breast-cancer', 'anastrozole', '84857', 0.20),
-  ('breast-cancer', 'palbociclib', '1601374', 0.15), ('breast-cancer', 'ribociclib', '1873916', 0.08), ('breast-cancer', 'pertuzumab', '1298944', 0.12),
+  ('bronchopulmonary-dysplasia', 'caffeine', '1886', 0.60), ('breast-cancer', 'letrozole', '72965', 0.45), ('breast-cancer', 'anastrozole', '84857', 0.20),
+  ('breast-cancer', 'palbociclib', '1601374', 0.15), ('breast-cancer', 'ribociclib', '1873916', 0.08), ('breast-cancer', 'pertuzumab', '1298944', 0.55),
   ('breast-cancer', 'doxorubicin', '3639', 0.30), ('breast-cancer', 'cyclophosphamide', '3002', 0.35), ('breast-cancer', 'docetaxel', '72962', 0.25),
-  ('breast-cancer', 'fulvestrant', '282357', 0.10), ('breast-cancer', 'capecitabine', '194000', 0.12), ('ductal-breast-cancer', 'letrozole', '72965', 0.35),
+  ('breast-cancer', 'fulvestrant', '282357', 0.10), ('breast-cancer', 'capecitabine', '194000', 0.12), ('ductal-breast-cancer', 'letrozole', '72965', 0.45),
   ('ductal-breast-cancer', 'palbociclib', '1601374', 0.12), ('ductal-breast-cancer', 'doxorubicin', '3639', 0.30), ('ductal-breast-cancer', 'cyclophosphamide', '3002', 0.35),
   ('ductal-breast-cancer', 'Paclitaxel', '56946', 0.30), ('lung-cancer', 'nivolumab', '1597876', 0.12), ('lung-cancer', 'durvalumab', '1919503', 0.12),
-  ('lung-cancer', 'pemetrexed', '68446', 0.30), ('lung-cancer', 'atezolizumab', '1792776', 0.08), ('lung-cancer', 'alectinib', '1727455', 0.04), ('lung-cancer', 'sotorasib', '2550714', 0.04),
+  ('lung-cancer', 'pemetrexed', '68446', 0.30), ('lung-cancer', 'atezolizumab', '1792776', 0.08), ('lung-cancer', 'alectinib', '1727455', 0.75), ('lung-cancer', 'sotorasib', '2550714', 0.40),
   ('lung-cancer', 'cisplatin', '2555', 0.20), ('lung-cancer', 'docetaxel', '72962', 0.12), ('small-cell-lung-cancer', 'etoposide', '4179', 0.70),
   ('small-cell-lung-cancer', 'atezolizumab', '1792776', 0.35), ('colon-cancer', 'fluorouracil', '4492', 0.45), ('colon-cancer', 'oxaliplatin', '32592', 0.40),
-  ('colon-cancer', 'irinotecan', '51499', 0.20), ('colon-cancer', 'bevacizumab', '253337', 0.20), ('colon-cancer', 'cetuximab', '318341', 0.10),
+  ('colon-cancer', 'irinotecan', '51499', 0.20), ('colon-cancer', 'bevacizumab', '253337', 0.20), ('colon-cancer', 'cetuximab', '318341', 0.20),
   ('colon-cancer', 'capecitabine', '194000', 0.20), ('colon-cancer', 'Pembrolizumab', '1547545', 0.06), ('prostate-cancer', 'enzalutamide', '1307298', 0.20),
   ('prostate-cancer', 'abiraterone', '1100072', 0.20), ('prostate-cancer', 'leuprolide', '42375', 0.40), ('prostate-cancer', 'docetaxel', '72962', 0.12),
   ('prostate-cancer', 'bicalutamide', '83008', 0.20), ('pancreatic-cancer', 'gemcitabine', '12574', 0.50), ('pancreatic-cancer', 'Paclitaxel', '56946', 0.40),
   ('pancreatic-cancer', 'irinotecan', '51499', 0.30), ('pancreatic-cancer', 'fluorouracil', '4492', 0.30), ('pancreatic-cancer', 'oxaliplatin', '32592', 0.30),
-  ('ovarian-cancer', 'Paclitaxel', '56946', 0.65), ('ovarian-cancer', 'bevacizumab', '253337', 0.25), ('ovarian-cancer', 'niraparib', '1918231', 0.12),
-  ('melanoma', 'nivolumab', '1597876', 0.35), ('melanoma', 'ipilimumab', '1094833', 0.25), ('melanoma', 'dabrafenib', '1424911', 0.12), ('melanoma', 'trametinib', '1425099', 0.12),
+  ('ovarian-cancer', 'Paclitaxel', '56946', 0.65), ('ovarian-cancer', 'bevacizumab', '253337', 0.25), ('ovarian-cancer', 'niraparib', '1918231', 0.30),
+  ('melanoma', 'nivolumab', '1597876', 0.35), ('melanoma', 'ipilimumab', '1094833', 0.28), ('melanoma', 'dabrafenib', '1424911', 0.40), ('melanoma', 'trametinib', '1425099', 0.38),
   ('brain-cancer', 'temozolomide', '37776', 0.50), ('acute-myeloid-leukemia', 'cytarabine', '3041', 0.60), ('acute-myeloid-leukemia', 'venetoclax', '1747556', 0.30),
-  ('acute-myeloid-leukemia', 'azacitidine', '1251', 0.30), ('acute-myeloid-leukemia', 'midostaurin', '1919083', 0.12), ('multiple-myeloma', 'lenalidomide', '342369', 0.70),
+  ('acute-myeloid-leukemia', 'azacitidine', '1251', 0.30), ('acute-myeloid-leukemia', 'midostaurin', '1919083', 0.80), ('multiple-myeloma', 'lenalidomide', '342369', 0.70),
   ('multiple-myeloma', 'bortezomib', '358258', 0.65), ('multiple-myeloma', 'daratumumab', '1721947', 0.45), ('multiple-myeloma', 'dexamethasone', '3264', 0.80),
   ('type-1-diabetes', 'insulin lispro', '86009', 0.60), ('type-2-diabetes', 'empagliflozin', '1545653', 0.20), ('type-2-diabetes', 'dapagliflozin', '1488564', 0.10),
   ('type-2-diabetes', 'tirzepatide', '2601723', 0.12), ('type-2-diabetes', 'liraglutide', '475968', 0.08), ('type-2-diabetes', 'dulaglutide', '1551291', 0.10),
@@ -511,13 +517,21 @@ CREATE TABLE disease_drug AS FROM (VALUES
   ('asthma', 'fluticasone', '41126', 0.50), ('asthma', 'montelukast', '88249', 0.30), ('copd', 'tiotropium', '69120', 0.45), ('copd', 'fluticasone', '41126', 0.35),
   ('cystic-fibrosis', 'elexacaftor', '2256951', 0.65), ('cystic-fibrosis', 'dornase alfa', '337623', 0.50), ('sickle-cell-disease', 'voxelotor', '2265678', 0.08),
   ('sickle-cell-disease', 'crizanlizumab', '2262279', 0.08), ('covid-19', 'nirmatrelvir', '2587892', 0.12), ('covid-19', 'remdesivir', '2284718', 0.15),
-  ('covid-19', 'dexamethasone', '3264', 0.15)
+  ('covid-19', 'dexamethasone', '3264', 0.15),
+  ('lung-cancer', 'lorlatinib', '2103164', 0.40), ('lung-adenocarcinoma', 'lorlatinib', '2103164', 0.40), ('lung-adenocarcinoma', 'alectinib', '1727455', 0.75), ('lung-adenocarcinoma', 'sotorasib', '2550714', 0.40),
+  ('breast-cancer', 'abemaciclib', '1946825', 0.12), ('breast-cancer', 'trastuzumab deruxtecan', '2267582', 0.40), ('breast-cancer', 'olaparib', '1597582', 0.40), ('ductal-breast-cancer', 'pertuzumab', '1298944', 0.55),
+  ('multiple-myeloma', 'teclistamab', '2619426', 0.20), ('stomach-cancer', 'zolbetuximab', '2695869', 0.30), ('stomach-cancer', 'trastuzumab deruxtecan', '2267582', 0.35), ('bladder-cancer', 'BCG, live, Tice strain', '221050', 0.40),
+  ('hiv', 'dolutegravir', '1433868', 0.35), ('duchenne', 'eteplirsen', '1810569', 0.15), ('type-2-diabetes', 'exenatide', '60548', 0.05), ('osteoarthritis', 'acetaminophen', '161', 0.50), ('muscle-pain', 'acetaminophen', '161', 0.40),
+  ('drug-liver-injury', 'acetaminophen', '161', 0.45), ('low-back-pain', 'acetaminophen', '161', 0.35), ('migraine', 'acetaminophen', '161', 0.35), ('healthy-donor', 'SARS-CoV-2 (COVID-19) vaccine, mRNA spike protein', '2468231', 0.60),
+  ('covid-19', 'SARS-CoV-2 (COVID-19) vaccine, mRNA spike protein', '2468231', 0.50), ('type-2-diabetes', 'SARS-CoV-2 (COVID-19) vaccine, mRNA spike protein', '2468231', 0.45), ('hypertension', 'SARS-CoV-2 (COVID-19) vaccine, mRNA spike protein', '2468231', 0.45),
+  ('serous-ovarian-cancer', 'carboplatin', '40048', 0.80), ('serous-ovarian-cancer', 'paclitaxel', '56946', 0.75), ('serous-ovarian-cancer', 'bevacizumab', '253337', 0.30), ('serous-ovarian-cancer', 'olaparib', '1597582', 0.70), ('serous-ovarian-cancer', 'niraparib', '1918231', 0.30),
+  ('stemi', 'aspirin', '1191', 0.85), ('stemi', 'ticagrelor', '1116632', 0.40), ('stemi', 'atorvastatin', '83367', 0.80), ('stemi', 'metoprolol', '6918', 0.60)
 ) d(diagnosis, drug, rxnorm, share);
 
 CREATE TABLE disease_procedure AS FROM (VALUES
   ('breast-cancer', '172043006', '19303', 0.40), ('ductal-breast-cancer', '172043006', '19303', 0.40),
   ('colon-cancer', '23968004', '44140', 0.60), ('ulcerative-colitis', '23968004', '44140', 0.10),
-  ('heart-failure', '232717009', '33533', 0.20), ('chronic-kidney-disease', '70536003', '50360', 0.10),
+  ('heart-failure', '232717009', '33533', 0.20), ('chronic-kidney-disease', '70536003', '50360', 0.25),
   ('heart-attack', '232717009', '33533', 0.15), ('lung-cancer', '173171007', '32480', 0.25),
   ('acute-myeloid-leukemia', '234336002', '38240', 0.30), ('multiple-myeloma', '234336002', '38241', 0.35),
   ('breast-cancer', '392021009', '19301', 0.35), ('ductal-carcinoma-in-situ', '392021009', '19301', 0.60), ('ulcerative-colitis', '26390003', '44150', 0.07),
@@ -531,7 +545,7 @@ CREATE TABLE disease_procedure AS FROM (VALUES
   ('pulmonary-fibrosis', '88039007', '32853', 0.12), ('cystic-fibrosis', '88039007', '32853', 0.12), ('coronary-artery-disease', '415070008', '92928', 0.40),
   ('heart-attack', '415070008', '92928', 0.55), ('atrial-fibrillation', '18286008', '93656', 0.20), ('atrial-fibrillation', '307280005', '33208', 0.10),
   ('heart-failure', '307280005', '33208', 0.12), ('osteoarthritis', '52734007', '27130', 0.15), ('hip-fracture', '52734007', '27130', 0.30), ('osteoarthritis', '609588000', '27447', 0.25),
-  ('chronic-kidney-disease', '302497006', '90935', 0.15), ('diabetic-kidney-disease', '302497006', '90935', 0.15), ('gallstones', '38102005', '47562', 0.55),
+  ('chronic-kidney-disease', '302497006', '90935', 0.70), ('gallstones', '38102005', '47562', 0.55),
   ('pregnancy', '11466000', '59510', 0.30), ('preeclampsia', '11466000', '59510', 0.55), ('preterm-labor', '11466000', '59510', 0.40), ('colon-cancer', '73761001', '45378', 0.70),
   ('colon-polyps', '73761001', '45378', 0.95), ('crohns-disease', '73761001', '45378', 0.60), ('ulcerative-colitis', '73761001', '45378', 0.60), ('ards', '40617009', '94002', 0.80),
   ('sepsis', '40617009', '94002', 0.20), ('covid-19', '40617009', '94002', 0.08), ('breast-cancer', '367336001', '96413', 0.45), ('lung-cancer', '367336001', '96413', 0.45),
@@ -541,7 +555,11 @@ CREATE TABLE disease_procedure AS FROM (VALUES
   ('acute-myeloid-leukemia', '367336001', '96413', 0.80), ('acute-lymphoblastic-leukemia', '367336001', '96413', 0.95), ('diffuse-large-b-cell-lymphoma', '367336001', '96413', 0.85),
   ('hodgkin-lymphoma', '367336001', '96413', 0.85), ('follicular-lymphoma', '367336001', '96413', 0.40), ('osteosarcoma', '367336001', '96413', 0.90),
   ('soft-tissue-sarcoma', '367336001', '96413', 0.40), ('testicular-cancer', '367336001', '96413', 0.50), ('cervical-cancer', '367336001', '96413', 0.40),
-  ('endometrial-cancer', '367336001', '96413', 0.30)
+  ('endometrial-cancer', '367336001', '96413', 0.30),
+  ('kidney-transplant-rejection', '70536003', '50360', 1.00), ('gvhd', '234336002', '38240', 1.00), ('cirrhosis', '86259008', '47000', 0.25), ('steatohepatitis', '86259008', '47000', 0.60), ('hepatic-fibrosis', '86259008', '47000', 0.40), ('autoimmune-hepatitis', '86259008', '47000', 0.70), ('drug-liver-injury', '86259008', '47000', 0.25),
+  ('lupus-nephritis', '7246002', '50200', 0.85), ('iga-nephropathy', '7246002', '50200', 0.90), ('focal-segmental-glomerulosclerosis', '7246002', '50200', 0.90), ('nephrotic-syndrome', '7246002', '50200', 0.50), ('kidney-transplant-rejection', '7246002', '50200', 0.70),
+  ('diffuse-large-b-cell-lymphoma', '1156961008', '38228', 0.12), ('acute-lymphoblastic-leukemia', '1156961008', '38228', 0.10), ('multiple-myeloma', '1156961008', '38228', 0.06), ('stroke', '233296007', '35301', 0.08), ('peripheral-artery-disease', '233296007', '35301', 0.12), ('endometriosis', '73632009', '49320', 0.55), ('female-infertility', '73632009', '49320', 0.20),
+  ('serous-ovarian-cancer', '83152002', '58661', 0.80), ('serous-ovarian-cancer', '367336001', '96413', 0.85), ('stemi', '415070008', '92928', 0.75)
 ) d(diagnosis, snomed, cpt, share);
 
 -- Results fall evenly between low and high.
@@ -588,7 +606,10 @@ CREATE TABLE disease_lab AS FROM (VALUES
   ('neuropathy', '2132-9', 90, 900), ('dementia', '2132-9', 100, 1100), ('atrial-fibrillation', '6301-6', 0.9, 3.8), ('cirrhosis', '6301-6', 1, 3), ('alzheimers-disease', '30160-6', 150, 1200), ('alzheimers-disease', '33203-1', 150, 700),
   ('multiple-sclerosis', '101281-4', 5, 80), ('als', '101281-4', 25, 250), ('pancreatic-cancer', '24108-3', 10, 9000), ('colon-cancer', '2039-6', 0.5, 300), ('obesity', '39156-5', 30, 55), ('hypertension', '8480-6', 125, 185),
   ('hypertension', '8462-4', 75, 115), ('lupus', '5130-0', 5, 600), ('lupus', '4485-9', 40, 160), ('lupus', '4498-2', 4, 40), ('copd', '711-2', 0.1, 0.9), ('asthma', '711-2', 0.1, 1.2), ('asthma', '19113-0', 10, 1500),
-  ('covid-19', '48065-7', 200, 5000), ('covid-19', '26881-3', 2, 300), ('heart-attack', '89579-7', 50, 9500), ('chronic-kidney-disease', '9318-7', 10, 2500), ('chronic-kidney-disease', '2731-8', 40, 500)
+  ('covid-19', '48065-7', 200, 5000), ('covid-19', '26881-3', 2, 300), ('heart-attack', '89579-7', 50, 9500), ('chronic-kidney-disease', '9318-7', 10, 2500), ('chronic-kidney-disease', '2731-8', 40, 500),
+  ('heart-failure', '10230-1', 18, 62), ('graves-disease', '5385-0', 2, 40), ('celiac-disease', '31017-7', 15, 250), ('sarcoidosis', '2742-5', 40, 180), ('nephrotic-syndrome', '2890-2', 3000, 9900), ('lupus-nephritis', '2890-2', 500, 6000), ('iga-nephropathy', '2890-2', 300, 4000), ('diabetic-kidney-disease', '2890-2', 200, 5000),
+  ('alzheimers-disease', '72260-3', 25, 120), ('mild-cognitive-impairment', '72260-3', 12, 80), ('alzheimers-disease', '103675-5', 1.5, 6), ('mild-cognitive-impairment', '103675-5', 1, 4), ('alzheimers-disease', '104663-0', 0.2, 1.8), ('mild-cognitive-impairment', '104663-0', 0.1, 1),
+  ('hemophilia-a', '3209-4', 0.5, 40), ('von-willebrand', '3209-4', 10, 60), ('hepatic-fibrosis', '1742-6', 25, 200), ('drug-liver-injury', '1742-6', 150, 3000), ('stemi', '89579-7', 500, 9900), ('stemi', '10230-1', 30, 60), ('serous-ovarian-cancer', '10334-1', 30, 5000)
 ) d(diagnosis, loinc, low, high);
 
 -- Tests that say positive or negative. positive: how many of the patients tested.
@@ -602,8 +623,44 @@ CREATE TABLE disease_marker AS FROM (VALUES
   ('melanoma', '83052-1', 0.40), ('head-neck-cancer', '83052-1', 0.60), ('bladder-cancer', '83052-1', 0.35), ('stomach-cancer', '83052-1', 0.50), ('colon-cancer', '62862-8', 0.14),
   ('rectal-cancer', '62862-8', 0.05), ('endometrial-cancer', '62862-8', 0.28), ('stomach-cancer', '62862-8', 0.12), ('stomach-cancer', '18474-7', 0.16), ('lupus', '8061-4', 0.97),
   ('sjogren', '8061-4', 0.75), ('scleroderma', '8061-4', 0.90), ('autoimmune-hepatitis', '8061-4', 0.70), ('hepatitis-b', '5196-1', 0.95), ('hepatitis-c', '5196-1', 0.03),
-  ('covid-19', '94500-6', 0.93), ('pneumonia', '94500-6', 0.10)
+  ('covid-19', '94500-6', 0.93), ('pneumonia', '94500-6', 0.10),
+  ('breast-cancer', '16112-5', 0.78), ('breast-cancer', '16113-3', 0.65), ('breast-cancer', '85319-2', 0.16), ('ductal-breast-cancer', '16112-5', 0.78), ('ductal-breast-cancer', '16113-3', 0.65), ('ductal-breast-cancer', '85319-2', 0.16),
+  ('triple-negative-breast-cancer', '16112-5', 0), ('triple-negative-breast-cancer', '16113-3', 0), ('triple-negative-breast-cancer', '85319-2', 0), ('triple-negative-breast-cancer', '83052-1', 0.40), ('triple-negative-breast-cancer', '21636-6', 0.15),
+  ('serous-ovarian-cancer', '21636-6', 0.15), ('serous-ovarian-cancer', '38530-2', 0.08), ('serous-ovarian-cancer', '21739-8', 0.96), ('acute-myeloid-leukemia', '92843-2', 0.10), ('acute-myeloid-leukemia', '100022-3', 0.09), ('acute-myeloid-leukemia', '100023-1', 0.13),
+  ('brain-cancer', '100022-3', 0.25), ('glioblastoma', '100022-3', 0.06), ('head-neck-cancer', '49556-4', 0.40), ('cervical-cancer', '49556-4', 0.92), ('sjogren', '8093-7', 0.70), ('lupus', '8093-7', 0.35), ('myasthenia-gravis', '43625-3', 0.85),
+  ('alzheimers-disease', '21619-2', 0.60), ('mild-cognitive-impairment', '21619-2', 0.40), ('tuberculosis', '48174-7', 0.85), ('pneumonia', '48174-7', 0.02), ('hepatitis-c', '104715-8', 0.80), ('hemophilia-a', '3206-0', 0.25), ('ankylosing-spondylitis', '4821-5', 0.88),
+  ('chronic-myeloid-leukemia', '55135-8', 0.20), ('cystic-fibrosis', '21654-9', 0.97), ('lung-adenocarcinoma', '83052-1', 0.55), ('lung-squamous-cancer', '83052-1', 0.60), ('lung-adenocarcinoma', '21739-8', 0.45), ('ulcerative-colitis', '8061-4', 0.10)
 ) d(diagnosis, loinc, positive);
+-- Drugs that are only given to people whose tumor has a marker, or who don't have it. One of the tests is enough.
+CREATE TABLE drug_marker AS FROM (VALUES
+  ('alectinib', '78205-2', true), ('lorlatinib', '78205-2', true), ('osimertinib', '21665-5', true), ('sotorasib', '21702-6', true), ('dabrafenib', '58415-1', true), ('trametinib', '58415-1', true),
+  ('trastuzumab', '85319-2', true), ('trastuzumab', '18474-7', true), ('pertuzumab', '85319-2', true), ('trastuzumab deruxtecan', '85319-2', true), ('trastuzumab deruxtecan', '18474-7', true), ('cetuximab', '21702-6', false),
+  ('tamoxifen', '16112-5', true), ('letrozole', '16112-5', true), ('anastrozole', '16112-5', true), ('fulvestrant', '16112-5', true), ('palbociclib', '16112-5', true), ('ribociclib', '16112-5', true), ('abemaciclib', '16112-5', true),
+  ('olaparib', '21636-6', true), ('olaparib', '38530-2', true), ('niraparib', '21636-6', true), ('niraparib', '38530-2', true), ('midostaurin', '92843-2', true)
+) d(drug, loinc, is_positive);
+-- Drugs given together: whoever gets the second also gets the first, if its share is at least as large.
+CREATE TABLE drug_pair AS FROM (VALUES
+  ('pertuzumab', 'trastuzumab'), ('trametinib', 'dabrafenib'), ('ipilimumab', 'nivolumab'), ('carbidopa', 'levodopa'), ('mycophenolate mofetil', 'tacrolimus'), ('paclitaxel', 'carboplatin'), ('pemetrexed', 'carboplatin'), ('etoposide', 'carboplatin'),
+  ('oxaliplatin', 'fluorouracil'), ('irinotecan', 'fluorouracil'), ('doxorubicin', 'cyclophosphamide'), ('tenofovir', 'emtricitabine'), ('bictegravir', 'emtricitabine'), ('rifampin', 'isoniazid')
+) d(drug, partner);
+-- When newer drugs reached patients. Nobody takes one earlier.
+CREATE TABLE drug_since AS FROM (VALUES
+  ('semaglutide', DATE '2017-12-01'), ('tirzepatide', DATE '2022-05-01'), ('empagliflozin', DATE '2014-08-01'), ('dapagliflozin', DATE '2014-01-01'), ('dulaglutide', DATE '2014-09-01'), ('finerenone', DATE '2021-07-01'),
+  ('lecanemab', DATE '2023-01-01'), ('donanemab', DATE '2024-07-01'), ('pembrolizumab', DATE '2014-09-01'), ('nivolumab', DATE '2014-12-01'), ('atezolizumab', DATE '2016-05-01'), ('durvalumab', DATE '2017-05-01'),
+  ('avelumab', DATE '2017-03-01'), ('dostarlimab', DATE '2021-04-01'), ('osimertinib', DATE '2015-11-01'), ('alectinib', DATE '2015-12-01'), ('lorlatinib', DATE '2018-11-01'), ('sotorasib', DATE '2021-05-01'),
+  ('palbociclib', DATE '2015-02-01'), ('ribociclib', DATE '2017-03-01'), ('abemaciclib', DATE '2017-09-01'), ('trastuzumab deruxtecan', DATE '2019-12-01'), ('sacituzumab govitecan', DATE '2020-04-01'), ('olaparib', DATE '2014-12-01'),
+  ('niraparib', DATE '2017-03-01'), ('dabrafenib', DATE '2013-05-01'), ('trametinib', DATE '2013-05-01'), ('venetoclax', DATE '2016-04-01'), ('ibrutinib', DATE '2013-11-01'), ('acalabrutinib', DATE '2017-10-01'),
+  ('axicabtagene ciloleucel', DATE '2017-10-01'), ('tisagenlecleucel', DATE '2017-08-01'), ('blinatumomab', DATE '2014-12-01'), ('midostaurin', DATE '2017-04-01'), ('daratumumab', DATE '2015-11-01'), ('teclistamab', DATE '2022-10-01'),
+  ('zolbetuximab', DATE '2024-10-01'), ('enfortumab vedotin', DATE '2019-12-01'), ('dinutuximab', DATE '2015-03-01'), ('lutetium Lu 177 dotatate', DATE '2018-01-01'), ('cabozantinib', DATE '2016-04-01'), ('luspatercept', DATE '2019-11-01'),
+  ('ocrelizumab', DATE '2017-03-01'), ('dupilumab', DATE '2017-03-01'), ('risankizumab', DATE '2019-04-01'), ('upadacitinib', DATE '2019-08-01'), ('secukinumab', DATE '2015-01-01'), ('vedolizumab', DATE '2014-05-01'),
+  ('baricitinib', DATE '2018-06-01'), ('apremilast', DATE '2014-03-01'), ('anifrolumab', DATE '2021-07-01'), ('voclosporin', DATE '2021-01-01'), ('avacopan', DATE '2021-10-01'), ('sparsentan', DATE '2023-02-01'),
+  ('benralizumab', DATE '2017-11-01'), ('mepolizumab', DATE '2015-11-01'), ('sacubitril', DATE '2015-07-01'), ('evolocumab', DATE '2015-08-01'), ('mavacamten', DATE '2022-04-01'), ('sotatercept', DATE '2024-03-01'),
+  ('tafamidis', DATE '2019-05-01'), ('patisiran', DATE '2018-08-01'), ('migalastat', DATE '2018-08-01'), ('emicizumab', DATE '2017-11-01'), ('lanadelumab', DATE '2018-08-01'), ('crizanlizumab', DATE '2019-11-01'),
+  ('voxelotor', DATE '2019-11-01'), ('elexacaftor', DATE '2019-10-01'), ('erenumab', DATE '2018-05-01'), ('esketamine', DATE '2019-03-01'), ('zuranolone', DATE '2023-11-01'), ('trofinetide', DATE '2023-03-01'),
+  ('risdiplam', DATE '2020-08-01'), ('nusinersen', DATE '2016-12-01'), ('eteplirsen', DATE '2016-09-01'), ('deflazacort', DATE '2017-02-01'), ('efgartigimod alfa', DATE '2021-12-01'), ('selumetinib', DATE '2020-04-01'),
+  ('resmetirom', DATE '2024-03-01'), ('nirmatrelvir', DATE '2021-12-01'), ('remdesivir', DATE '2020-05-01'), ('bictegravir', DATE '2018-02-01'), ('dolutegravir', DATE '2013-08-01'), ('sofosbuvir', DATE '2013-12-01'),
+  ('nintedanib', DATE '2014-10-01'), ('pirfenidone', DATE '2014-10-01'), ('elagolix', DATE '2018-07-01'), ('apixaban', DATE '2012-12-01'), ('SARS-CoV-2 (COVID-19) vaccine, mRNA spike protein', DATE '2020-12-01')
+) d(drug, since);
 
 -- What is collected besides blood, and the part of the body tissue comes from.
 CREATE TABLE disease_material AS FROM (VALUES
@@ -661,7 +718,10 @@ CREATE TABLE disease_material AS FROM (VALUES
   ('healthy-donor', 'nasal swab', NULL), ('healthy-donor', 'vaginal swab', NULL), ('healthy-donor', 'breast milk', NULL), ('type-2-diabetes', 'urine', NULL), ('obesity', 'stool', NULL),
   ('asthma', 'sputum', NULL), ('copd', 'sputum', NULL), ('cystic-fibrosis', 'sputum', NULL), ('covid-19', 'nasal swab', NULL), ('osteoarthritis', 'synovial fluid', NULL),
   ('osteoarthritis', 'tissue', 'bone'), ('lupus', 'urine', NULL), ('prostate-cancer', 'urine', NULL), ('ovarian-cancer', 'ascites', NULL), ('lung-cancer', 'pleural fluid', NULL),
-  ('lung-cancer', 'lavage', NULL), ('colon-cancer', 'stool', NULL), ('multiple-sclerosis', 'stool', NULL)
+  ('lung-cancer', 'lavage', NULL), ('colon-cancer', 'stool', NULL), ('multiple-sclerosis', 'stool', NULL),
+  ('serous-ovarian-cancer', 'tissue', 'ovary'), ('serous-ovarian-cancer', 'ascites', NULL), ('hepatic-fibrosis', 'tissue', 'liver'), ('aortic-aneurysm', 'tissue', 'aorta'), ('peripheral-artery-disease', 'tissue', 'carotid artery'), ('diabetic-retinopathy', 'vitreous', NULL), ('macular-degeneration', 'vitreous', NULL), ('uveitis', 'vitreous', NULL),
+  ('dry-eye', 'tears', NULL), ('sjogren', 'tears', NULL), ('healthy-donor', 'tears', NULL), ('sickle-cell-disease', 'dried blood', NULL), ('phenylketonuria', 'dried blood', NULL), ('pompe-disease', 'dried blood', NULL), ('spinal-muscular-atrophy', 'dried blood', NULL), ('cystic-fibrosis', 'dried blood', NULL), ('healthy-donor', 'dried blood', NULL), ('hiv', 'dried blood', NULL),
+  ('alopecia-areata', 'hair', NULL), ('cushing-syndrome', 'hair', NULL), ('depression', 'hair', NULL), ('healthy-donor', 'hair', NULL), ('thyroid-cancer', 'saliva', NULL)
 ) d(diagnosis, material, organ);
 
 SELECT CASE WHEN count(*) > 0 THEN error('synth.json names an unknown diagnosis: ' || any_value(diagnosis)) END
@@ -686,7 +746,9 @@ CREATE TABLE has_disease AS
   SELECT i, diagnosis, dx_date FROM p
   UNION ALL
   SELECT i, other, (dx_date + days((rnd(i, 'also date ' || other) - 0.5) * 2900))::DATE AS on_date
-  FROM p JOIN disease_also USING (diagnosis) WHERE rnd(i, 'also ' || other) < share AND on_date < today() AND on_date >= birth_date;
+  FROM p JOIN disease_also USING (diagnosis) JOIN (SELECT diagnosis AS other, female, age_from, age_to FROM disease) USING (other)
+  -- Only at an age and in a sex that gets it.
+  WHERE rnd(i, 'also ' || other) < share AND on_date < today() AND (on_date - birth_date) / 365.25 BETWEEN age_from AND age_to + 5 AND (female > 0.02 OR NOT is_female) AND (female < 0.98 OR is_female);
 -- How far a disease has gone, where doctors stage it. Three in ten have none on record. low and high: what the lab below then measures.
 CREATE TABLE disease_stage AS FROM (VALUES
   ('chronic-kidney-disease', 1, 0.05, '431855005', 'N18.1',  90, 110), ('chronic-kidney-disease', 2, 0.20, '431856006', 'N18.2', 60, 89),
@@ -711,13 +773,31 @@ CREATE TABLE tumor_stage AS
   SELECT p.i, CASE WHEN mets.on_date = dx_date THEN 4 WHEN rnd(p.i, 'stage') < 0.45 THEN 1 WHEN rnd(p.i, 'stage') < 0.78 THEN 2 ELSE 3 END AS stage, dx_date AS on_date
   FROM p LEFT JOIN mets USING (i) WHERE spreads;
 
+-- What each test would say, and for three patients in four what it did say, soon after diagnosis. Everyone else has a few such tests too.
+CREATE TABLE marker_truth AS SELECT i, loinc, dx_date, rnd(i, 'marker' || loinc) < positive AS is_positive FROM p JOIN disease_marker USING (diagnosis);
+CREATE TABLE marker AS
+  SELECT i, loinc, is_positive, (dx_date + days(7 + rnd(i, 'tested on') * 20))::DATE AS on_date
+  FROM marker_truth WHERE rnd(i, 'tested' || loinc) < CASE WHEN loinc IN ('16112-5', '16113-3', '85319-2') THEN 0.94 ELSE 0.75 END AND on_date < today()
+  UNION ALL
+  SELECT i, loinc, rnd(i, 'marker' || loinc) < positive, (dx_date + days(rnd(i, 'tested' || loinc) * 9000))::DATE AS on_date
+  FROM (FROM p, (VALUES ('8061-4', 0.08), ('5196-1', 0.01), ('94500-6', 0.06), ('104715-8', 0.01), ('21619-2', 0.25), ('4821-5', 0.07), ('8093-7', 0.03)) t(loinc, positive)) ANTI JOIN marker_truth USING (i, loinc)
+  WHERE rnd(i, 'tested' || loinc) < 0.08 AND on_date < today() AND (loinc != '94500-6' OR on_date > DATE '2020-03-15');
+-- Who would get which drug: the marker has to fit, and drugs given together are given to the same people.
+CREATE TABLE prescribed AS
+  SELECT i, h.diagnosis, h.dx_date, d.drug, rxnorm, coalesce(partner, lower(d.drug)) AS plan, coalesce(since, DATE '1900-01-01') AS since
+  FROM has_disease h JOIN disease_drug d ON d.diagnosis = h.diagnosis LEFT JOIN drug_pair ON drug_pair.drug = lower(d.drug) LEFT JOIN drug_since ON lower(drug_since.drug) = lower(d.drug)
+  WHERE rnd(i, 'takes' || CASE WHEN partner IS NOT NULL AND EXISTS (FROM disease_drug o WHERE o.diagnosis = h.diagnosis AND lower(o.drug) = partner) THEN partner ELSE lower(d.drug) END) < share
+    AND (lower(d.drug) NOT IN (SELECT drug FROM drug_marker) OR (i, lower(d.drug)) IN (SELECT (t.i, m.drug) FROM marker_truth t JOIN drug_marker m USING (loinc, is_positive)));
+
 -- Cancer drugs come in lines of therapy: a new line starts when the last one stops working.
 CREATE TABLE cancer_drug AS
-  SELECT i, diagnosis, dx_date, drug, rxnorm, dense_rank() OVER (PARTITION BY i ORDER BY floor(rnd(i, 'line' || drug) * CASE WHEN rnd(i, 'lines') < 0.45 THEN 1 WHEN rnd(i, 'lines') < 0.8 THEN 2 ELSE 3 END)) AS line
-  FROM p JOIN disease_drug USING (diagnosis) WHERE is_cancer AND rnd(i, 'takes' || drug) < share;
+  SELECT *, dense_rank() OVER (PARTITION BY i ORDER BY slot) AS line FROM (
+    SELECT x.*, ((dense_rank() OVER (PARTITION BY i ORDER BY hash(i::VARCHAR || plan)) - 1) % CASE WHEN rnd(i, 'lines') < 0.35 THEN 1 WHEN rnd(i, 'lines') < 0.65 THEN 2 ELSE 3 END)::INT AS slot,
+           (dx_date + days(15 + rnd(i, 'line one') * 60 + slot * (150 + rnd(i, 'line gap') * 350)))::DATE AS on_date
+    FROM prescribed x JOIN (SELECT i, diagnosis FROM p WHERE is_cancer) USING (i, diagnosis))
+  WHERE on_date >= since AND on_date < today();
 CREATE TABLE treatment_line AS
-  SELECT *, rnd(i, 'response' || line) AS response, lead(on_date) OVER (PARTITION BY i ORDER BY line) AS next_line_on
-  FROM (SELECT DISTINCT i, line, (dx_date + days(15 + rnd(i, 'line one') * 60 + (line - 1) * (150 + rnd(i, 'line gap') * 350)))::DATE AS on_date FROM cancer_drug) WHERE on_date < today();
+  SELECT *, rnd(i, 'response' || line) AS response, lead(on_date) OVER (PARTITION BY i ORDER BY line) AS next_line_on FROM (SELECT DISTINCT i, line, on_date FROM cancer_drug);
 -- What the scans then showed: complete or partial response, then progression. After the last line some never progress.
 CREATE TABLE response AS
   SELECT i, line, CASE WHEN response < 0.15 THEN 'complete' ELSE 'partial' END AS outcome, (on_date + days(60 + rnd(i, 'scan' || line) * 60))::DATE AS seen_on FROM treatment_line WHERE response < 0.5 AND seen_on < today()
@@ -729,17 +809,24 @@ CREATE TABLE death AS
   FROM p LEFT JOIN mets USING (i) LEFT JOIN (SELECT i, greatest(max(on_date), max(seen_on)) AS last_event FROM treatment_line LEFT JOIN response USING (i, line) GROUP BY i) USING (i)
   WHERE rnd(i, 'dies') < CASE WHEN mets.i IS NOT NULL THEN 0.5 WHEN is_cancer THEN 0.12 WHEN dx_date - birth_date > 65 * 365 THEN 0.08 ELSE 0.01 END AND died_on < today();
 
-CREATE TABLE drug AS
-  FROM (SELECT i, diagnosis, drug, rxnorm, on_date FROM cancer_drug JOIN treatment_line USING (i, line)
-        UNION ALL
-        SELECT i, diagnosis, drug, rxnorm, (h.dx_date + days(15 + rnd(i, 'start' || drug) * 900))::DATE
-        FROM has_disease h JOIN disease_drug USING (diagnosis) JOIN (SELECT i, diagnosis AS main, is_cancer FROM p) USING (i) WHERE NOT (is_cancer AND diagnosis = main) AND rnd(i, 'takes' || drug) < share)
-  WHERE on_date < today()
-  QUALIFY row_number() OVER (PARTITION BY i, drug ORDER BY on_date) = 1;
-
 CREATE TABLE procedure AS
-  SELECT i, diagnosis, d.snomed, cpt, (dx_date + days(20 + rnd(i, 'procdate' || cpt) * 700))::DATE AS on_date
-  FROM has_disease JOIN disease_procedure d USING (diagnosis) WHERE rnd(i, 'proc' || cpt) < share AND on_date < today();
+  SELECT i, diagnosis, d.snomed, cpt,
+         -- A transplant comes before what goes wrong with it, and other operations after the diagnosis.
+         (dx_date + days(CASE WHEN diagnosis IN ('kidney-transplant-rejection', 'gvhd') AND d.snomed IN ('70536003', '234336002') THEN -30 - rnd(i, 'procdate' || cpt) * 700 ELSE 20 + rnd(i, 'procdate' || cpt) * 700 END))::DATE AS on_date
+  FROM has_disease JOIN disease_procedure d USING (diagnosis) LEFT JOIN staged USING (i, diagnosis)
+  WHERE rnd(i, 'proc' || cpt) < share AND on_date < today() AND (stage IS NULL OR stage >= CASE d.snomed WHEN '302497006' THEN 5 WHEN '70536003' THEN 4 ELSE 0 END);
+
+CREATE TABLE drug AS
+  FROM (SELECT i, diagnosis, drug, rxnorm, on_date FROM cancer_drug
+        UNION ALL
+        SELECT i, diagnosis, drug, rxnorm, greatest(dx_date + days(15 + rnd(i, 'start' || plan) * 900), since + days(rnd(i, 'start' || drug) * 700))::DATE
+        FROM prescribed ANTI JOIN (SELECT i, diagnosis FROM p WHERE is_cancer) USING (i, diagnosis)
+        UNION ALL -- everyone with a new organ takes drugs against rejection
+        SELECT i, diagnosis, drug, rxnorm, (on_date + days(1 + rnd(i, 'start' || drug) * 6))::DATE
+        FROM procedure, (VALUES ('tacrolimus', '42316', 0.92), ('mycophenolate mofetil', '68149', 0.80), ('prednisone', '8640', 0.70)) t(drug, rxnorm, share)
+        WHERE snomed IN ('70536003', '18027006', '32413006', '88039007') AND rnd(i, 'takes' || drug) < share)
+  WHERE on_date < today()
+  QUALIFY row_number() OVER (PARTITION BY i, rxnorm ORDER BY on_date) = 1;
 
 CREATE TABLE lab AS
   SELECT i, loinc, round(coalesce(s.low, l.low) + rnd(i, 'value' || n || loinc) * (coalesce(s.high, l.high) - coalesce(s.low, l.low)), 1) AS value, (dx_date + days(rnd(i, 'labdate' || n || loinc) * 1500))::DATE AS on_date
@@ -747,11 +834,17 @@ CREATE TABLE lab AS
 -- Ordinary tests, whatever someone came in for. share: how many have it on record.
 INSERT INTO lab
   SELECT i, loinc, round(low + rnd(i, 'ordinary' || loinc) * (high - low), 1), (dx_date + days(rnd(i, 'checkup' || loinc) * 900))::DATE AS on_date
-  FROM p, (VALUES ('718-7', 11.8, 17, 0.5), ('6690-2', 4, 11, 0.5), ('777-3', 150, 400, 0.45), ('751-8', 1.8, 7.5, 0.4), ('731-0', 1, 4, 0.4), ('711-2', 0.1, 0.5, 0.35), ('2160-0', 0.6, 1.3, 0.5), ('1751-7', 3.5, 5, 0.4),
-                  ('1742-6', 7, 50, 0.4), ('2093-3', 130, 260, 0.35), ('2085-9', 30, 80, 0.35), ('39156-5', 18.5, 38, 0.6), ('8480-6', 100, 155, 0.6), ('8462-4', 60, 95, 0.6)) t(loinc, low, high, share)
-  WHERE rnd(i, 'has' || loinc) < share AND on_date < today() AND dx_date - birth_date > 18 * 365;
+  FROM p, (VALUES ('718-7', 11.8, 17, 0.5), ('4544-3', 36, 50, 0.5), ('6690-2', 4, 11, 0.5), ('777-3', 150, 400, 0.45), ('751-8', 1.8, 7.5, 0.4), ('731-0', 1, 4, 0.4), ('711-2', 0.1, 0.5, 0.35), ('2160-0', 0.6, 1.3, 0.5), ('1751-7', 3.5, 5, 0.4),
+                  ('1742-6', 7, 50, 0.4), ('1920-8', 8, 45, 0.4), ('6768-6', 40, 130, 0.35), ('1975-2', 0.2, 1.2, 0.35), ('2093-3', 130, 260, 0.35), ('2085-9', 30, 80, 0.35), ('2571-8', 50, 220, 0.3), ('13457-7', 60, 160, 0.3), ('39156-5', 18.5, 38, 0.6), ('8480-6', 100, 155, 0.6), ('8462-4', 60, 95, 0.6),
+                  ('4548-4', 4.8, 5.7, 0.2), ('1558-6', 72, 105, 0.2), ('3016-3', 0.5, 4.5, 0.25), ('3024-7', 0.8, 1.8, 0.1), ('17861-6', 8.6, 10.3, 0.35), ('1989-3', 12, 60, 0.15), ('2132-9', 200, 900, 0.1), ('2276-4', 15, 300, 0.12), ('3084-1', 3, 8, 0.08), ('1988-5', 0.2, 9, 0.15), ('4537-7', 2, 30, 0.1),
+                  ('6301-6', 0.9, 1.2, 0.15), ('2524-7', 0.5, 2, 0.05), ('48065-7', 100, 500, 0.05), ('89579-7', 1, 14, 0.06), ('33762-6', 10, 300, 0.08), ('10230-1', 52, 70, 0.08), ('2465-3', 700, 1600, 0.04), ('4485-9', 90, 180, 0.04), ('4498-2', 10, 40, 0.04), ('5130-0', 0.5, 25, 0.03), ('19113-0', 2, 120, 0.05),
+                  ('2157-6', 30, 200, 0.06), ('2324-2', 8, 60, 0.1), ('3040-3', 10, 60, 0.05), ('2143-6', 5, 20, 0.04), ('2731-8', 15, 65, 0.05), ('33959-8', 0.1, 0.3, 0.03), ('11572-5', 3, 14, 0.04), ('9318-7', 2, 29, 0.1), ('2857-1', 0.3, 4, 0.3), ('2986-8', 10, 60, 0.05), ('2243-4', 15, 350, 0.04),
+                  ('101281-4', 5, 25, 0.02), ('103675-5', 0.6, 2, 0.02), ('104663-0', 0.1, 0.3, 0.02)) t(loinc, low, high, share)
+  WHERE rnd(i, 'has' || loinc) < share AND on_date < today() AND dx_date - birth_date > 18 * 365 AND (loinc != '2857-1' OR (NOT is_female AND dx_date - birth_date > 45 * 365)) AND (loinc NOT IN ('2986-8', '2243-4') OR is_female);
 
--- Each marker is tested once, soon after diagnosis, in three patients of four.
-CREATE TABLE marker AS
-  SELECT i, loinc, rnd(i, 'marker' || loinc) < positive AS is_positive, (dx_date + days(7 + rnd(i, 'tested on') * 20))::DATE AS on_date
-  FROM p JOIN disease_marker USING (diagnosis) WHERE rnd(i, 'tested' || loinc) < 0.75 AND on_date < today();
+-- Nothing happens to anyone after their death.
+DELETE FROM drug USING death WHERE drug.i = death.i AND on_date > died_on;
+DELETE FROM procedure USING death WHERE procedure.i = death.i AND on_date > died_on;
+DELETE FROM lab USING death WHERE lab.i = death.i AND on_date > died_on;
+DELETE FROM marker USING death WHERE marker.i = death.i AND on_date > died_on;
+DELETE FROM condition USING death WHERE condition.i = death.i AND on_date > died_on;
