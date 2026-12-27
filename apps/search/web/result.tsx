@@ -91,7 +91,7 @@ export function Result({ entry, entries, first, busy, full, onAsk, onChange }: {
           {elsewhere.length > 0 && base && <Compare numbers={[base, ...elsewhere.slice(-4)].map((a) => a.search.number)} />}
         </Pieces>
         {chosen && <section>
-          {asked.some((a) => a.sites?.result.total.sitesCounted) && <p className="small muted">≈ Hospitals add a little random noise to each count, then round it to the nearest 10. A change of 10 patients may be noise alone.</p>}
+          {asked.some((a) => a.sites?.result.total.sitesCounted) && <p className="small muted">≈ Hospitals add a little random noise to each count, then round it to the nearest 10. A change of 10 patients may be noise alone. We count only the specimens this search asks each patient for, so a hospital may hold more.</p>}
           {asked.length > 1 && <h3>{chosen.change ?? chosen.search.label}</h3>}
           <Fields asked={chosen} assumed={[...new Set(planned.flatMap((a) => a.search.assumed))]} busy={busy || full} onChange={change} />
         </section>}

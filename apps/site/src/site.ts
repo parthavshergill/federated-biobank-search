@@ -19,8 +19,9 @@ export interface Privacy {
 
 /**
  * The specimen groups in the one way that stands for all equal ones, because the same question asked
- * differently must not get new noise. Two equal groups are one that needs the tubes of both. A number of tubes
- * that the draws need anyway is left out, and so is a total volume that those tubes always reach.
+ * differently must not get new noise. Groups that the same specimens fit are one that needs the tubes
+ * of all of them, with the most draws and the largest total volume. A number of tubes that the draws need anyway
+ * is left out, and so is a total volume that those tubes always reach.
  */
 export function plainGroups(groups: SpecimenGroup[]): SpecimenGroup[] {
   const plain = (group: SpecimenGroup): SpecimenGroup => {
@@ -32,9 +33,13 @@ export function plainGroups(groups: SpecimenGroup[]): SpecimenGroup[] {
     };
   };
   const merged = new Map<string, SpecimenGroup>();
-  for (const group of groups.map(plain)) {
-    const { tubes: _, ...rest } = group, key = canonical(rest), same = merged.get(key);
-    merged.set(key, same ? { ...group, tubes: (tubesFor(same) + tubesFor(group)) as NonNullable<SpecimenGroup["tubes"]> } : group);
+  const larger = <T extends number>(a?: T, b?: T) => ((a ?? 0) > (b ?? 0) ? a : b);
+  for (const group of groups) {
+    const { tubes: _, minDraws, minTotalVolumeMl, ...fits } = group, key = canonical(fits), same = merged.get(key);
+    merged.set(key, same ? {
+      ...fits, tubes: (tubesFor(same) + tubesFor(group)) as NonNullable<SpecimenGroup["tubes"]>,
+      minDraws: larger(same.minDraws, minDraws), minTotalVolumeMl: larger(same.minTotalVolumeMl, minTotalVolumeMl),
+    } : group);
   }
   return [...merged.values()].map(plain);
 }

@@ -348,6 +348,9 @@ test("the same question gets the same noise and one charge, however it is writte
   // Two tubes each from everyone counted.
   const two = await site.answer(ask({ types: [serum], tubes: 2 })), one = await site.answer(ask({ types: [serum] }));
   assert.ok(two.status === "answered" && two.specimens === 2 * two.patients && one.status === "answered" && one.specimens === one.patients);
+  // Groups that the same tubes fit, whatever they add up to.
+  assert.deepEqual(await same([{ minDraws: 3 }, {}], [{ minDraws: 3, tubes: 4 }], [{}, { minDraws: 2 }, { tubes: 2, minDraws: 3 }]), [0, 0, 2]);
+  assert.deepEqual(await same([{ minVolumeMl: 0.5, tubes: 2 }, { minVolumeMl: 0.5, minTotalVolumeMl: 1 }], [{ minVolumeMl: 0.5, tubes: 3 }]), [0, 0]);
   // How many tubes a total takes differs per patient, so there is no number, even where the total is idle.
   const total = await site.answer(ask({ types: [serum], minVolumeMl: 1, minTotalVolumeMl: 1 }));
   assert.ok(total.status === "answered" && total.specimens === null);

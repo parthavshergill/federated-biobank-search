@@ -25,8 +25,10 @@ export function RequestCard({ asked: { search, sites } }: { asked: Asked }) {
   const { result, rows } = sites!;
   const groups = search.query.specimenGroups, each = search.perPatient;
   const given = result.sites.filter((s): s is Answered => s.status === "answered").map((s) => ({ ...s, offer: rows.find((r) => r.siteId === s.siteId)?.offer }));
+  // Someone who needs tubes needs only as many patients as give them.
+  const { need } = search, wanted = need && Math.ceil(need.of === "specimens" && each ? need.count / each : need.count);
   const [people, setPeople] = useState<Record<string, string>>(() => {
-    let left = search.need?.count ?? 100;
+    let left = wanted ?? 100;
     return Object.fromEntries(given.map(({ siteId, patients }) => {
       const some = Math.min(left, patients);
       left -= some;
@@ -86,9 +88,10 @@ export function RequestCard({ asked: { search, sites } }: { asked: Asked }) {
       <table>
         <thead><tr><th scope="col">Hospital</th><th scope="col" className="num">Patients</th></tr></thead>
         <tbody>{given.map((g) => (
-          <tr key={g.siteId}><td>{g.name}</td><td className="num"><input type="number" min={0} max={g.patients} step={10} aria-label={`Patients from ${g.name}`} value={people[g.siteId]} onChange={(e) => setPeople({ ...people, [g.siteId]: e.target.value })} /></td></tr>
+          <tr key={g.siteId}><td>{g.name}</td><td className="num"><input type="number" min={0} max={g.patients} step={10} aria-label={`Patients from ${g.name}`} value={people[g.siteId]} onChange={(e) => setPeople({ ...people, [g.siteId]: e.target.value })} />{Number(people[g.siteId]) > g.patients && <div className="small failed">Has ≈{number(g.patients)}</div>}</td></tr>
         ))}</tbody>
       </table>
+      {wanted && everyone < wanted && <p className="small">This requests {number(everyone)} of the {number(wanted)} patients you need.</p>}
       {offers.length > 0 && <table>
         <thead><tr><th scope="col">Add-ons</th></tr></thead>
         <tbody>{offers.map((a) => {

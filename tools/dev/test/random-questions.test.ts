@@ -11,9 +11,9 @@ import { noLedger } from "@fbs/site/privacy";
 import { Site } from "@fbs/site/site";
 import { generate } from "../data.ts";
 import { generateHoldout, holdoutDir } from "./holdout-hospital/generate.ts";
-import { count, DOMAIN, expectedStatus, FIELDS, key, readStore, type Counts, type Entry, type Store, type Tube } from "./reference.ts";
+import { count, DOMAIN, expectedStatus, FIELDS, key, perPatient, readStore, type Entry, type Store, type Tube } from "./reference.ts";
 
-// Asks each hospital random questions and compares its exact counts, before noise, with reference.ts. Then two rules
+// Asks each hospital random questions and compares its exact count, before noise, with reference.ts. Then two rules
 // that need no second program: taking a condition away never loses a patient, and a hospital that records less than it
 // did gives an upper limit that is never below the count it gave before.
 //
@@ -48,8 +48,8 @@ const VALUES: { [K in Exclude<keyof Group, "types">]: (d: Dice, tube: Tube, stor
   maxFreezeThawCycles: (d) => d.pick(allowed(SpecimenGroup.shape.maxFreezeThawCycles)) as Group["maxFreezeThawCycles"],
   maxHoursToProcessing: (d) => d.pick(allowed(SpecimenGroup.shape.maxHoursToProcessing)) as Group["maxHoursToProcessing"],
   minTotalVolumeMl: (d) => d.pick(allowed(SpecimenGroup.shape.minTotalVolumeMl)) as Group["minTotalVolumeMl"],
+  tubes: (d) => d.pick([2, 2, 3, 3, 4, 5, 6, 8, 10]) as Group["tubes"],
   minDraws: (d) => d.pick([2, 2, 3, 4, 5, 6]) as Group["minDraws"],
-  availableNow: () => true,
   analyses: (d, t) => (t.analyses.length > 0 ? [d.pick(t.analyses) as Group["analyses"][number]] : undefined),
 };
 type Test = (...args: unknown[]) => boolean;
@@ -70,7 +70,7 @@ function eventFrom(d: Dice, entry: Entry, store: Store): RecordedEvent {
 
 /** A random question built around one person, so that it usually finds somebody. Blind choices would nearly always find nobody. */
 function question(d: Dice, store: Store, pack: SitePack): Query {
-  const donors = store.people.filter((p) => p.tubes.length > 0);
+  const donors = store.people.map((p) => ({ ...p, tubes: p.tubes.filter((t) => t.inStock) })).filter((p) => p.tubes.length > 0);
   const person = d.pick(donors);
   const events = (p: number) => d.some(person.entries, Math.min(1, p / person.entries.length)).slice(0, 3).map((e) => eventFrom(d, e, store));
   const index = person.entries.length > 0 && d.chance(0.5) ? d.pick(person.entries) : undefined;
@@ -84,7 +84,7 @@ function question(d: Dice, store: Store, pack: SitePack): Query {
       const { needs, tube: one, together } = FIELDS[name];
       if (needs && !pack.capabilities.includes(needs) && d.chance(0.95)) continue;
       const day = index ? Math.min(...person.entries.filter((e) => e.code === index.code).map((e) => e.day)) : 0;
-      const passes = (wanted: unknown) => (one as Test | undefined)?.(tube, wanted, day, store) ?? (together as Test)(person.tubes, wanted);
+      const passes = (wanted: unknown) => (one as Test | undefined)?.(tube, wanted, day, store) ?? (together as Test | undefined)?.(person.tubes, wanted) ?? true;
       let value = VALUES[name](d, tube, store);
       for (let tries = 0; tries < 8 && value !== undefined && !passes(value); tries++) value = VALUES[name](d, tube, store);
       if (value !== undefined) made[name] = value;
@@ -94,7 +94,7 @@ function question(d: Dice, store: Store, pack: SitePack): Query {
   const groups = [group(), ...d.some([1, 2], 0.3).map(group)];
   if (d.chance(0.1)) groups.push(groups[0]!);
   return Query.parse({
-    version: 3, intendedUse: uses, specimenGroups: groups,
+    version: 4, intendedUse: uses, specimenGroups: groups,
     ...(has.length > 0 && { has }),
     ...(d.chance(0.4) && { lacks: [eventFrom(d, d.pick(stranger.entries), store)] }),
     ...(index && { indexEvent: eventFrom(d, index, store) }),
@@ -102,7 +102,7 @@ function question(d: Dice, store: Store, pack: SitePack): Query {
   });
 }
 
-interface Looser { without: string; query: Query; /** A whole group went, and its specimens with it. */ fewerGroups?: boolean }
+interface Looser { without: string; query: Query }
 const drop = <T extends object>(from: T, name: keyof T) => { const { [name]: _, ...rest } = from; return rest as T; };
 const without = <T>(list: T[], i: number) => (list.length > 1 ? list.toSpliced(i, 1) : undefined);
 
@@ -112,9 +112,9 @@ const without = <T>(list: T[], i: number) => (list.length > 1 ? list.toSpliced(i
  */
 function looser(query: Query): Looser[] {
   const all: Looser[] = [];
-  const add = (name: string, change: Partial<Query>, more = {}) => {
+  const add = (name: string, change: Partial<Query>) => {
     const next = Query.safeParse(JSON.parse(JSON.stringify({ ...query, ...change })));
-    if (next.success) all.push({ without: name, query: next.data, ...more }); // timing needs its indexEvent
+    if (next.success) all.push({ without: name, query: next.data }); // timing needs its indexEvent
   };
   if (query.sex) add("sex", { sex: undefined });
   if (query.indexEvent) add("indexEvent", { indexEvent: undefined });
@@ -123,7 +123,7 @@ function looser(query: Query): Looser[] {
   const limits = (event: RecordedEvent) => (["value", "result"] as const).filter((limit) => event[limit]);
   query.has?.forEach((event, i) => limits(event).forEach((limit) => add(`has ${i} ${limit}`, { has: query.has!.with(i, drop(event, limit)) })));
   query.specimenGroups.forEach((group, i) => {
-    if (query.specimenGroups.length > 1) add(`group ${i}`, { specimenGroups: query.specimenGroups.toSpliced(i, 1) }, { fewerGroups: true });
+    if (query.specimenGroups.length > 1) add(`group ${i}`, { specimenGroups: query.specimenGroups.toSpliced(i, 1) });
     for (const name of OPTIONAL) if (group[name] !== undefined) add(`group ${i} ${name}`, { specimenGroups: query.specimenGroups.with(i, drop(group, name)) });
   });
   return all;
@@ -160,27 +160,29 @@ describe("random questions get the counts that a much simpler program gets", { c
       const db = await (await DuckDBInstance.create(storePath, { access_mode: "READ_ONLY", threads: "1" })).connect();
       const pack = await loadPack(packDir), store = await readStore(db), privacy = { noise: () => 0.5, ledger: noLedger }, site = await Site.open(db, pack, privacy);
 
-      /** The exact counts, seen as they pass through the site's own steps on their way to the release gate. Undefined if it counted nothing. */
+      /** The exact patient count, seen as it passes through the site's own steps on its way to the release gate. Undefined if it counted nobody at all. */
     const exactly = async (from: Site, query: Query) => {
-      let exact: Counts | undefined;
+      let exact: number | undefined;
       const watch: NonNullable<Parameters<Site["answer"]>[1]> = async (_name, _kind, _text, work) => {
         const result = await work();
-        if (result && typeof result === "object" && "byGroup" in result) exact = result as unknown as Counts;
+        if (typeof result === "number") exact = result;
         return result;
       };
-      const answer = await from.answer(query, watch);
-      return { answer, exact: exact && { ...exact } };
+      const answer = await from.answer(query, watch).catch((cause: unknown) => { throw new Error(`failed on seed ${SEED}, ${JSON.stringify(query)}`, { cause }); });
+      return { answer, exact };
     };
     const ask = async (query: Query) => {
       const { answer, exact } = await exactly(site, query), shown = `seed ${SEED}, ${JSON.stringify(query)}`;
       const status = expectedStatus(store, pack, query);
-      if (status === "counted") assert.deepEqual(exact, count(store, pack, query), shown);
-      // An upper limit that is itself too few reads as too few. A hospital that could only count everybody says so before it looks at its terms.
-      else assert.ok(answer.status === status || (status === "indeterminate" ? exact && answer.status === "too-few" : answer.status === "indeterminate" && !answer.upTo), `${answer.status}, not ${status}, ${shown}`);
+      if (status === "counted") {
+        const patients = count(store, pack, query), each = perPatient(query), rounded = Math.round(patients / 10) * 10;
+        assert.equal(exact, patients, shown);
+        if (patients < pack.release.minCount) assert.equal(answer.status, "too-few", shown);
+        else assert.deepEqual(answer.status === "answered" && [answer.patients, answer.specimens], [rounded, each && rounded * each], shown);
+      }
+      // An upper limit that is itself too few reads as too few.
+      else assert.ok(answer.status === status || (status === "indeterminate" && exact !== undefined && answer.status === "too-few"), `${answer.status}, not ${status}, ${shown}`);
       return { status, exact };
-    };
-    const atLeast = (more: Counts, less: Counts, shown: string, specimensToo = true) => {
-      for (const field of ["patients", ...(specimensToo ? ["specimens", "availableSpecimens"] as const : [])] as const) assert.ok(more[field] >= less[field], `${field}: ${more[field]} < ${less[field]}, ${shown}`);
     };
 
     const d = dice(SEED), found = new Map<string, number>();
@@ -190,25 +192,23 @@ describe("random questions get the counts that a much simpler program gets", { c
         const { status, exact: strict } = await ask(query);
       asked++;
       if (status === "counted") counted++;
-      if (status === "counted" && strict?.patients) {
+      if (status === "counted" && strict) {
         somebody++;
         for (const name of new Set([...Object.keys(query), ...query.specimenGroups.flatMap(Object.keys)])) found.set(name, (found.get(name) ?? 0) + 1);
       }
-      for (const { without, query: next, fewerGroups } of looser(query)) {
+      for (const { without, query: next } of looser(query)) {
         const loose = await ask(next);
         asked++;
         const shown = `without ${without}, seed ${SEED}, ${JSON.stringify(query)}`;
         if (status === "counted") assert.equal(loose.status, "counted", shown);
-        if (!strict) continue;
-        assert.ok(loose.exact, shown);
-        atLeast(loose.exact, strict, shown, !fewerGroups);
+        if (strict !== undefined) assert.ok(loose.exact !== undefined && loose.exact >= strict, `${loose.exact} < ${strict}, ${shown}`);
       }
       if (status !== "counted") continue;
       const less = forget(d, pack, query, store), { answer, exact: limit } = await exactly(await Site.open(db, less, privacy), query);
       const shown = `${JSON.stringify({ capabilities: less.capabilities, doesNotRecord: less.doesNotRecord })}, seed ${SEED}, ${JSON.stringify(query)}`;
-      if (limit) atLeast(limit, strict!, shown);
-      else assert.ok(answer.status === "indeterminate" && answer.upTo === null, shown);
-      if (limit) limits++;
+      if (limit === undefined) assert.ok(answer.status === "indeterminate" && answer.upTo === null, shown);
+      else assert.ok(limit >= strict!, `${limit} < ${strict}, ${shown}`);
+      if (limit !== undefined) limits++;
     }
     t.diagnostic(`${asked} questions; of the first ${QUESTIONS}, ${counted} counted and ${somebody} found somebody, ${limits} got a limit after forgetting: ${JSON.stringify(Object.fromEntries(found))}`);
       // Agreeing on nobody proves little.

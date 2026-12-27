@@ -1,7 +1,7 @@
 import { defineRegistry, JSONUIProvider, Renderer } from "@json-render/react";
 import type { Query } from "@fbs/contracts";
 import { createContext, useContext, type CSSProperties, type ReactNode } from "react";
-import { catalog, change } from "../src/view.ts";
+import { catalog, change, changeName } from "../src/view.ts";
 import type { Asked, Entry } from "./conversation.ts";
 import { about, amount, available, countsPeople, number, total, usd, waiting, wantsSets, type Site } from "./words.ts";
 
@@ -90,18 +90,29 @@ export function Compare({ numbers }: { numbers: number[] }) {
   );
 }
 
+/** Queries are the same whatever the order of their fields. */
+const same = (a: unknown, b: unknown) => {
+  const sorted = (_: string, v: unknown) => (typeof v === "object" && v !== null && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1))) : v);
+  return JSON.stringify(a, sorted) === JSON.stringify(b, sorted);
+};
+interface Limit { search: number; path: string; values: (string | number | boolean | null)[] }
+const limitsOf = ({ view }: Entry) => Object.values(view?.spec.elements ?? {}).flatMap((e) => (e.type === "TryLimit" ? [e.props as unknown as Limit] : []));
+const rowsOf = ({ path, values }: Limit, from?: Asked) => (from ? values.map((value) => ({ value, query: change(from.search.query, path, value) })) : []);
+
 type Column = "patients" | "price" | "shipping";
 /** One search, a hospital on each row. */
 export function Hospitals({ search, columns, titled }: { search: number; columns: Column[]; titled?: boolean }) {
-  const { entry, searches } = usePage(), asked = searches.get(search);
+  const { entry, searches, chosen, onChoose } = usePage(), from = searches.get(search), picked = searches.get(chosen ?? 0);
+  // After someone tries another limit on this search, the table shows that one.
+  const tried = picked && picked !== from && limitsOf(entry).some((l) => l.search === search && rowsOf(l, from).some(({ query }) => same(query, picked.search.query))), asked = tried ? picked : from;
   if (!asked?.sites) return <Waiting />;
-  const sets = wantsSets(asked), { result, rows } = asked.sites, show = new Set(columns);
+  const number = asked.search.number, sets = wantsSets(asked), { result, rows } = asked.sites, show = new Set(columns);
   const people = !countsPeople(asked) && show.has("patients") && asked.search.perPatient! > 1;
   const supply = total(asked, (s) => available(asked, s)), patients = total(asked, (s) => (s.status === "answered" ? s.patients : undefined));
   const width = 1 + [people, show.has("price"), show.has("shipping")].filter(Boolean).length;
   return (
     <div>
-      {titled && <h3>{nameOf(asked, entry)}</h3>}
+      {(titled || tried) && <h3>{entry.asked.includes(asked) ? <label><input type="radio" name={`table-${entry.key}-${search}`} checked={number === chosen} onChange={() => onChoose(number)} />{nameOf(asked, entry)}</label> : nameOf(asked, entry)}</h3>}
       <div className="scroll"><table className="hospitals">
         <thead><tr>
           <th scope="col">Hospital</th><th scope="col" className="num">{unitOf(asked)}</th>
@@ -112,7 +123,7 @@ export function Hospitals({ search, columns, titled }: { search: number; columns
         <tbody>{result.sites.map((site) => {
           const offer = rows.find((r) => r.siteId === site.siteId)?.offer;
           return (
-            <tr key={site.siteId} id={`s${search}-${site.siteId}`}>
+            <tr key={site.siteId} id={`s${number}-${site.siteId}`}>
               <th scope="row">{site.name}</th>
               {site.status !== "answered" ? <td colSpan={width} className="why"><Said asked={asked} site={site} /></td> : <>
                 <td className="num lead"><Said asked={asked} site={site} /></td>
@@ -123,7 +134,7 @@ export function Hospitals({ search, columns, titled }: { search: number; columns
             </tr>
           );
         })}</tbody>
-        {result.complete && supply.sites > 1 && <tfoot><tr id={`s${search}-total`}>
+        {result.complete && supply.sites > 1 && <tfoot><tr id={`s${number}-total`}>
           <th scope="row">Total</th><td className="num">{amount(supply, countsPeople(asked))}</td>
           {people && <td className="num">{amount(patients, true)}</td>}
           {show.has("price") && <td />}{show.has("shipping") && <td />}
@@ -135,7 +146,7 @@ export function Hospitals({ search, columns, titled }: { search: number; columns
 
 const SHADES = ["var(--ink)", "#77777f", "#b9b9c0"];
 /** Which hospital a part of a bar stands for. */
-const Key = ({ sites, shown }: { sites: Site[]; shown(site: Site): unknown }) => <p className="key small">{sites.map((s, i) => shown(s) && <span key={s.siteId}><i style={{ background: SHADES[i % SHADES.length] }} />{s.name}</span>)}</p>;
+const Key = ({ sites, shown }: { sites: Site[]; shown(site: Site): number | undefined | boolean }) => <p className="key small">{sites.map((s, i) => !shown(s) ? null : <span key={s.siteId}><i style={{ background: SHADES[i % SHADES.length] }} />{s.name}</span>)}</p>;
 
 /** One bar for each search, split by hospital, so the drop from bar to bar is what a limit costs. */
 function Funnel({ numbers }: { numbers: number[] }) {
@@ -174,8 +185,8 @@ function Need({ search, count, of }: { search: number; count: number; of: "patie
   return (
     <div className="need">
       <p>You need {number(count)} {of}. {have.sites === 0 ? "No hospital gave a count." : <>Hospitals have <b>{amount(have, of === "patients" || countsPeople(asked))}</b>.</>}</p>
-      <span className="bar">{sites.map((s, i) => { const n = read(s); return n ? <i key={s.siteId} title={`${s.name} ${about(n)}`} style={{ width: `${n / scale * 100}%`, background: SHADES[i % SHADES.length] }} /> : null; })}<u style={{ left: `${count / scale * 100}%` }} /></span>
-      <Key sites={sites} shown={read} />
+      {have.sum < count * 3 && <><span className="bar">{sites.map((s, i) => { const n = read(s); return n ? <i key={s.siteId} title={`${s.name} ${about(n)}`} style={{ width: `${n / scale * 100}%`, background: SHADES[i % SHADES.length] }} /> : null; })}<u style={{ left: `${count / scale * 100}%` }} /></span>
+      <Key sites={sites} shown={read} /></>}
       {sites.map((s) => { const n = limitOf(asked, s, of === "patients" || countsPeople(asked)); return n ? <p key={s.siteId} className="small muted">{s.name} has up to {about(n)} but can't check every condition.</p> : null; })}
     </div>
   );
@@ -197,27 +208,14 @@ function Breakdown({ search }: { search: number }) {
   );
 }
 
-/** Queries are the same whatever the order of their fields. */
-const same = (a: unknown, b: unknown) => {
-  const sorted = (_: string, v: unknown) => (typeof v === "object" && v !== null && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1))) : v);
-  return JSON.stringify(a, sorted) === JSON.stringify(b, sorted);
-};
-
-interface Limit { search: number; path: string; values: (string | number | boolean | null)[] }
 /** Whether a changed query belongs to a row of a TryLimit, which already shows its count. */
-export const triedIn = ({ view }: Entry, searches: Map<number, Asked>, { search: { query } }: Asked) =>
-  Object.values(view?.spec.elements ?? {}).filter((e) => e.type === "TryLimit").some(({ props }) => {
-    const { search, path, values } = props as unknown as Limit, from = searches.get(search);
-    return from && values.some((value) => same(change(from.search.query, path, value), query));
-  });
+export const triedIn = (entry: Entry, searches: Map<number, Asked>, { search: { query } }: Asked) =>
+  limitsOf(entry).some((limit) => rowsOf(limit, searches.get(limit.search)).some((row) => same(row.query, query)));
 
 function TryLimit({ search, path, values }: Limit) {
   const { entry, searches, chosen, busy, onChoose, onChange } = usePage(), asked = searches.get(search);
   if (!asked) return <Waiting />;
-  const field = path.split(".").at(-1)!, rows = values.map((value) => {
-    const query = change(asked.search.query, path, value);
-    return { value, query, found: [...searches.values()].findLast((a) => same(a.search.query, query)) };
-  });
+  const field = path.split(".").at(-1)!, rows = rowsOf({ search, path, values }, asked).map((row) => ({ ...row, found: [...searches.values()].findLast((a) => same(a.search.query, row.query)) }));
   const sum = (a: Asked) => total(a, (s) => available(a, s)), most = Math.max(1, ...rows.map((r) => (r.found ? sum(r.found).sum : 0)));
   return (
     <table className="try">
@@ -255,10 +253,10 @@ const { registry } = defineRegistry(catalog, {
       return (
         <table className="design">
           <thead><tr><th scope="col" colSpan={2}>Study design</th><th scope="col">Why</th></tr></thead>
-          <tbody>{props.choices.map(({ topic, choice, why, papers, asked }, i, all) => (
+          <tbody>{props.choices.map(({ topic, choice, why, papers, checkedBy }, i, all) => (
             <tr key={choice}>
               <th scope="row">{all[i - 1]?.topic !== topic && topic}</th>
-              <td>{choice}{!asked && <div className="muted small">Ask the hospital. We can't search on this.</div>}</td>
+              <td>{choice}{!checkedBy && <div className="muted small">Ask the hospital. We can't search on this.</div>}</td>
               <td>{why}{unique(papers.flatMap((n) => findings.get(n) ?? [])).map((f, j) => <span key={f.number}>{j ? ", " : " "}<PaperLink finding={f} /></span>)}</td>
             </tr>
           ))}</tbody>
@@ -268,10 +266,10 @@ const { registry } = defineRegistry(catalog, {
     Papers: ({ props }) => {
       const { findings } = usePage();
       return (
-        <table className="papers">
+        <details><summary>Show what the papers say</summary><table className="papers">
           <thead><tr><th scope="col">What papers found</th><th scope="col">Quote from the abstract</th></tr></thead>
           <tbody>{props.findings.flatMap((n) => findings.get(n) ?? []).map((f) => <tr key={f.number}><td>{f.claim} <PaperLink finding={f} /><span className="muted small">, {f.paper.journal}</span></td><td className="quote">“{f.quote}”</td></tr>)}</tbody>
-        </table>
+        </table></details>
       );
     },
     Button: ({ props, emit }) => <button type="button" className="plain" disabled={usePage().busy} onClick={() => emit("press")}>{props.label}</button>,
@@ -288,7 +286,7 @@ export function Pieces({ page, children }: { page: Page; children?: ReactNode })
     change: (params: Record<string, unknown>) => {
       const { search, path, value } = params as { search: number; path: string; value: string | number | boolean | null };
       const query = searches.get(search) && change(searches.get(search)!.search.query, path, value);
-      if (query) onChange(query, value === null ? `Without ${path}` : `${path}: ${value}`);
+      if (query) onChange(query, changeName(path, value));
     },
   };
   return (

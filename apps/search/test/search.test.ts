@@ -133,7 +133,7 @@ test("a hospital that gives no count shows its status and reasons as they came",
   assert.deepEqual([
     site({ status: "too-few" }), site({ status: "declined" }), site({ status: "declined", why: "intended-use" }),
     site({ status: "indeterminate", undetermined: [{ path: "sex", why: "not-recorded" }, { path: "has[0].codes", why: "not-recorded", code: semaglutide }], upTo: null }),
-  ], ["too-few", "declined", "declined: intended-use", "indeterminate: sex not-recorded, has[0].codes not-recorded Semaglutide RxNorm 1991302"]);
+  ], ["too-few", "declined", "declined: intended-use", "indeterminate: sex not-recorded, Semaglutide RxNorm 1991302 not-recorded"]);
 });
 
 test("prices, add-ons and breakdowns follow the query", () => {
@@ -338,7 +338,7 @@ function pair(main: unknown[], reading: unknown[]): { model: Model; seen: { main
   };
 }
 const good = { claim: "Plasma stays stable for 6 hours in EDTA tubes.", pmid: paper.pmid, quote: "plasma was stable for 6 hours - but not for 24 hours - in EDTA tubes" };
-const choice = { topic: "Handling", choice: "Plasma within 6 hours", why: "Cells break down in the tube.", papers: [1], asked: false };
+const choice = { topic: "Handling", choice: "Plasma within 6 hours", why: "Cells break down in the tube.", papers: [1], checkedBy: null };
 const call = (label: string) => ["search_hospitals", { query, label, assumed: [], need: null }];
 const closing = { answer: "About [[1.north.patients]] fit ([[paper.1]]).", options: [{ search: 1, tradeoff: "Stricter" }, { search: 2, tradeoff: "More patients" }], suggested: 1, next: [] };
 
@@ -346,7 +346,7 @@ const page = { pieces: [
   { id: "page", type: "Stack", props: {}, children: ["cost", "design", "more"] },
   { id: "cost", type: "Funnel", props: { searches: [1, 2] }, children: [] },
   { id: "design", type: "Design", props: { choices: [choice] }, children: [] },
-  { id: "more", type: "Button", props: { label: "Count any delay", press: { name: "change", search: 1, path: "specimenGroups[0].timing", value: null } }, children: [] },
+  { id: "more", type: "Button", props: { press: { name: "change", search: 1, path: "specimenGroups[0].timing", value: null } }, children: [] },
 ] };
 
 test("a page is refused unless every piece stands on something real", () => {
@@ -359,11 +359,28 @@ test("a page is refused unless every piece stands on something real", () => {
   assert.match(wrong(["Breakdown", { search: 1 }])[0]!, /no breakdown/);
   assert.match(wrong(["Papers", { findings: [2] }])[0]!, /no finding 2/);
   assert.match(wrong(["TryLimit", { search: 1, path: "specimenGroups[0].maxHoursToProcessing", values: [4, 5] }]).join(), /can't be 5/);
-  assert.match(wrong(["Button", { label: "Go", press: { name: "change", search: 1, path: "specimenGroups", value: null } }])[0]!, /can't be left out/);
+  assert.match(wrong(["Button", { press: { name: "change", search: 1, path: "specimenGroups", value: null } }])[0]!, /can't be left out/);
   assert.match(wrong(["Hospitals", { search: 1, columns: [] }, ["p1"]], ["Hospitals", { search: 1, columns: [] }])[0]!, /can't hold/);
   assert.match(wrong(["Stack", {}, ["p1"]], ["Stack", {}, ["p1"]])[0]!, /./);
   assert.match(wrong(["Stack", {}, ["gone"]])[0]!, /gone/);
   assert.match(wrong(["Stack", {}], ["Hospitals", { search: 1, columns: [] }])[0]!, /Nothing holds p1/);
+  // A number counts only as an amount the researcher named.
+  for (const [said, count] of [["Is 0.5 mL enough?", 5], ["People over 50", 50], ["I need 1500 patients", 150], ["within 30 days", 30]] as const) {
+    known.asked = [said];
+    assert.match(wrong(["Need", { search: 1, count, of: "patients" }])[0]!, /never said/, said);
+  }
+  for (const [said, count] of [["300 serum samples from people over 60", 300], ["We need over 200 patients", 200], ["Get me 40 pairs", 40]] as const) {
+    known.asked = [said];
+    assert.deepEqual(wrong(["Need", { search: 1, count, of: "patients" }]), [], said);
+  }
+  // Each step of a funnel keeps the limits before it.
+  const limit = (maxHoursToProcessing: 4 | 24) => ({ ...query, specimenGroups: [{ ...query.specimenGroups[0]!, maxHoursToProcessing }, query.specimenGroups[1]!] });
+  known.queries = [query, limit(24), limit(4)];
+  assert.deepEqual(wrong(["Funnel", { searches: [1, 2, 3] }]), []);
+  assert.match(wrong(["Funnel", { searches: [1, 3, 2] }])[0]!, /Search 2 doesn't keep every limit of search 3/);
+  const choice = { topic: "Handling", choice: "Fast", why: "It matters.", papers: [] };
+  assert.deepEqual(wrong(["Design", { choices: [{ ...choice, checkedBy: { search: 2, path: "specimenGroups[0].maxHoursToProcessing" } }] }]), []);
+  assert.match(wrong(["Design", { choices: [{ ...choice, checkedBy: { search: 1, path: "specimenGroups[0].maxHoursToProcessing" } }] }])[0]!, /doesn't check "Fast"/);
   // An expression in place of a value never gets this far.
   assert.equal(View.safeParse({ pieces: [{ id: "a", type: "Hospitals", props: { search: { $state: "/x" }, columns: [] }, children: [] }] }).success, false);
 });
