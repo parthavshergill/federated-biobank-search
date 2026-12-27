@@ -405,6 +405,14 @@ test("a design can't cite a missing finding or type a number nobody gave", async
   assert.match(seen.main.at(-1)!, /typed out: 6\b.*There is no finding 1/);
 });
 
+test("a next question can name a collection year or an age, but no other number", async () => {
+  const { model, seen } = pair([[call("First")], { ...closing, options: [], answer: "Fine.", next: ["Only since 2015", "Only over 65", "All 1770 patients"] }, { ...closing, options: [], answer: "Fine.", next: ["Only since 2015"] }], []);
+  const last = (await setup(model).events("Plasma please")).at(-1)!;
+  assert.deepEqual(last.type === "answer" && last.next, ["Only since 2015"]);
+  assert.match(seen.main.at(-1)!, /typed out: 1770\b/);
+  assert.doesNotMatch(seen.main.at(-1)!, /typed out: [^"]*(2015|65)/);
+});
+
 test("papers come from PubMed, or from Europe PMC if PubMed is busy", async () => {
   const urls: URL[] = [];
   const article = (pmid: string) => `<PubmedArticle><MedlineCitation><PMID Version="1">${pmid}</PMID><Article><Journal><JournalIssue><PubDate><Year>2021</Year></PubDate></JournalIssue><ISOAbbreviation>Clin Proteomics</ISOAbbreviation></Journal>

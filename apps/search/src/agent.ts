@@ -85,10 +85,10 @@ const Closing = z.strictObject({
   next: z.array(z.string()).describe("Up to three short follow-ups, written as the researcher would type them."),
 });
 const MAX_NEXT = 3;
-/** The values a query can take, which a follow-up may name: every short list of numbers in the format, and ages. */
+/** The values a query can take, which a follow-up may name: every short list of numbers in the format, ages and collection years. */
 const choices = (schema: unknown): number[] => (typeof schema !== "object" || schema === null ? [] :
   Object.entries(schema).flatMap(([key, value]) => (key === "enum" ? (value as unknown[]).filter((v) => typeof v === "number") : choices(value))));
-const LIMITS = [...choices(z.toJSONSchema(Query)), 18, ...Array.from({ length: 19 }, (_, i) => i * 5)].join(" ");
+const LIMITS = [...choices(z.toJSONSchema(Query)), 18, ...Array.from({ length: 19 }, (_, i) => i * 5), ...Array.from({ length: 61 }, (_, i) => 1980 + i)].join(" ");
 
 const list = (entries: Concept[]) => entries.map((e) =>
   `- ${e.system} ${e.code}: ${e.name}${e.unit ? `, in ${e.unit}` : ""}${e.parents ? `, under ${e.parents.map((p) => entries.find((w) => w.code === p)!.name).join(" and ")}` : ""}`).join("\n");
