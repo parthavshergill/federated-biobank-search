@@ -465,7 +465,7 @@ CREATE TABLE disease AS FROM (VALUES
   ('conjunctivitis', '9826008', 'H10.9', 0.55, 1, 80, NULL),
   ('retinal-vein-occlusion', '46085004', 'H34.8190', 0.48, 50, 90, NULL),
   ('stargardt', '70099003', 'H35.53', 0.5, 8, 50, NULL),
-  ('myopia', '57190000', 'H52.10', 0.55, 8, 50, NULL),
+  ('myopia', '57190000', 'H52.10', 0.55, 8, 90, NULL),
   ('optic-neuritis', '66760008', 'H46.9', 0.72, 18, 55, NULL),
   ('retinopathy-of-prematurity', '415297005', 'H35.109', 0.48, 0, 1, NULL),
   ('rosacea', '398909004', 'L71.9', 0.68, 30, 75, NULL),
@@ -800,7 +800,8 @@ CREATE TABLE disease AS FROM (VALUES
   ('postherpetic-neuralgia', '2177002', 'B02.29', .58, 50, 92, NULL),
   ('iga-deficiency', '190979003', 'D80.2', .48, 3, 60, NULL),
   ('granuloma-annulare', '65508009', 'L92.0', .68, 10, 70, NULL),
-  ('takotsubo', '441541008', 'I51.81', .9, 50, 88, NULL)
+  ('takotsubo', '441541008', 'I51.81', .9, 50, 88, NULL),
+  ('chemo-neuropathy', '767659008', 'G62.0', .6, 30, 88, NULL)
 ) d(diagnosis, snomed, icd10cm, female, age_from, age_to, cancer);
 
 -- What people often have as well, each decided on its own. The shares are made up, but follow
@@ -913,9 +914,12 @@ CREATE TABLE disease_linked AS FROM (VALUES
   ('hypopituitarism', 'adrenal-insufficiency', -30, 60, 0.5),
   ('sickle-cell-disease', 'sickle-cell-crisis', -700, 1500, 0.6), ('shingles', 'postherpetic-neuralgia', 60, 200, 0.15), ('subarachnoid-hemorrhage', 'brain-aneurysm', 0, 2, 0.75),
   ('polycystic-kidney-disease', 'kidney-cyst', -300, 0, 0.5), ('polycystic-kidney-disease', 'brain-aneurysm', -300, 1500, 0.08), ('small-cell-lung-cancer', 'siadh', -20, 300, 0.12),
-  ('celiac-disease', 'iga-deficiency', -200, 200, 0.03), ('osteoarthritis', 'baker-cyst', -400, 800, 0.05)
+  ('celiac-disease', 'iga-deficiency', -200, 200, 0.03), ('osteoarthritis', 'baker-cyst', -400, 800, 0.05),
+  ('alzheimers-disease', 'mild-cognitive-impairment', -1500, -250, 0.35), ('multiple-myeloma', 'mgus', -2200, -200, 0.25), ('breast-cancer', 'ductal-carcinoma-in-situ', -2500, -200, 0.04),
+  ('ductal-breast-cancer', 'ductal-carcinoma-in-situ', -2500, -200, 0.05), ('cervical-cancer', 'cervical-dysplasia', -2500, -150, 0.45), ('prematurity', 'retinopathy-of-prematurity', 30, 80, 0.2),
+  ('turner-syndrome', 'congenital-heart-disease', -10, 300, 0.3), ('cystic-fibrosis', 'bronchiectasis', -200, 1500, 0.45), ('scleroderma', 'raynaud', -1500, -30, 0.85), ('gout', 'kidney-stones', -1000, 1000, 0.12)
 ) d(diagnosis, other, days_from, days_to, share);
--- What a disease feels like, for everyone who has it. Written down between days_from and days_to days from the diagnosis.
+-- What a disease feels like or leads to, for everyone who has it. Written down between days_from and days_to days from the diagnosis.
 CREATE TABLE disease_symptom AS FROM (VALUES
   ('influenza', 'cough', -3, 0, 0.7), ('influenza', 'headache', -3, 0, 0.3), ('influenza', 'fatigue', -3, 1, 0.3), ('covid-19', 'headache', -2, 1, 0.2), ('covid-19', 'shortness-of-breath', -1, 4, 0.25),
   ('covid-19', 'fatigue', -2, 3, 0.25), ('rsv', 'cough', -3, 0, 0.6), ('rsv', 'fever', -3, 0, 0.4), ('common-cold', 'cough', -2, 1, 0.4), ('acute-bronchitis', 'cough', -5, 0, 0.75), ('chronic-bronchitis', 'cough', -300, 0, 0.7),
@@ -997,7 +1001,8 @@ CREATE TABLE disease_symptom AS FROM (VALUES
   ('rsv', 'wheezing', -2, 0, 0.35), ('wound-infection', 'fever', -2, 0, 0.35), ('bacteremia', 'fever', -2, 0, 0.75), ('pneumonitis', 'cough', -5, 0, 0.6), ('pneumonitis', 'shortness-of-breath', -5, 0, 0.7),
   ('colitis', 'diarrhea', -5, 0, 0.85), ('food-poisoning', 'diarrhea', -1, 0, 0.8), ('food-poisoning', 'nausea-vomiting', -1, 0, 0.7), ('mastitis', 'fever', -2, 0, 0.4), ('takotsubo', 'chest-pain', -1, 0, 0.75),
   ('keratitis', 'blurred-vision', -3, 0, 0.4), ('sickle-cell-crisis', 'joint-pain', -2, 0, 0.5), ('sickle-cell-crisis', 'chest-pain', -1, 1, 0.3), ('sickle-cell-crisis', 'back-pain', -2, 0, 0.4),
-  ('sjogren', 'dry-mouth', -300, 0, 0.85), ('pyloric-stenosis', 'nausea-vomiting', -10, 0, 0.9), ('pyloric-stenosis', 'dehydration', -2, 0, 0.4)
+  ('sjogren', 'dry-mouth', -300, 0, 0.85), ('pyloric-stenosis', 'nausea-vomiting', -10, 0, 0.9), ('pyloric-stenosis', 'dehydration', -2, 0, 0.4),
+  ('type-2-diabetes', 'diabetic-neuropathy', 60, 2000, 0.1), ('type-2-diabetes', 'diabetic-retinopathy', 60, 2000, 0.08)
 ) d(diagnosis, symptom, days_from, days_to, share);
 -- Benign growths that are taken out or biopsied and then examined, and how often.
 CREATE TABLE disease_removed AS FROM (VALUES
@@ -1045,6 +1050,21 @@ CREATE TABLE disease_background AS FROM (VALUES
   ('kidney-cyst', 0.008), ('rickets', 0.0003), ('wheezing', 0.005), ('colitis', 0.001), ('pneumonitis', 0.0003), ('impacted-tooth', 0.006), ('sunburn', 0.002), ('mastitis', 0.002), ('melasma', 0.003), ('ganglion', 0.004),
   ('baker-cyst', 0.003), ('gilbert', 0.003), ('siadh', 0.0015), ('bacteremia', 0.002), ('food-poisoning', 0.002), ('postherpetic-neuralgia', 0.0005), ('iga-deficiency', 0.0012), ('granuloma-annulare', 0.0008), ('takotsubo', 0.0012)
 ) d(diagnosis, share);
+-- The most common diseases, which anyone may have beside the first: the share at 20 and at 80 years of age.
+CREATE TABLE disease_common AS FROM (VALUES
+  ('hypertension', 0.05, 0.38), ('type-2-diabetes', 0.02, 0.16), ('prediabetes', 0.02, 0.06), ('high-cholesterol', 0.04, 0.28), ('obesity', 0.14, 0.14), ('depression', 0.1, 0.07), ('anxiety', 0.09, 0.05), ('osteoarthritis', 0.01, 0.2),
+  ('asthma', 0.06, 0.05), ('copd', 0.0, 0.08), ('chronic-kidney-disease', 0.004, 0.08), ('atrial-fibrillation', 0.0, 0.07), ('hypothyroidism', 0.015, 0.07), ('coronary-artery-disease', 0.0, 0.1), ('heart-failure', 0.0, 0.05),
+  ('heart-attack', 0.0, 0.03), ('stroke', 0.0, 0.03), ('deep-vein-thrombosis', 0.002, 0.012), ('pulmonary-embolism', 0.001, 0.007), ('fatty-liver', 0.04, 0.07), ('osteoporosis', 0.0, 0.08), ('gerd', 0.05, 0.11),
+  ('sleep-apnea', 0.02, 0.07), ('migraine', 0.07, 0.03), ('low-back-pain', 0.04, 0.08), ('allergic-rhinitis', 0.07, 0.05), ('gout', 0.003, 0.035), ('cataract', 0.0, 0.13), ('glaucoma', 0.0, 0.03), ('macular-degeneration', 0.0, 0.035),
+  ('covid-19', 0.14, 0.12), ('influenza', 0.03, 0.03), ('pneumonia', 0.006, 0.03), ('urinary-tract-infection', 0.02, 0.035), ('psoriasis', 0.015, 0.018), ('eczema', 0.04, 0.02), ('rheumatoid-arthritis', 0.002, 0.01),
+  ('vitamin-d-deficiency', 0.03, 0.05), ('iron-deficiency', 0.03, 0.03), ('kidney-stones', 0.015, 0.035), ('gallstones', 0.008, 0.035), ('diverticulitis', 0.0, 0.015), ('irritable-bowel-syndrome', 0.03, 0.025),
+  ('crohns-disease', 0.003, 0.002), ('ulcerative-colitis', 0.003, 0.003), ('multiple-sclerosis', 0.002, 0.002), ('lupus', 0.002, 0.001), ('epilepsy', 0.007, 0.009), ('parkinsons-disease', 0.0, 0.007),
+  ('alzheimers-disease', 0.0, 0.025), ('mild-cognitive-impairment', 0.0, 0.02), ('adhd', 0.03, 0.02), ('hearing-loss', 0.01, 0.07), ('benign-prostate', 0.0, 0.1), ('alcohol-dependence', 0.02, 0.012), ('celiac-disease', 0.005, 0.004),
+  ('hepatitis-c', 0.004, 0.008), ('peripheral-artery-disease', 0.0, 0.03), ('colon-polyps', 0.0, 0.07), ('basal-cell-carcinoma', 0.0, 0.025), ('insomnia', 0.03, 0.06), ('anemia', 0.01, 0.05), ('fibromyalgia', 0.008, 0.012)
+) d(diagnosis, young, old);
+-- What rules another diagnosis out.
+CREATE TABLE disease_never AS FROM (VALUES ('type-1-diabetes', 'type-2-diabetes'), ('type-1-diabetes', 'prediabetes'), ('crohns-disease', 'ulcerative-colitis'), ('ulcerative-colitis', 'crohns-disease'), ('hyperthyroidism', 'hypothyroidism'), ('graves-disease', 'hypothyroidism')
+) d(diagnosis, other);
 -- Over within weeks: tests done later no longer show it.
 CREATE TABLE disease_acute AS FROM (VALUES
   ('covid-19'), ('influenza'), ('rsv'), ('pneumonia'), ('ards'), ('sepsis'), ('meningitis'), ('encephalitis'), ('endocarditis'), ('osteomyelitis'), ('cellulitis'), ('malaria'), ('dengue'), ('zika'), ('hepatitis-a'), ('c-difficile'),
@@ -1566,7 +1586,9 @@ CREATE TABLE disease_drug AS FROM (VALUES
   ('wound-infection', 'cephalexin', '2231', 0.60), ('bacteremia', 'vancomycin', '11124', 0.60), ('bacteremia', 'ceftriaxone', '2193', 0.50), ('sickle-cell-crisis', 'morphine', '7052', 0.70),
   ('sickle-cell-crisis', 'ketorolac', '35827', 0.40), ('keratitis', 'moxifloxacin', '139462', 0.50), ('siadh', 'tolvaptan', '358257', 0.20), ('postherpetic-neuralgia', 'gabapentin', '25480', 0.70),
   ('postherpetic-neuralgia', 'pregabalin', '187832', 0.30), ('colitis', 'prednisone', '8640', 0.60), ('pneumonitis', 'prednisone', '8640', 0.80), ('mastitis', 'cephalexin', '2231', 0.60),
-  ('pregnancy', 'Rho(D) immune globulin', '35465', 0.12)
+  ('pregnancy', 'Rho(D) immune globulin', '35465', 0.12),
+  ('diverticulitis', 'metronidazole', '6922', 0.70), ('diverticulitis', 'ciprofloxacin', '2551', 0.55), ('chemo-neuropathy', 'duloxetine', '72625', 0.40), ('chemo-neuropathy', 'gabapentin', '25480', 0.30),
+  ('guillain-barre', 'immunoglobulin G, human', '1426680', 0.75)
 ) d(diagnosis, drug, rxnorm, share);
 
 CREATE TABLE disease_procedure AS FROM (VALUES
@@ -2231,19 +2253,23 @@ CREATE TABLE p AS
   FROM picked JOIN disease USING (diagnosis);
 
 -- Everything they were diagnosed with: the first disease, what leads to it or follows from it, others up to four years before or after, and common ones anyone may have.
+CREATE MACRO years(born, on_date) AS (on_date - born) / 365.25;
 CREATE TABLE has_disease AS
-  WITH other AS (
+  WITH anyone AS (
+    SELECT b.diagnosis, young, old, female FROM (SELECT diagnosis, share AS young, share AS old FROM disease_background UNION ALL FROM disease_common) b JOIN disease USING (diagnosis)),
+  other AS (
     SELECT i, true AS linked, other AS diagnosis, (dx_date + days(days_from + rnd(i, 'linked date ' || other) * (days_to - days_from)))::DATE AS on_date
     FROM p JOIN disease_linked USING (diagnosis) WHERE rnd(i, 'linked ' || other) < share
     UNION ALL
     SELECT i, false, other, (dx_date + days((rnd(i, 'also date ' || other) - 0.5) * 2900))::DATE FROM p JOIN disease_also USING (diagnosis) WHERE rnd(i, 'also ' || other) < share
     UNION ALL
-    SELECT i, false, b.diagnosis, (dx_date + days((rnd(i, 'background date ' || b.diagnosis) - 0.5) * 2900))::DATE FROM p, disease_background b WHERE p.diagnosis != 'healthy-donor' AND rnd(i, 'background ' || b.diagnosis) < share)
+    SELECT i, false, b.diagnosis, (dx_date + days((rnd(i, 'background date ' || b.diagnosis) - 0.5) * 2900))::DATE FROM p, anyone b
+    WHERE p.diagnosis != 'healthy-donor' AND rnd(i, 'background ' || b.diagnosis) < (young + (old - young) * least(greatest(years(birth_date, dx_date) - 20, 0) / 60, 1)) * 2 * CASE WHEN is_female THEN female ELSE 1 - female END)
   SELECT i, diagnosis, dx_date FROM p
   UNION ALL
   SELECT i, o.diagnosis, min(on_date) FROM other o JOIN p USING (i) JOIN disease d ON d.diagnosis = o.diagnosis LEFT JOIN first_seen ON name = o.diagnosis
   -- Only at an age and in a sex that gets it, and once each.
-  WHERE p.diagnosis != o.diagnosis AND on_date < today() AND (since IS NULL OR on_date >= since) AND on_date >= birth_date AND (linked OR (on_date - birth_date) / 365.25 BETWEEN age_from AND age_to + 5) AND (d.female > 0.02 OR NOT is_female) AND (d.female < 0.98 OR is_female)
+  WHERE p.diagnosis != o.diagnosis AND on_date < today() AND (since IS NULL OR on_date >= since) AND on_date >= birth_date AND years(birth_date, on_date) BETWEEN age_from - CASE WHEN linked THEN 8 ELSE 0 END AND age_to + CASE WHEN linked THEN 50 ELSE 5 END AND (p.diagnosis, o.diagnosis) NOT IN (FROM disease_never) AND (d.female > 0.02 OR NOT is_female) AND (d.female < 0.98 OR is_female)
   GROUP BY ALL;
 INSERT INTO has_disease
   SELECT DISTINCT i, symptom, (h.dx_date + days(days_from + rnd(i, 'symptom date ' || symptom) * (days_to - days_from)))::DATE AS on_date
@@ -2293,7 +2319,8 @@ CREATE TABLE marker AS
                          ('20479-2', 0.93, 0.08), ('22415-4', 0.88, 0.06), ('25514-1', 0.94, 0.08), ('19162-7', 0.93, 0.08), ('630-4', 0.12, 0.15), ('624-7', 0.2, 0.03), ('43689-9', 0.38, 0.02),
                          ('17850-9', 0.55, 0.05), ('17851-7', 0.12, 0.05), ('92130-4', 0.12, 0.06), ('92134-6', 0.03, 0.06), ('96503-8', 0.03, 0.06),
                          ('17547-1', 0.05, 0.02), ('14211-7', 0.08, 0.02), ('2349-9', 0.05, 0.12),
-                         ('30246-3', 0.03, 0.03), ('15210-8', 0.08, 0.03), ('43914-1', 0.02, 0.02), ('8076-2', 0.01, 0.02)) t(loinc, positive, share)) ANTI JOIN marker_truth USING (i, loinc) LEFT JOIN first_seen ON name = loinc
+                         ('30246-3', 0.03, 0.03), ('15210-8', 0.08, 0.03), ('43914-1', 0.02, 0.02), ('8076-2', 0.01, 0.02),
+                         ('80686-9', 0.35, 0.02), ('72512-7', 0.6, 0.02), ('47403-1', 0.45, 0.025), ('66489-6', 0.55, 0.025), ('93412-5', 0.28, 0.02)) t(loinc, positive, share)) ANTI JOIN marker_truth USING (i, loinc) LEFT JOIN first_seen ON name = loinc
   WHERE rnd(i, 'tested' || loinc) < share AND on_date < today() AND (since IS NULL OR on_date >= since) AND (loinc != '82675-0' OR is_female);
 -- Who would get which drug: the marker has to fit, where the disease is tested for it, and drugs given together are given to the same people.
 CREATE TABLE prescribed AS
@@ -2386,7 +2413,9 @@ CREATE TABLE drug_effect AS FROM (VALUES
   ('panitumumab', 'rash', 5, 40, 0.6), ('sunitinib', 'hypothyroidism', 40, 400, 0.15), ('sunitinib', 'hand-foot', 10, 90, 0.2), ('sorafenib', 'hand-foot', 10, 90, 0.35), ('anastrozole', 'joint-pain', 30, 400, 0.3),
   ('letrozole', 'joint-pain', 30, 400, 0.3), ('exemestane', 'joint-pain', 30, 400, 0.25), ('atorvastatin', 'muscle-pain', 20, 400, 0.05), ('rosuvastatin', 'muscle-pain', 20, 400, 0.05), ('simvastatin', 'muscle-pain', 20, 400, 0.05),
   ('lisinopril', 'cough', 5, 200, 0.08), ('metformin', 'diarrhea', 2, 60, 0.1), ('semaglutide', 'nausea-vomiting', 2, 60, 0.2), ('liraglutide', 'nausea-vomiting', 2, 60, 0.2), ('amiodarone', 'hypothyroidism', 90, 900, 0.1),
-  ('lithium', 'hypothyroidism', 200, 1500, 0.1), ('clozapine', 'neutropenia', 20, 200, 0.02), ('sertraline', 'siadh', 7, 60, 0.004)
+  ('lithium', 'hypothyroidism', 200, 1500, 0.1), ('clozapine', 'neutropenia', 20, 200, 0.02), ('sertraline', 'siadh', 7, 60, 0.004),
+  ('paclitaxel', 'chemo-neuropathy', 30, 220, 0.25), ('docetaxel', 'chemo-neuropathy', 30, 220, 0.15), ('oxaliplatin', 'chemo-neuropathy', 30, 220, 0.3), ('cisplatin', 'chemo-neuropathy', 40, 260, 0.15),
+  ('vincristine', 'chemo-neuropathy', 20, 200, 0.2), ('bortezomib', 'chemo-neuropathy', 30, 260, 0.25)
 ) d(drug, effect, days_from, days_to, share);
 CREATE TABLE side_effect AS
   SELECT i, effect AS diagnosis, min((d.on_date + days(days_from + rnd(i, 'effect date ' || effect) * (days_to - days_from)))::DATE) AS seen_on

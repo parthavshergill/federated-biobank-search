@@ -94,7 +94,8 @@ CREATE TABLE warehouse_lab AS
                ('10438-0', 'CD20 IHC'), ('10432-3', 'CD30 IHC'), ('29770-5', 'KARYOTYPE'),
                ('17850-9', 'HSV1 IGG'), ('17851-7', 'HSV2 IGG'), ('92130-4', 'RHINOVIRUS PCR'), ('92134-6', 'HMPV PCR'), ('96503-8', 'ADENOVIRUS PCR'), ('79210-1', 'FLT3 ITD'), ('95778-7', 'TERT PROMOTER'),
                ('17547-1', 'ROTAVIRUS AG'), ('14211-7', 'HEV IGG'), ('2349-9', 'UR GLUCOSE'),
-               ('30246-3', 'CMV PCR'), ('15210-8', 'THYROGLOBULIN AB'), ('43914-1', 'B2GP1 IGG'), ('8076-2', 'JO1 AB')) n(loinc, test_name) USING (loinc);
+               ('30246-3', 'CMV PCR'), ('15210-8', 'THYROGLOBULIN AB'), ('43914-1', 'B2GP1 IGG'), ('8076-2', 'JO1 AB'),
+               ('80686-9', 'CYP2C9 MUT'), ('72512-7', 'VKORC1 MUT'), ('47403-1', 'CYP2D6 MUT'), ('66489-6', 'CYP2C19 MUT'), ('93412-5', 'SLCO1B1 MUT')) n(loinc, test_name) USING (loinc);
 -- What people said about smoking, drinking and periods, for seven in ten.
 CREATE TABLE warehouse_social AS
   SELECT 500000 + i AS person_id, CASE WHEN is_smoker THEN 'Current' WHEN rnd(i, 'smoked') < 0.2 THEN 'Former' ELSE 'Never' END AS tobacco,
