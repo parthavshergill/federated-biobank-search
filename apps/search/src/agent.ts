@@ -5,7 +5,7 @@ import { problems, reason, render, shortName, type Search } from "./answer.ts";
 import { Finding, findEvidence } from "./evidence.ts";
 import { paperUrl, type Literature } from "./literature.ts";
 import { breakdownTable, catalogue, fitting, offer, type BreakdownTable, type Catalogue, type SiteOffer } from "./offer.ts";
-import { digits, pieceList, saidAmount, View, viewProblems } from "./view.ts";
+import { funnel, digits, pieceList, saidAmount, View, viewProblems } from "./view.ts";
 import type { HubClient } from "./hub-client.ts";
 import { converse, Declined, type Model } from "./model.ts";
 import { BODY_SITES, describe, EVENTS, fields, SPECIMEN_TYPES, specimenName, unknownCodes, type Field } from "./vocabulary.ts";
@@ -67,7 +67,7 @@ export interface Answer { html: string; options: { search: number; label: string
 
 /** What the page is sent: thoughts and tool calls as they happen, then an answer or an error. */
 export type SearchMessage = UIMessage<
-  { literature?: boolean; query?: Query; change?: { of: string; text: string } },
+  { literature?: boolean; query?: Query; change?: { of: string; text: string }; /** The search to count one condition at a time. */ funnel?: number },
   { answer: Answer; error: string },
   { find_literature: { input: unknown; output: Reading }; show_page: { input: unknown; output: View }; search_hospitals: { input: unknown; output: Asked } }
 >;
@@ -418,13 +418,17 @@ const recall = (hub: HubClient, { searches }: Turn): Promise<Search[]> => Promis
   return { id, query, result };
 }));
 
-/** Runs a query as it is, with no language model. The page can still ask about the result afterwards. */
-export const run = ({ hub, clock }: Pick<SearchConfig, "hub" | "clock">, history: Turn[], query: Query) => stream(async function* (signal) {
-  const searches = (await Promise.all(history.map((turn) => recall(hub, turn)))).flat(), number = searches.length + 1;
+/** Runs a query as it is, or one condition at a time, with no language model. The page can still ask about the results afterwards. */
+export const run = ({ hub, clock }: Pick<SearchConfig, "hub" | "clock">, history: Turn[], query: Query, inSteps = false) => stream(async function* (signal) {
+  const searches = (await Promise.all(history.map((turn) => recall(hub, turn)))).flat(), before = searches.length;
   const offers = catalogue(...await Promise.all([hub.addOns(), hub.sites()]));
-  yield { type: "tool-input-available", toolCallId: "direct", toolName: "search_hospitals", input: null };
-  for await (const output of ask({ hub, clock }, offers, searches, number, { query, label: "", assumed: [], need: null }, signal)) yield { type: "tool-output-available", toolCallId: "direct", output };
-  yield { type: "data-answer", data: { html: "", options: [], suggested: null, next: [], turn: { findings: [], view: null, question: "I changed the query myself and ran it.", answer: "The page shows the new counts.", searches: [{ id: searches.at(-1)!.id, query }] } } };
+  for (const [i, step] of (inSteps ? funnel(query) : [{ label: "", query }]).entries()) {
+    const toolCallId = `direct-${i}`;
+    yield { type: "tool-input-available", toolCallId, toolName: "search_hospitals", input: null };
+    for await (const output of ask({ hub, clock }, offers, searches, before + i + 1, { ...step, assumed: [], need: null }, signal)) yield { type: "tool-output-available", toolCallId, output };
+  }
+  const question = inSteps ? "I counted my query one condition at a time." : "I changed the query myself and ran it.";
+  yield { type: "data-answer", data: { html: "", options: [], suggested: null, next: [], turn: { findings: [], view: null, question, answer: "The page shows the new counts.", searches: searches.slice(before).map(({ id, query }) => ({ id, query })) } } };
 });
 
 /** Puts one query to the hospitals, and tells the page each time one of them answers. Its place in `searches` is `number` - 1. */

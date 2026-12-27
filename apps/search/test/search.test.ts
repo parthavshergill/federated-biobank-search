@@ -16,9 +16,10 @@ import { claude, type Model } from "../src/model.ts";
 import { breakdownTable, fitting, offer, type Catalogue } from "../src/offer.ts";
 import { memoryRequests, type SpecimenRequest } from "../src/requests.ts";
 import { describe, fields, unknownCodes } from "../src/vocabulary.ts";
-import { View, viewProblems } from "../src/view.ts";
+import { funnel, View, viewProblems, within } from "../src/view.ts";
 
 const plasma = { system: "SNOMED", code: "119361006" } as const;
+const breastCancer = { system: "SNOMED", code: "254837009" } as const;
 const query: Query = {
   version: 5, intendedUse: ["academic-research"], has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
   specimenGroups: [{ types: [plasma], timing: { when: "before", event: { type: "measurement", codes: [{ system: "SNOMED", code: "399409002" }] } } }, { types: [plasma], timing: { when: "after", event: { type: "measurement", codes: [{ system: "SNOMED", code: "399409002" }] } } }],
@@ -242,7 +243,7 @@ function eventsOf(chunks: UIMessageChunk[]): Event[] {
       case "tool-input-available": names.set(c.toolCallId, c.toolName); assert.equal(c.input, null); return [];
       case "tool-output-available": {
         // The final result of a tool repeats its last update.
-        if (!c.preliminary && names.get(c.toolCallId) !== "show_page" && c.toolCallId !== "direct") return [];
+        if (!c.preliminary && names.get(c.toolCallId) !== "show_page" && !c.toolCallId.startsWith("direct")) return [];
         if (names.get(c.toolCallId) === "show_page") return [{ type: "view", output: c.output }];
         if (names.get(c.toolCallId) === "find_literature") return [{ type: "literature", ...c.output as Reading }];
         const { search, sites } = c.output as Asked;
@@ -328,6 +329,31 @@ test("a long answer goes back once to be shortened, and is never cut", async () 
   assert.match(shortened.asked, /has 103 words/);
   // Still long, or shortened into something wrong: the reader gets a whole answer without another wait.
   for (const second of [long, "There are 1,770."]) assert.deepEqual([(await textOf(long, second)).words, (await textOf(long, second)).calls], [103, 3]);
+});
+
+test("a funnel adds the conditions of a query one at a time and counts the same specimens throughout", async () => {
+  const [first] = query.specimenGroups, diagnosis = { type: "diagnosis" as const, codes: [breastCancer] };
+  const strict = Query.parse({ ...query, sex: "female", has: [diagnosis], breakdown: "donor-age", specimenGroups: [{ types: first!.types, tubes: 2, maxHoursToProcessing: 4, minVolumeMl: 1 }] });
+  const steps = funnel(strict);
+  // Two tubes from each patient is what was asked for, not a condition to drop.
+  assert.match(steps[0]!.label, /types: .*tubes: 2/);
+  assert.deepEqual(steps.slice(1).map((s) => s.label.split(":")[0]), ["sex", "has[0]", "specimenGroups[0].minVolumeMl", "specimenGroups[0].maxHoursToProcessing"]);
+  steps.forEach((s, i) => assert.ok(i === 0 || within(s.query, steps[i - 1]!.query)));
+  assert.deepEqual({ ...steps.at(-1)!.query, breakdown: "donor-age" }, strict);
+
+  // Each step costs every hospital a count, so a long query shares its last one.
+  const long = funnel({ ...strict, lacks: [diagnosis], specimenGroups: [{ ...strict.specimenGroups[0]!, donorAge: { from: 65 }, tubes: 2 }] });
+  assert.equal(long.length, 6);
+  assert.match(long.at(-1)!.label, /; /);
+  // One of several alternatives is no condition of its own.
+  const either = funnel({ ...query, has: undefined, hasAnyOf: [[diagnosis, { ...diagnosis, type: "observation" }, { ...diagnosis, type: "procedure" }]], specimenGroups: [{ types: first!.types }] });
+  assert.ok(either.every((s) => (s.query.hasAnyOf?.[0]?.length ?? 3) === 3));
+
+  const { asked, app } = setup(undefined);
+  const events = eventsOf(await chunksOf(await app.request("/api/search", { method: "POST", body: JSON.stringify({ query: strict, history: [], funnel: true }) })));
+  assert.deepEqual(asked, steps.map((s) => s.query));
+  const last = events.at(-1)!;
+  assert.ok(last.type === "answer" && last.turn.searches.length === steps.length);
 });
 
 test("a query runs as it is without the model, and can be asked about afterwards", async () => {
@@ -436,9 +462,9 @@ test("a page is refused unless every piece stands on something real", () => {
   known.queries = [query, limit(24), limit(4)];
   assert.deepEqual(wrong(["Funnel", { searches: [1, 2, 3] }]), []);
   assert.match(wrong(["Funnel", { searches: [1, 3, 2] }])[0]!, /Search 2 doesn't keep every limit of search 3/);
-  // Two equal groups need two samples, so one group is looser.
+  // A step that asks for more tubes would show more specimens from fewer patients.
   known.queries = [query, { ...query, specimenGroups: [query.specimenGroups[0]!] }, { ...query, specimenGroups: [query.specimenGroups[0]!, query.specimenGroups[0]!] }];
-  assert.equal(wrong(["Funnel", { searches: [2, 3] }]).length, 0);
+  assert.match(wrong(["Funnel", { searches: [2, 3] }])[0]!, /another number of specimens/);
   assert.equal(wrong(["Funnel", { searches: [3, 2] }]).length, 1);
   known.queries = [query, limit(24), limit(4)];
   const choice = { topic: "Handling", choice: "Fast", why: "It matters.", papers: [] };

@@ -21,6 +21,8 @@ export interface Entry {
   literature?: Reading;
   view?: View;
   asked: Asked[];
+  /** Searches counted one condition at a time, by their number. */
+  funnel: Map<number, Asked[]>;
   answer?: Answer;
   error?: string;
   /** A change that is being asked now, or that failed. */
@@ -50,13 +52,15 @@ function entriesOf(messages: SearchMessage[], busy: boolean, failure: Error | un
       if (part.type === "tool-search_hospitals") asked.push(part.output);
     }
     if (!got.answer && !(busy && last)) got.error ??= said(last ? failure : undefined);
-    const { change, query } = metadata ?? {};
+    const { change, query, funnel } = metadata ?? {};
     if (!change) {
-      entries.push({ key: id, title: parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join(""), direct: query !== undefined, steps: reply, asked, ...got });
+      entries.push({ key: id, title: parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join(""), direct: query !== undefined, steps: reply, asked, funnel: new Map(), ...got });
       continue;
     }
     const entry = entries.find((e) => e.key === change.of)!;
-    entry.asked.push(...asked.map((a) => ({ ...a, change: change.text })));
+    if (funnel === undefined) entry.asked.push(...asked.map((a) => ({ ...a, change: change.text })));
+    // One that failed can be tried again.
+    else if (asked.length > 0 && !got.error) entry.funnel.set(funnel, asked);
     entry.changing = got.answer ? undefined : { text: change.text, error: got.error };
   }
   return entries;
@@ -68,7 +72,7 @@ function historyOf(messages: SearchMessage[]): Turn[] {
   for (const [i, { parts }] of messages.entries()) {
     const turn = parts.find((p) => p.type === "data-answer")?.data.turn, last = turns.at(-1);
     if (!turn) continue;
-    if (messages[i - 1]?.metadata?.change && last && last.searches.length < MAX_SEARCHES) turns[turns.length - 1] = { ...last, searches: [...last.searches, ...turn.searches] };
+    if (messages[i - 1]?.metadata?.change && last && last.searches.length + turn.searches.length <= MAX_SEARCHES) turns[turns.length - 1] = { ...last, searches: [...last.searches, ...turn.searches] };
     else turns.push(turn);
   }
   return turns;
@@ -79,7 +83,7 @@ const transport = new DefaultChatTransport<SearchMessage>({
   prepareSendMessagesRequest({ messages }) {
     const { parts, metadata } = messages.at(-1)!, history = historyOf(messages);
     const question = parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("");
-    return { body: metadata?.query ? { query: metadata.query, history } : { question, literature: metadata?.literature, history } };
+    return { body: metadata?.query ? { query: metadata.query, history, ...(metadata.funnel !== undefined && { funnel: true }) } : { question, literature: metadata?.literature, history } };
   },
 });
 
@@ -94,5 +98,7 @@ export function useConversation() {
     run: (query: Query) => send("Your own query", { query }),
     /** Asks a changed query beside the ones already there, with no language model. */
     change: (of: string, query: Query, text: string) => send(text, { query, change: { of, text } }),
+    /** Counts one of its searches a condition at a time, also without a model. */
+    funnel: (of: string, { search: { number, query } }: Asked) => send("Funnel", { query, change: { of, text: "Funnel" }, funnel: number }),
   };
 }

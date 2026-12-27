@@ -13,7 +13,7 @@ export function QueryEditor({ query, busy, onRun, sites = [] }: { query: Query; 
       <div>
         <b>Query</b>
         <textarea spellCheck={false} aria-label="Query" value={text} onChange={(e) => setText(e.target.value)} />
-        <button type="button" className="main" disabled={busy} onClick={run}>Run without AI</button>
+        <button type="button" className="main" disabled={busy} onClick={run}>Run</button>
         {wrong && <p className="failed" role="alert">{wrong}</p>}
       </div>
       {sites.length > 0 && <div>{sites.map(({ siteId, name, ...said }) => <div key={siteId}><b>{name}</b><pre>{pretty(said)}</pre></div>)}</div>}

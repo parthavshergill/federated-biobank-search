@@ -1,6 +1,6 @@
-import { Query } from "@fbs/contracts";
+import { Query, tubesPerPatient } from "@fbs/contracts";
 import { z } from "zod";
-import { covers } from "./vocabulary.ts";
+import { covers, describe, fields } from "./vocabulary.ts";
 
 const Search = z.int().positive().describe("A search number.");
 const Id = z.string().regex(/^[\w-]{1,30}$/);
@@ -33,7 +33,7 @@ const PIECES = {
     description: "A table of one search, with a row for each hospital: how many specimens it can send, or why it gave no count.",
   },
   Compare: { holds: false, props: z.strictObject({ searches: z.array(Search).min(2).max(5) }), description: "Searches side by side, a column each, with bars and your trade-off below each. For options the researcher has to choose between." },
-  Funnel: { holds: false, props: z.strictObject({ searches: z.array(Search).min(2).max(5) }), description: "One bar for each search, from the loosest to the strictest, that shows what each added limit costs. Each search must add a limit to the one before it." },
+  Funnel: { holds: false, props: z.strictObject({ searches: z.array(Search).min(2).max(5) }), description: "One bar for each search, from the loosest to the strictest, that shows how many specimens remain after each added limit. Each search must add a limit to the one before it, and ask each patient for as many specimens." },
   Need: { holds: false, props: z.strictObject({ search: Search, count: z.int().positive().max(1_000_000), of: z.enum(["patients", "specimens"]) }), description: "How far the hospitals together get towards the number the researcher said they need. Only if they gave a number." },
   Breakdown: { holds: false, props: z.strictObject({ search: Search }), description: "Bars for the breakdown a search asked for. Only when the split matters to what the researcher asked." },
   TryLimit: {
@@ -110,6 +110,32 @@ export function within(narrow: unknown, wide: unknown, key = ""): boolean {
   return narrow === wide;
 }
 
+const MAX_STEPS = 6;
+/** Whether two queries ask each patient for as many specimens, so that their counts can stand in one funnel. */
+const alike = (a: Query, b: Query) => a.specimenGroups.length === b.specimenGroups.length && tubesPerPatient(a.specimenGroups) === tubesPerPatient(b.specimenGroups);
+/**
+ * The query built up one condition at a time. It starts from the specimens asked for, and each step shows how many remain.
+ * Each step is another count from every hospital, so there are few: when a query has more conditions, the last step adds the rest.
+ */
+export function funnel(query: Query): { label: string; query: Query }[] {
+  // It never changes who matches.
+  const { breakdown: _, ...whole } = query;
+  const added: { label: string; query: Query }[] = [];
+  let left: Query = whole;
+  for (;;) {
+    const all = fields(left);
+    // Taking out one of several alternatives would make the query stricter.
+    const last = all.findLast((f) => f.without && alike(left, f.without.query) && within(left, f.without.query))?.without;
+    if (!last) break;
+    const values = all.filter((f) => f.path.startsWith(last.path)).map((f) => f.value);
+    added.unshift({ label: `${last.path}: ${values.join(", ")}`, query: left });
+    left = last.query;
+  }
+  const rest = added.splice(MAX_STEPS - 1);
+  if (rest.length > 0) added.push({ label: [added.pop()!, ...rest].map((s) => s.label).join("; "), query: whole });
+  return [{ label: describe(left), query: left }, ...added];
+}
+
 const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
 const valueOf = (word: string) => (/^an?$/.test(word) ? 1 : WORDS.includes(word) ? WORDS.indexOf(word) : TENS.includes(word) ? TENS.indexOf(word) * 10 : Number(word));
@@ -164,7 +190,12 @@ export function viewProblems(view: View, { queries, findings, asked, text }: Kno
     if (type === "Hospitals") search(props.search);
     if (type === "Compare" || type === "Funnel") {
       const asked = props.searches.map(search);
-      if (type === "Funnel") asked.forEach((query, i) => { if (i > 0 && query && asked[i - 1] && !within(query, asked[i - 1])) wrong.push(`Search ${props.searches[i]} doesn't keep every limit of search ${props.searches[i - 1]}, so they can't stand in a Funnel. Use Compare.`); });
+      if (type === "Funnel") asked.forEach((query, i) => {
+        const last = asked[i - 1], [n, m] = [props.searches[i], props.searches[i - 1]];
+        if (!query || !last) return;
+        if (!within(query, last)) wrong.push(`Search ${n} doesn't keep every limit of search ${m}, so they can't stand in a Funnel. Use Compare.`);
+        else if (!alike(query, last)) wrong.push(`Search ${n} asks each patient for another number of specimens than search ${m}, so they can't stand in a Funnel. Use Compare.`);
+      });
     }
     if (type === "Breakdown") { const query = search(props.search); if (query && !query.breakdown) wrong.push(`Search ${props.search} has no breakdown.`); }
     if (type === "Need") { search(props.search); if (!asked.some((t) => saidAmount(t, props.count))) wrong.push(`The researcher never said they need ${props.count}. Leave Need out.`); }
