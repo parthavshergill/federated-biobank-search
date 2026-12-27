@@ -49,8 +49,8 @@ about 461,000. We timed our academic site, then the same data copied ten times, 
 
 | Specimens in the store | Before and after metastasis | Every specimen, by collection year |
 | --- | --- | --- |
-| 1.5 million | 0.15 s | 0.8 s |
-| 15 million | 0.8 s | 8.6 s |
+| 1.5 million | 0.2 s | 1.2 s |
+| 15 million | 0.4 s | 6.9 s |
 
 A site gets 20 seconds to answer, so a much larger biobank, or one on a slower machine, needs a tighter limit on broad questions.
 
