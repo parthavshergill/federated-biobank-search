@@ -49,8 +49,8 @@ way that hospital's systems would.
 
 `packages/contracts/src/query.ts` defines it. Every question says what the specimens are for. Patients: sex, and any diagnosis, treatment, procedure,
 measurement or observation they have or lack. Specimens: type, body site, before or after any such event,
-age at collection, volume per tube or in total per patient, separate draws, handling, analyses already done, and in stock now. A question can
-also ask for one breakdown of the patient count: by specimen type, collection year, age or sex. To add a disease, drug, test or
+age at collection, volume per tube or in total per patient, separate draws, handling, analyses already done, and how many tubes each patient has to give.
+Only patients with all of that in stock count. A question can also ask for one breakdown of the patient count: by specimen type, collection year, age or sex. To add a disease, drug, test or
 specimen type, add a line to `packages/contracts/src/vocabulary.json`, which hospitals and search both read. No code changes.
 To build a hospital with a full OMOP vocabulary instead, put the files Athena exports in a directory and set `VOCABULARY_DIR` to it.
 

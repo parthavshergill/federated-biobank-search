@@ -7,38 +7,21 @@ import { breakdownGroups, SiteAnswer, type Query } from "@fbs/contracts";
 import { GROUPS_PER_PATIENT, release, releaseBreakdown } from "../src/gate.ts";
 import { fileLedger, geometricNoise, keyedNoise, normalize } from "../src/privacy.ts";
 
-const rules = { epsilon: 0.5, minCount: 20, maxSpecimensPerPatient: 5, budget: null };
+const rules = { epsilon: 0.5, minCount: 20, budget: null };
 const quiet = () => 0.5; // both halves of the noise cancel out
-const gate = (patients: number, specimens: number, availableSpecimens: number, noise = quiet as (label: string) => number, question = "q") =>
-  release({ patients, specimens, availableSpecimens, byGroup: [availableSpecimens] }, rules, noise, question, { groups: ["g"], allInStock: false }, "2026-12-01");
+const gate = (patients: number, perPatient = 1, noise = quiet as (label: string) => number, question = "q") => release(patients, perPatient, rules, noise, question, "2026-12-01");
 
 test("the gate rounds counts and hides small ones, zero included", () => {
-  assert.deepEqual(gate(772, 9364, 6721), { status: "answered", patients: 770, specimens: 9360, availableSpecimens: 6720, availableByGroup: [6720], dataAsOf: "2026-12-01" });
-  assert.deepEqual([0, 1, 19].map((n) => gate(n, n, n).status), ["too-few", "too-few", "too-few"]);
-  const few = gate(20, 40, 19);
-  assert.equal(few.status === "answered" && few.availableSpecimens, null);
-});
-
-test("no group shows fewer specimens in stock than there are people with one in every group", () => {
-  const low = (label: string) => (label.includes(" available ") && label.endsWith("down") ? 1e-9 : 0.5);
-  const raw = { patients: 150, specimens: 400, availableSpecimens: 400, byGroup: [200, 200] };
-  const groups = (allInStock: boolean) => {
-    const answer = release(raw, rules, low, "q", { groups: ["a", "b"], allInStock }, "2026-12-01");
-    return answer.status === "answered" && answer.availableByGroup;
-  };
-  assert.deepEqual(groups(true), [150, 150]);
-  assert.notDeepEqual(groups(false), [150, 150]);
+  assert.deepEqual(gate(772, 3), { status: "answered", patients: 770, specimens: 2310, dataAsOf: "2026-12-01" });
+  assert.deepEqual([0, 1, 19].map((n) => gate(n).status), ["too-few", "too-few", "too-few"]);
 });
 
 test("whatever the noise, the answer fits the contract and a group of 10 rarely shows", () => {
   const noise = keyedNoise("secret");
   let shown = 0;
   for (let i = 0; i < 20_000; i++) {
-    const answer = SiteAnswer.parse(gate(10, 12, 3, noise, String(i)));
-    if (answer.status === "answered") {
-      shown++;
-      assert.ok(answer.specimens >= answer.patients && (answer.availableSpecimens ?? 0) <= answer.specimens);
-    }
+    const answer = SiteAnswer.parse(gate(10, 2, noise, String(i)));
+    if (answer.status === "answered") shown++;
   }
   assert.ok(shown / 20_000 < 0.01, `${shown}`);
 });
@@ -83,10 +66,10 @@ test("every group of a breakdown comes back, and small ones rarely show despite 
 test("the same question gets the same noise however it is written, and another hospital's differs", () => {
   const code = (c: string) => ({ system: "SNOMED" as const, code: c });
   const diagnosis = (...codes: string[]) => ({ type: "diagnosis" as const, codes: codes.map(code) });
-  const a: Query = { version: 3, intendedUse: ["academic-research"], has: [diagnosis("254837009", "363406005"), diagnosis("38341003")], specimenGroups: [{ types: [code("119361006")] }, { types: [code("119364003")] }] };
+  const a: Query = { version: 4, intendedUse: ["academic-research"], has: [diagnosis("254837009", "363406005"), diagnosis("38341003")], specimenGroups: [{ types: [code("119361006")] }, { types: [code("119364003")] }] };
   const b: Query = {
     specimenGroups: [a.specimenGroups[1]!, { bodySites: undefined, types: [code("119361006")] }, a.specimenGroups[1]!],
-    has: [diagnosis("38341003"), diagnosis("363406005", "254837009", "254837009")], version: 3, intendedUse: ["academic-research"],
+    has: [diagnosis("38341003"), diagnosis("363406005", "254837009", "254837009")], version: 4, intendedUse: ["academic-research"],
   };
   assert.equal(normalize(a), normalize(b));
   assert.notEqual(normalize(a), normalize({ ...a, lacks: a.has }));

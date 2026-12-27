@@ -18,7 +18,7 @@ export type NewRequest = z.infer<typeof NewRequest>;
 export interface SpecimenRequest extends NewRequest {
   reference: string;
   createdAt: string;
-  /** null if a hospital publishes no price for what was asked. */
+  /** null if a hospital publishes no price for what was asked, or the number of specimens isn't known. */
   estimateUsd: number | null;
 }
 
@@ -52,15 +52,15 @@ export async function saveRequest({ hub, clock, requests }: { hub: HubClient; cl
     const site = result.sites.find((s) => s.siteId === siteId);
     if (site?.status !== "answered" || patients > site.patients) return "A hospital has fewer matching patients than that.";
     const price = offer(query, terms[siteId]);
-    estimate = price && estimate !== null ? estimate + price.perPatientUsd * patients : null;
+    estimate = price && price.perPatientUsd !== null && estimate !== null ? estimate + price.perPatientUsd * patients : null;
   }
   const all = [...chosen.values()].reduce((sum, n) => sum + n, 0);
   const offered = fitting(query, addOns);
   for (const { siteId, id } of input.addOns) {
     const addOn = offered.find((a) => a.id === id && a.siteId === siteId);
     if (!addOn || (siteId && !chosen.has(siteId))) return "An add-on is not offered for these specimens.";
-    const times = addOn.per === "order" ? 1 : addOn.perPatient * (siteId ? chosen.get(siteId)! : all);
-    if (estimate !== null) estimate += addOn.priceUsd * times;
+    const times = addOn.per === "order" ? 1 : addOn.perPatient && addOn.perPatient * (siteId ? chosen.get(siteId)! : all);
+    estimate = estimate === null || times === null ? null : estimate + addOn.priceUsd * times;
   }
   const request = { ...input, reference: newReference(), createdAt: clock.now().toISOString(), estimateUsd: estimate };
   await requests.save(request);

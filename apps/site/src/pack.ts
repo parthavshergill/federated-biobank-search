@@ -35,8 +35,6 @@ const SitePack = z.strictObject({
     epsilon: z.number().positive().max(1),
     /** A noisy patient count below this is reported as "too few". */
     minCount: z.int().min(SMALLEST_COUNT),
-    /** Specimens beyond this many from one patient are not counted. Noise grows with it. */
-    maxSpecimensPerPatient: z.int().min(1),
     /** Total epsilon this hospital will ever spend. null means no limit, for synthetic data only. */
     budget: z.number().positive().nullable(),
   }).refine(({ epsilon, minCount }) => rarelyShowsTen(epsilon, minCount), {

@@ -4,7 +4,7 @@ import type { Asked, Entry } from "./conversation.ts";
 import { QueryEditor } from "./query.tsx";
 import { RequestCard } from "./request.tsx";
 import { Path } from "./path.tsx";
-import { about, amount, available, capital, inStockOnly, number, total, usd, waiting, wantsSets, type Site, type Total } from "./words.ts";
+import { about, amount, available, capital, countsPeople, number, total, usd, waiting, wantsSets, type Site, type Total } from "./words.ts";
 
 const nameOf = ({ change, search }: Asked, entry: Entry) => change ?? (search.label || entry.title);
 
@@ -25,15 +25,12 @@ function Step({ entry }: { entry: Entry }) {
   return <p className="run">{direct ? "Asking the hospitals" : literature ? "Planning the study" : "Reading your question"}</p>;
 }
 
-/** A figure, or the status a hospital gives instead of a small one. */
-const few = (n: number | null | undefined) => (n === undefined ? "" : n === null ? "too-few" : about(n));
-
 /** What a hospital said, as one figure or a reason. */
 function Said({ asked, site }: { asked: Asked; site: Site }) {
   if (waiting(site)) return <span className="run">Searching</span>;
   const n = available(asked, site);
   if (n === undefined) return <span className={site.status === "failed" || site.status === "no-reply" ? "failed" : "muted small"}>{asked.sites!.rows.find((r) => r.siteId === site.siteId)?.reason}</span>;
-  return <>{few(n)}</>;
+  return <>{about(n)}</>;
 }
 
 /** Every search side by side, with a hospital on each row. Picking one shows its details below. */
@@ -42,8 +39,8 @@ function Compare({ entry, chosen, onChoose }: { entry: Entry; chosen: Asked; onC
   const sites = asked.find((a) => a.sites)?.sites?.result.sites ?? [];
   const tradeoffs = new Map(answer?.options.map((o) => [o.search, o.html]));
   const fill = (a: Asked) => (a === chosen ? "chosen" : undefined);
-  // Bars compare specimens with specimens and sets with sets.
-  const most = (sets: boolean) => Math.max(1, ...asked.filter((a) => wantsSets(a) === sets).flatMap((a) => (a.sites?.result.sites ?? []).map((s) => available(a, s) ?? 0)));
+  // Bars compare specimens with specimens and patients with patients.
+  const most = (people: boolean) => Math.max(1, ...asked.filter((a) => countsPeople(a) === people).flatMap((a) => (a.sites?.result.sites ?? []).map((s) => available(a, s) ?? 0)));
   return (
     <div className="scroll">
       <table className="compare" style={{ "--searches": asked.length } as CSSProperties}>
@@ -53,19 +50,19 @@ function Compare({ entry, chosen, onChoose }: { entry: Entry; chosen: Asked; onC
           </th>
         ))}</tr></thead>
         <tbody>
-          <tr className="unit"><td />{asked.map((a) => <td key={a.search.number} className={fill(a)}>{wantsSets(a) ? (inStockOnly(a) ? "Complete sets available" : "Patients") : "Specimens available"}</td>)}</tr>
+          <tr className="unit"><td />{asked.map((a) => <td key={a.search.number} className={fill(a)}>{wantsSets(a) ? "Complete sets available" : countsPeople(a) ? "Patients" : "Specimens available"}</td>)}</tr>
           {sites.map((site) => (
             <tr key={site.siteId}>
               <th scope="row">{site.name}</th>
               {asked.map((a) => {
                 const found = a.sites?.result.sites.find((s) => s.siteId === site.siteId), n = found && available(a, found);
-                return <td key={a.search.number} className={fill(a)}>{found ? <Said asked={a} site={found} /> : <span className="run">Searching</span>}{n ? <i style={{ width: `${Math.max(1, n / most(wantsSets(a)) * 100)}%` }} /> : null}</td>;
+                return <td key={a.search.number} className={fill(a)}>{found ? <Said asked={a} site={found} /> : <span className="run">Searching</span>}{n ? <i style={{ width: `${Math.max(1, n / most(countsPeople(a)) * 100)}%` }} /> : null}</td>;
               })}
             </tr>
           ))}
           <tr className="total"><th scope="row">Total</th>{asked.map((a) => {
             const t = total(a, (s) => available(a, s));
-            return <td key={a.search.number} className={fill(a)}>{!a.sites?.result.complete ? "" : t.sites === 0 ? "No count" : amount(t, wantsSets(a))}</td>;
+            return <td key={a.search.number} className={fill(a)}>{!a.sites?.result.complete ? "" : t.sites === 0 ? "No count" : amount(t, countsPeople(a))}</td>;
           })}</tr>
           {tradeoffs.size > 0 && <tr className="tradeoff"><td />{asked.map((a) => (
             <td key={a.search.number} className={fill(a)}>{answer!.suggested === a.search.number && <strong>We suggest this one</strong>}<Written html={tradeoffs.get(a.search.number) ?? ""} /></td>
@@ -80,19 +77,17 @@ function Compare({ entry, chosen, onChoose }: { entry: Entry; chosen: Asked; onC
 function Hospitals({ asked, target }: { asked: Asked; target: string }) {
   const { search, sites } = asked;
   if (!sites) return null;
-  const sets = wantsSets(asked), stock = inStockOnly(asked), { result, rows } = sites;
-  const groups = sets ? search.groups : [];
-  const columns = (sets ? 4 : 5) + groups.length;
-  const supply = total(asked, (s) => available(asked, s)), people = total(asked, (s) => (s.status === "answered" ? s.patients : undefined));
+  const sets = wantsSets(asked), people = countsPeople(asked), { result, rows } = sites;
+  const columns = people ? 4 : 5, oneOfEach = search.perPatient === search.query.specimenGroups.length;
+  const supply = total(asked, (s) => available(asked, s)), patients = total(asked, (s) => (s.status === "answered" ? s.patients : undefined));
   return (
     <>
       <div className="scroll">
         <table className="hospitals">
           <thead><tr>
             <th scope="col">Hospital</th>
-            <th scope="col" className="num">{sets ? (stock ? "Complete sets available" : "Patients") : "Specimens available"}</th>
-            {groups.map((g) => <th key={g} scope="col" className="num">{g}</th>)}
-            {!sets && <th scope="col" className="num">Patients</th>}
+            <th scope="col" className="num">{sets ? "Complete sets available" : people ? "Patients" : "Specimens available"}</th>
+            {!people && <th scope="col" className="num">Patients</th>}
             <th scope="col" className="num">{sets ? "Price per set" : "Price each"}</th>
             <th scope="col" className="num">Ships in</th>
           </tr></thead>
@@ -103,27 +98,25 @@ function Hospitals({ asked, target }: { asked: Asked; target: string }) {
                 <th scope="row">{site.name}</th>
                 {site.status !== "answered" ? <td colSpan={columns - 1}><Said asked={asked} site={site} /></td> : <>
                   <td className="num lead"><Said asked={asked} site={site} /></td>
-                  {groups.map((g, i) => <td key={g} className="num">{few(site.availableByGroup?.[i])}</td>)}
-                  {!sets && <td className="num">{about(site.patients)}</td>}
+                  {!people && <td className="num">{about(site.patients)}</td>}
                   {offer
-                    ? <><td className="num">{sets ? usd(offer.perPatientUsd) : usd(offer.prices[0]!.priceUsd) + (offer.prices[0]!.per === "patient" ? " per patient" : "")}</td><td className="num">{offer.turnaroundDays} days</td></>
+                    ? <><td className="num">{sets ? (offer.perPatientUsd === null ? "Ask the hospital" : usd(offer.perPatientUsd)) : usd(offer.prices[0]!.priceUsd) + (offer.prices[0]!.per === "patient" ? " per patient" : "")}</td><td className="num">{offer.turnaroundDays} days</td></>
                     : <td colSpan={2} className="muted">Ask the hospital</td>}
                 </>}
               </tr>
             );
           })}</tbody>
           {result.complete && supply.sites > 1 && <tfoot><tr id={`${target}-total`}>
-            <th scope="row">Total</th><td className="num">{amount(supply, sets)}</td>
-            {groups.map((g, i) => <td key={g} className="num">{amount(total(asked, (s) => (s.status === "answered" ? s.availableByGroup?.[i] : undefined)), false)}</td>)}
-            {!sets && <td className="num">{amount(people, true)}</td>}<td colSpan={2} />
+            <th scope="row">Total</th><td className="num">{amount(supply, people)}</td>
+            {!people && <td className="num">{amount(patients, true)}</td>}<td colSpan={2} />
           </tr></tfoot>}
         </table>
       </div>
       {result.total.sitesCounted > 0 && <p className="small muted note">
-        ≈ Hospitals add a little random noise to each count, then round it to the nearest 10. A change of 10 patients may be noise alone, and specimen counts carry more noise.
-        {sets && stock && " A complete set is one of each specimen from the same patient."}
+        ≈ Hospitals add a little random noise to each count, then round it to the nearest 10. A change of 10 patients may be noise alone.
+        {sets && oneOfEach && " A complete set is one of each specimen from the same patient."}
       </p>}
-      {search.need && result.complete && supply.sites > 0 && <Need asked={asked} have={search.need.of === "patients" ? people : supply} upTo={sets || search.need.of === "patients"} />}
+      {search.need && result.complete && supply.sites > 0 && <Need asked={asked} have={search.need.of === "patients" ? patients : supply} upTo={people || search.need.of === "patients"} />}
     </>
   );
 }

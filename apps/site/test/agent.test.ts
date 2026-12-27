@@ -12,7 +12,7 @@ const task = (overrides: Partial<Task> = {}): Task => ({
   id: randomUUID(), siteId: "a", expiresAt: "2026-12-26T12:00:20.000Z",
   request: {
     requester: "r", purpose: "p",
-    query: { version: 3, intendedUse: ["academic-research"], has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }], specimenGroups: [{ types: [{ system: "SNOMED", code: "119361006" }] }] },
+    query: { version: 4, intendedUse: ["academic-research"], has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }], specimenGroups: [{ types: [{ system: "SNOMED", code: "119361006" }] }] },
   },
   ...overrides,
 });

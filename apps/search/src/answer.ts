@@ -56,13 +56,13 @@ export const STATUS_WORDS: Record<Exclude<SiteResult["status"], "answered">, str
 
 function siteField(site: SiteResult, field: string): string | undefined {
   if (field === "name") return site.name;
-  if (!["patients", "specimens", "available", "date"].includes(field)) return undefined;
+  if (!["patients", "specimens", "date"].includes(field)) return undefined;
   if (field === "date" && "dataAsOf" in site) return date(site.dataAsOf);
   if (field === "date" && site.status === "indeterminate" && site.upTo) return date(site.upTo.dataAsOf);
   const counts = site.status === "answered" ? site : site.status === "indeterminate" ? site.upTo : null;
   if (!counts) return STATUS_WORDS[site.status as keyof typeof STATUS_WORDS];
-  const n = { patients: counts.patients, specimens: counts.specimens, available: counts.availableSpecimens }[field as "patients" | "specimens" | "available"];
-  return n === null ? STATUS_WORDS["too-few"] : `${site.status === "answered" ? "" : "up to "}${about(n)}`;
+  const n = counts[field as "patients" | "specimens"];
+  return n === null ? undefined : `${site.status === "answered" ? "" : "up to "}${about(n)}`;
 }
 
 /** The text a reference stands for, or undefined if it points at nothing. */
@@ -71,12 +71,10 @@ export function resolve(searches: Search[], n: string, source: string, field: st
   if (!result) return undefined;
   if (source === "total") {
     // Zero from nobody is not a count.
-    if (!["patients", "specimens", "available"].includes(field)) return undefined;
+    if (!["patients", "specimens"].includes(field)) return undefined;
     if (result.total.sitesCounted === 0) return "no count";
-    if (field === "patients") return `${result.total.sitesCounted > 1 ? "up to " : ""}${about(result.total.patientsUpTo)}`;
-    if (field === "specimens") return about(result.total.specimens);
-    const shown = result.sites.flatMap((s) => (s.status === "answered" ? [s.availableSpecimens] : []));
-    return `${shown.includes(null) ? "at least " : ""}${about(shown.reduce<number>((sum, n) => sum + (n ?? 0), 0))}`;
+    if (field === "specimens") return result.total.specimens === null ? undefined : about(result.total.specimens);
+    return `${result.total.sitesCounted > 1 ? "up to " : ""}${about(result.total.patientsUpTo)}`;
   }
   const site = result.sites.find((s) => s.siteId === source);
   return site && siteField(site, field);

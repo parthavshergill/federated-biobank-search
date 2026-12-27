@@ -19,5 +19,5 @@
     { "specimenTypes": [{ "system": "SNOMED", "code": "119364003" }, { "system": "SNOMED", "code": "258580003" }], "priceUsd": 40, "per": "specimen", "turnaroundDays": 14, "permittedUses": ["academic-research", "commercial-research"] }
   ],
   "synthetic": true,
-  "release": { "epsilon": 0.5, "minCount": 20, "maxSpecimensPerPatient": 6, "budget": null }
+  "release": { "epsilon": 0.5, "minCount": 20, "budget": null }
 }
