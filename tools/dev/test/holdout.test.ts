@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
+import type { DuckDBConnection } from "@duckdb/node-api";
 import { breakdownGroups, systemClock, type Code, type EventType, type Query, type QueryResult, type RecordedEvent, type SpecimenGroup } from "@fbs/contracts";
 import { createApp } from "@fbs/hub/app";
 import { memoryDoorbell } from "@fbs/hub/doorbell";
@@ -15,6 +15,7 @@ import { httpHubClient } from "@fbs/site/hub-client";
 import { loadPack, type SitePack } from "@fbs/site/pack";
 import { noLedger } from "@fbs/site/privacy";
 import { Site } from "@fbs/site/site";
+import { generateHoldout, holdoutDir as packDir } from "./holdout-hospital/generate.ts";
 
 // Checks the platform against a hospital it was never fitted to. Read holdout-hospital/README.md before changing
 // anything because of a failure here. Every expected count is worked out from the hospital's own files, in the
@@ -23,18 +24,13 @@ import { Site } from "@fbs/site/site";
 // A test marked "todo" is a known gap. It runs and reports, but doesn't fail the build. Take the mark off once it passes.
 
 const root = join(import.meta.dirname, "../../..");
-const packDir = join(import.meta.dirname, "holdout-hospital");
 let dir: string, native: DuckDBConnection, pack: SitePack, site: Site;
 
 before(async () => {
   dir = await mkdtemp(join(tmpdir(), "fbs-"));
   const nativeDir = join(dir, "native"), storePath = join(dir, "store.duckdb");
   await mkdir(nativeDir);
-  native = await (await DuckDBInstance.create(":memory:")).connect();
-  await native.run(await readFile(join(packDir, "synth.sql"), "utf8"));
-  for (const [table, file] of (await native.runAndReadAll("FROM exports")).getRows() as [string, string][]) {
-    await native.run(`COPY ${table} TO '${join(nativeDir, file)}' (${file.endsWith(".csv") ? "FORMAT csv, HEADER" : "FORMAT parquet"})`);
-  }
+  native = await generateHoldout(nativeDir);
   // Each registration's person, for those whose latest form allows anything. VistA dates sort as numbers.
   await native.run(`
     CREATE TABLE who AS SELECT ien, enterprise_id AS person, sex, dob, allows FROM veteran
@@ -140,6 +136,15 @@ const limit = async (query: Query, paths: string[]) => {
   return [answer.upTo.patients, answer.upTo.specimens];
 };
 
+test("a hospital that records only a broader code says it can't tell, not too few", async () => {
+  // Diabetes and cancer have no type here. The last one is two steps finer than what is recorded.
+  for (const [code, wider, local] of [["44054006", "73211009", "DIABETES NOS"], ["254837009", "363346000", "CANCER NOS"], ["408643008", "363346000", "CANCER NOS"]] as const) {
+    const query = ask({ has: [dx(code)] }), answer = await site.answer(query);
+    assert.deepEqual(answer.status === "indeterminate" && answer.undetermined, [{ path: "has[0].codes", why: "not-recorded", code: snomed(code), usedInstead: [snomed(wider)] }]);
+    assert.deepEqual(await limit(query, ["has[0].codes"]), await truth(`contents = 'PL' AND ${has(local)}`));
+  }
+});
+
 test("a code or detail the hospital doesn't record is named, not counted as nobody", async () => {
   assert.deepEqual(await site.answer(ask({ has: [dx("24700007")] })), { status: "indeterminate", undetermined: [{ path: "has[0].codes", why: "not-recorded", code: snomed("24700007") }], upTo: null });
   assert.deepEqual(await limit(ask({}, { types: [plasma], maxHoursToProcessing: 4 }), ["specimenGroups[0].maxHoursToProcessing"]), await truth("contents = 'PL'"));
@@ -170,12 +175,8 @@ test("it joins a hub that was only given its id and token", async () => {
   assert.deepEqual(answer.breakdown?.map((g) => g.value), breakdownGroups("collection-year", answer.dataAsOf));
 });
 
-test("a hospital that records only a broader code says it can't tell, not too few", { todo: "it says too few" }, async () => {
-  assert.equal((await site.answer(ask({ has: [dx("44054006")] }))).status, "indeterminate");
-});
-
 test("excluding something a hospital doesn't record gives an upper limit", async () => {
-  assert.deepEqual(await limit(ask({ has: [cancer], lacks: [dx("24700007")] }), ["lacks[0].codes"]), await counts(ask({ has: [cancer] })));
+  assert.deepEqual(await limit(ask({ has: [cancer], lacks: [dx("24700007")] }), ["lacks[0].codes"]), await truth(`contents = 'PL' AND ${has("CANCER NOS")}`));
 });
 
 test("a tube that was split counts while some of it is in stock", async () => {
