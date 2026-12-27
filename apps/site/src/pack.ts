@@ -4,7 +4,10 @@ import { AddOns, Capability, Code, EventType, SMALLEST_COUNT, TermsList, Use } f
 import { z } from "zod";
 import { rarelyShowsTen } from "./privacy.ts";
 
-/** site.json: the per-hospital settings that sit beside mapping.sql in a site pack. */
+/**
+ * site.json: the per-hospital settings that sit beside mapping.sql in a site pack. After changing doesNotRecord, alwaysPermitted
+ * or collectingSince, build the store again: only the build checks that they are true of the data, and the running site trusts them.
+ */
 const SitePack = z.strictObject({
   siteId: z.string().regex(/^[a-z][a-z0-9-]{1,30}$/),
   name: z.string().min(1),
