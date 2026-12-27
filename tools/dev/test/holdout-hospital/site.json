@@ -14,7 +14,7 @@
     "observation": [{ "system": "SNOMED", "code": "102512003" }]
   },
   "terms": [
-    { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }], "priceUsd": 400, "per": "patient", "turnaroundDays": 60, "permittedUses": ["academic-research"] }
+    { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }], "priceUsd": 400, "per": "patient", "turnaroundDays": 60, "permittedUses": ["academic-research", "commercial-research", "ai-training"] }
   ],
   "synthetic": true,
   "release": { "epsilon": 0.5, "minCount": 20, "maxSpecimensPerPatient": 12, "budget": null }

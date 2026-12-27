@@ -53,9 +53,11 @@ CREATE TABLE vial AS
   UNION ALL -- collected on their own, and from healthy volunteers too
   SELECT 'X' || i || '.' || n || '.' || contents, NULL, i * 10, contents, fm(drawn), 5, 0, 1
   FROM visit, (VALUES ('UR', 0.3), ('ST', 0.2), ('CSF', 0.15), ('UNLABELLED', 0.05)) x(contents, share) WHERE rnd(i, contents || n) < share;
--- Permission is a form per person. The latest one counts.
+-- Permission is a form per person. The latest one counts, and what it allows is spelled out in letters:
+-- U universities, C companies, D DNA work, M machine learning. Some people allow companies only.
 CREATE TABLE permission AS
-  SELECT 'E' || i AS enterprise_id, 'YES' AS answer, fm(entry) AS signed FROM p
-  UNION ALL SELECT 'E' || i, 'NO', fm(entry + 700) FROM p WHERE rnd(i, 'withdrew') < 0.07;
+  SELECT 'E' || i AS enterprise_id, CASE WHEN rnd(i, 'form') < 0.3 THEN 'UCDM' WHEN rnd(i, 'form') < 0.6 THEN 'U' WHEN rnd(i, 'form') < 0.8 THEN 'UCM' ELSE 'C' END AS answer,
+         fm(entry) AS signed FROM p
+  UNION ALL SELECT 'E' || i, 'NONE', fm(entry + 700) FROM p WHERE rnd(i, 'withdrew') < 0.07;
 
 CREATE TABLE exports AS FROM (VALUES ('veteran', 'veteran.csv'), ('clinical', 'clinical.parquet'), ('vial', 'vial.csv'), ('permission', 'permission.csv')) e(table_name, file_name);

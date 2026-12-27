@@ -43,6 +43,11 @@ INSERT INTO specimen (specimen_id, person_id, specimen_concept_id, specimen_date
                           ('CSF', '258450006'), ('UNLABELLED', '123038009')) t(contents, code) USING (contents);
 INSERT INTO specimen_inventory (specimen_id, parent_specimen_id, is_available, volume_ml, freeze_thaw_cycles)
   SELECT v.specimen_id, mother.specimen_id, v.in_stock = '1', v.ml::DOUBLE, v.thaws::INTEGER FROM vials v LEFT JOIN vials mother ON mother.vial_no = v.split_from;
-INSERT INTO specimen_consent (specimen_id, basis, checked_on, is_permitted)
-  SELECT specimen_id, 'latest signed form', DATE '2026-12-01', answer = 'YES'
-  FROM vials JOIN (SELECT enterprise_id, arg_max(answer, signed::BIGINT) AS answer FROM native_csv('permission') GROUP BY 1) USING (enterprise_id);
+-- An answer with letters we don't know gives no basis, which stops the build.
+CREATE TEMP TABLE form AS SELECT enterprise_id, arg_max(answer, signed::BIGINT) AS answer FROM native_csv('permission') GROUP BY 1;
+INSERT INTO specimen_consent (specimen_id, basis, checked_on)
+  SELECT specimen_id, CASE WHEN answer = 'NONE' OR regexp_full_match(answer, '[UCDM]+') THEN 'latest signed form' END, DATE '2026-12-01' FROM vials JOIN form USING (enterprise_id);
+INSERT INTO specimen_permitted_use (specimen_id, permitted_use)
+  SELECT specimen_id, permitted_use FROM vials JOIN form USING (enterprise_id)
+  JOIN (VALUES ('U', 'academic-research'), ('C', 'commercial-research'), ('D', 'genetic-research'), ('M', 'ai-training')) u(letter, permitted_use)
+    ON answer != 'NONE' AND contains(answer, letter);

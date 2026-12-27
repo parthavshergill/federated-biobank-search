@@ -35,12 +35,12 @@ before(async () => {
   for (const [table, file] of (await native.runAndReadAll("FROM exports")).getRows() as [string, string][]) {
     await native.run(`COPY ${table} TO '${join(nativeDir, file)}' (${file.endsWith(".csv") ? "FORMAT csv, HEADER" : "FORMAT parquet"})`);
   }
-  // Each registration's person, for those whose latest form says yes. VistA dates sort as numbers.
+  // Each registration's person, for those whose latest form allows anything. VistA dates sort as numbers.
   await native.run(`
-    CREATE TABLE who AS SELECT ien, enterprise_id AS person, sex, dob FROM veteran
-      SEMI JOIN (SELECT enterprise_id FROM permission GROUP BY 1 HAVING arg_max(answer, signed) = 'YES') USING (enterprise_id);
+    CREATE TABLE who AS SELECT ien, enterprise_id AS person, sex, dob, allows FROM veteran
+      JOIN (SELECT enterprise_id, arg_max(answer, signed) AS allows FROM permission GROUP BY 1 HAVING allows != 'NONE') USING (enterprise_id);
     CREATE TABLE fact AS SELECT person, local_code, result, on_date FROM clinical JOIN who USING (ien);
-    CREATE TABLE tube AS SELECT person, sex, dob, vial.* FROM vial JOIN who USING (ien)`);
+    CREATE TABLE tube AS SELECT person, sex, dob, allows, vial.* FROM vial JOIN who USING (ien)`);
   await buildStore({ packDir, nativeDir, storePath, linkPath: join(dir, "link.duckdb") });
   pack = await loadPack(packDir);
   // No noise, so only rounding separates an answer from the truth.
@@ -54,15 +54,15 @@ const dx = (code: string): RecordedEvent => ({ type: "diagnosis", codes: [snomed
 const event = (type: EventType, system: Code["system"], code: string): RecordedEvent => ({ type, codes: [{ system, code }] });
 const diabetes = dx("73211009"), heartFailure = dx("84114007"), kidneyDisease = dx("709044004"), cancer = dx("363346000");
 const metformin = event("treatment", "RxNorm", "6809"), healthy = event("observation", "SNOMED", "102512003");
-const ask = (rest: Partial<Query>, ...groups: SpecimenGroup[]): Query => ({ version: 2, specimenGroups: groups.length ? groups : [{ types: [plasma] }], ...rest });
+const ask = (rest: Partial<Query>, ...groups: SpecimenGroup[]): Query => ({ version: 3, intendedUse: ["academic-research"], specimenGroups: groups.length ? groups : [{ types: [plasma] }], ...rest });
 
 const round = (n: number) => Math.round(n / 10) * 10;
-/** People, specimens and specimens in stock, for a condition on tube t. One person adds at most the site's cap. */
-async function truth(where: string) {
+/** People, specimens and specimens in stock, for a condition on tube t. Only what universities may use, unless told otherwise. One person adds at most the site's cap. */
+async function truth(where: string, letters = "U") {
   const cap = pack.release.maxSpecimensPerPatient;
   const row = (await native.runAndReadAll(`
     SELECT count(*)::INT, sum(least(n, ${cap}))::INT, sum(least(stock, ${cap}))::INT
-    FROM (SELECT person, count(*) AS n, count(*) FILTER (in_stock = 1) AS stock FROM tube t WHERE ${where} GROUP BY person)`)).getRows()[0] as number[];
+    FROM (SELECT person, count(*) AS n, count(*) FILTER (in_stock = 1) AS stock FROM tube t WHERE ${[...letters].map((l) => `contains(allows, '${l}') AND `).join("")}${where} GROUP BY person)`)).getRows()[0] as number[];
   assert.ok(row[0]! >= 50, `a check needs enough people to mean something, not ${row[0]}`);
   return row.map(round);
 }
@@ -103,6 +103,18 @@ test("healthy donors, unusual specimen types, handling and sex are counted", asy
   assert.deepEqual(await counts(ask({ sex: "female" })), await truth("contents = 'PL' AND sex = 'F'"));
   assert.deepEqual(await counts(ask({}, { types: [plasma], maxFreezeThawCycles: 1, minVolumeMl: 0.25 })), await truth("contents = 'PL' AND thaws <= 1"));
   assert.deepEqual(await counts(ask({ has: [diabetes] }, { types: [plasma], donorAge: { from: 80 } })), await truth(`contents = 'PL' AND ${has("DIABETES NOS")} AND (drawn - dob) // 10000 >= 80`));
+});
+
+test("a question counts only what each person's form allows, and what the hospital offers", async () => {
+  assert.deepEqual(await counts(ask({ intendedUse: ["commercial-research"] })), await truth("contents = 'PL'", "C"));
+  assert.deepEqual(await counts(ask({ intendedUse: ["academic-research", "ai-training"] })), await truth("contents = 'PL'", "UM"));
+  assert.deepEqual(await site.answer(ask({ intendedUse: ["academic-research", "genetic-research"] })), { status: "declined", why: "intended-use" });
+});
+
+test("available now means the same person still has every specimen", async () => {
+  const stocked = (contents: string) => `person IN (SELECT person FROM tube WHERE contents = '${contents}' AND in_stock = 1)`;
+  const [patients] = await counts(ask({ has: [heartFailure] }, { types: [plasma], availableNow: true }, { types: [snomed("119364003")], availableNow: true }));
+  assert.equal(patients, (await truth(`contents = 'PL' AND ${has("CHF")} AND ${stocked("PL")} AND ${stocked("SE")}`))[0]);
 });
 
 test("a code or detail the hospital doesn't record is named, not counted as nobody", async () => {
@@ -147,9 +159,10 @@ test("a tube that was split counts while some of it is in stock", { todo: "every
   assert.equal((await counts(ask({}, { types: [wholeBlood] })))[2], (await truth("contents = 'WB'"))[2]);
 });
 
-test("two specimen groups need two specimens", { todo: "one tube can fill both" }, async () => {
+test("two different specimen groups need two specimens", { todo: "one tube can fill both" }, async () => {
   const fluid = { types: [snomed("258450006")] };
-  const [patients] = await counts(ask({}, fluid, fluid));
+  // Not the same group twice, which means the same as once. These differ, and one tube fits both.
+  const [patients] = await counts(ask({}, fluid, { ...fluid, minVolumeMl: 1 }));
   assert.equal(patients, (await truth("contents = 'CSF' AND person IN (SELECT person FROM tube WHERE contents = 'CSF' GROUP BY 1 HAVING count(*) >= 2)"))[0]);
 });
 
