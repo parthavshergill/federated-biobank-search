@@ -35,11 +35,20 @@ CREATE TABLE fhir_observation AS
   SELECT 'Observation' AS "resourceType", patient(i) AS subject, coding('http://loinc.org', loinc) AS code, on_date::VARCHAR AS "effectiveDateTime",
          -- This lab reports CRP in mg/dL, not mg/L.
          {'value': CASE WHEN loinc = '1988-5' THEN value / 10 ELSE value END, 'code': CASE WHEN loinc = '1988-5' THEN 'mg/dL' ELSE u.unit END} AS "valueQuantity"
-  FROM lab JOIN (VALUES ('4548-4', '%'), ('13457-7', 'mg/dL'), ('98979-8', 'mL/min/{1.73_m2}'), ('1988-5', ''), ('33762-6', 'pg/mL'), ('3016-3', 'm[IU]/L'), ('1742-6', 'U/L')) u(loinc, unit) USING (loinc);
+  FROM lab JOIN (VALUES ('4548-4', '%'), ('13457-7', 'mg/dL'), ('98979-8', 'mL/min/{1.73_m2}'), ('1988-5', ''), ('33762-6', 'pg/mL'), ('3016-3', 'm[IU]/L'), ('1742-6', 'U/L'),
+               ('2571-8', 'mg/dL'), ('2085-9', 'mg/dL'), ('2093-3', 'mg/dL'), ('10835-7', 'mg/dL'), ('1558-6', 'mg/dL'), ('1986-9', 'ng/mL'), ('10230-1', '%'), ('89579-7', 'ng/L'),
+               ('48065-7', 'ng{FEU}/mL'), ('3084-1', 'mg/dL'), ('2986-8', 'ng/dL'), ('2243-4', 'pg/mL'), ('10501-5', 'm[IU]/mL'), ('15067-2', 'm[IU]/mL'), ('19080-1', 'm[IU]/mL'),
+               ('3024-7', 'ng/dL'), ('2143-6', 'ug/dL'), ('2731-8', 'pg/mL'), ('17861-6', 'mg/dL'), ('1989-3', 'ng/mL'), ('2132-9', 'pg/mL'), ('2160-0', 'mg/dL'),
+               ('9318-7', 'ug/mg{creat}'), ('1751-7', 'g/dL'), ('1920-8', 'U/L'), ('6768-6', 'U/L'), ('2324-2', 'U/L'), ('1975-2', 'mg/dL'), ('3040-3', 'U/L'), ('6301-6', '{INR}'),
+               ('38445-3', 'ug/g'), ('4537-7', 'mm/h'), ('11572-5', '[IU]/mL'), ('33935-8', '[arb''U]/mL'), ('5130-0', '[IU]/mL'), ('4485-9', 'mg/dL'), ('4498-2', 'mg/dL'),
+               ('2465-3', 'mg/dL'), ('19113-0', '[IU]/L'), ('711-2', '10*3/uL'), ('6690-2', '10*3/uL'), ('751-8', '10*3/uL'), ('731-0', '10*3/uL'), ('718-7', 'g/dL'), ('4544-3', '%'),
+               ('777-3', '10*3/uL'), ('2276-4', 'ng/mL'), ('2157-6', 'U/L'), ('2064-4', 'mg/dL'), ('2524-7', 'mmol/L'), ('33959-8', 'ng/mL'), ('26881-3', 'pg/mL'), ('24467-3', '/uL'),
+               ('20447-9', '{copies}/mL'), ('1834-1', 'ng/mL'), ('2039-6', 'ng/mL'), ('24108-3', '[arb''U]/mL'), ('10334-1', '[arb''U]/mL'), ('6875-9', '[arb''U]/mL'),
+               ('9811-1', 'ng/mL'), ('101281-4', 'pg/mL'), ('30160-6', 'pg/mL'), ('33203-1', 'pg/mL'), ('19868-9', 'L'), ('39156-5', 'kg/m2'), ('8480-6', 'mm[Hg]'), ('8462-4', 'mm[Hg]')) u(loinc, unit) USING (loinc);
 
 CREATE TABLE draw AS
   SELECT i, d, (dx_date - days(300) + days(rnd(i, 'draw' || d) * 2400))::DATE AS drawn
-  FROM p, range(1, 4) t(d) WHERE (d = 1 OR (d = 2 AND rnd(i, 'draws') < 0.2) OR (d = 3 AND rnd(i, 'draws') < 0.06)) AND drawn < today();
+  FROM p LEFT JOIN death USING (i), range(1, 4) t(d) WHERE (d = 1 OR (d = 2 AND rnd(i, 'draws') < 0.2) OR (d = 3 AND rnd(i, 'draws') < 0.06)) AND drawn >= birth_date AND drawn < coalesce(death.died_on, today());
 CREATE TABLE item AS
   SELECT i, d, n, material, drawn FROM draw, (VALUES (1, 'EDTA-PL', 1.0), (2, 'DNA', 0.7), (4, 'SERUM', 0.35), (5, 'EDTA-WB', 0.1)) m(n, material, share) WHERE rnd(i, 'kept' || d || n) < share
   UNION ALL

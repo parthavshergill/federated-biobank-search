@@ -134,9 +134,11 @@ test("a hospital can use its own OMOP vocabulary files", async (t) => {
   assert.ok(expected.length > 0);
   db.closeSync();
   instance.closeSync();
-  const [[stored]] = await rows(paths.storePath, "SELECT count(*)::INT FROM condition_occurrence") as [[number]];
+  // Rows the mapping adds by itself, for what a diabetes code says was damaged, don't come from the files.
+  const added = `(${["127013003", "4855003", "230572002"].map(id).join()})`;
+  const [[stored]] = await rows(paths.storePath, `SELECT count(*)::INT FROM condition_occurrence WHERE condition_concept_id NOT IN ${added}`) as [[number]];
   assert.ok(stored > 0 && stored <= expected.reduce((n, [, count]) => n + Number(count), 0));
-  assert.deepEqual(await rows(paths.storePath, `SELECT DISTINCT condition_concept_id FROM condition_occurrence WHERE condition_concept_id NOT IN (1, ${breast})`), []);
+  assert.deepEqual(await rows(paths.storePath, `SELECT DISTINCT condition_concept_id FROM condition_occurrence WHERE condition_concept_id NOT IN (1, ${breast}) AND condition_concept_id NOT IN ${added}`), []);
   assert.deepEqual(await rows(paths.storePath, `SELECT count(*) > 0 FROM measurement WHERE measurement_concept_id = ${metastasis}`), [[true]]);
 
   await writeConcepts(concepts.filter((c) => c[0] !== breast));
