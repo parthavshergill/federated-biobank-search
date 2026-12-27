@@ -14,9 +14,10 @@ CREATE TEMP TABLE coded AS
 
 INSERT INTO condition_occurrence
   SELECT id, person_id, concept_id, start_date FROM coded WHERE domain_id = 'Condition'
-  UNION ALL -- one code can name both the diabetes and what it has damaged
+  UNION ALL -- one code can name both the diabetes and what it has damaged, or a cancer's spread and where to
   SELECT -row_number() OVER (ORDER BY person_id, start_date, icd10cm), person_id, concept_for('SNOMED', snomed), start_date
-  FROM native('warehouse_condition') JOIN (VALUES ('E1[01]\.2', '127013003'), ('E1[01]\.3[1-5]', '4855003'), ('E1[01]\.4', '230572002')) t(pattern, snomed) ON regexp_matches(icd10cm, '^' || pattern);
+  FROM native('warehouse_condition') JOIN (VALUES ('E1[01]\.2', '127013003'), ('E1[01]\.3[1-5]', '4855003'), ('E1[01]\.4', '230572002'), ('E1[01]\.3[1-5]1', '312912001'), ('E1[01]\.621', '371087003'), ('E1[01]\.1', '420422005'),
+               ('C79\.31', '94225005'), ('C78\.7', '94381002'), ('C79\.51', '94222008'), ('C78\.0', '94391008')) t(pattern, snomed) ON regexp_matches(icd10cm, '^' || pattern);
 
 INSERT INTO drug_exposure
   SELECT row_number() OVER (), person_id, c.concept_id, start_date
@@ -25,11 +26,17 @@ INSERT INTO drug_exposure
 INSERT INTO procedure_occurrence
   SELECT row_number() OVER (), person_id, concept_for('SNOMED', snomed), performed_on
   FROM native('warehouse_procedure')
-  JOIN (VALUES ('50360', '70536003'), ('33533', '232717009'), ('19303', '172043006'), ('44140', '23968004'), ('32480', '173171007'), ('38240', '234336002'), ('38241', '234336002'), ('47000', '86259008'), ('50200', '7246002'), ('38228', '1156961008'), ('35301', '233296007'), ('49320', '73632009'),
+  JOIN (VALUES ('50360', '70536003'), ('33533', '232717009'), ('19303', '172043006'), ('44140', '23968004'), ('32480', '173171007'), ('38240', '58390007'), ('38241', '234336002'), ('47000', '86259008'), ('50200', '7246002'), ('38228', '1156961008'), ('35301', '233296007'), ('49320', '73632009'),
                ('19301', '392021009'), ('44150', '26390003'), ('55866', '90470006'), ('58661', '83152002'), ('58150', '236886002'), ('50230', '108022006'), ('48150', '33149006'),
                ('43620', '53442002'), ('60240', '13619001'), ('77427', '1287742003'), ('47135', '18027006'), ('33945', '32413006'), ('32853', '88039007'), ('92928', '415070008'),
                ('93656', '18286008'), ('33208', '307280005'), ('27130', '52734007'), ('27447', '609588000'), ('90935', '302497006'), ('47562', '38102005'), ('59510', '11466000'),
-               ('45378', '73761001'), ('94002', '40617009'), ('96413', '367336001')) t(cpt, snomed) USING (cpt);
+               ('45378', '73761001'), ('94002', '40617009'), ('96413', '367336001'),
+               ('43775', '427074001'), ('43644', '442338001'), ('51595', '108034003'), ('55700', '65575008'), ('58970', '52637005'), ('66170', '30880003'), ('66984', '54885007'), ('44950', '80146002'), ('93454', '33367005'),
+               ('67028', '1397319005'), ('67036', '75732000'), ('33361', '773996000'), ('33405', '26212005'), ('58555', '233545006'), ('58100', '386802000'), ('19081', '122548005'), ('38500', '58347006'), ('38900', '396487001'),
+               ('11104', '240977001'), ('96900', '31394004'), ('62270', '277762005'), ('61304', '25353009'), ('31622', '10847001'), ('43235', '76009000'), ('43107', '45900003'), ('38100', '234319005'), ('54530', '120001005'), ('61537', '53423001'),
+               ('61863', '230861003'), ('27880', '397117006'), ('90945', '71192002'), ('36514', '20720000'), ('33249', '425934009'), ('33979', '232967006'), ('33946', '233573008'), ('22612', '55705006'), ('59409', '700000006'),
+               ('59000', '34536000'), ('48554', '62438007'), ('65710', '60656008'), ('44705', '721036005'), ('36430', '116859006'), ('90870', '23835007'), ('90867', '264603002'), ('47120', '107963000'), ('50240', '81516001'),
+               ('31254', '1220582003'), ('42826', '173422009'), ('57522', '54535009'), ('77373', '115959002'), ('55875', '152198000')) t(cpt, snomed) USING (cpt);
 
 -- Lab results are already in the store's units.
 INSERT INTO measurement
@@ -52,7 +59,27 @@ INSERT INTO measurement
                ('CSF AB42', '33203-1'), ('FVC', '19868-9'), ('BMI', '39156-5'), ('SBP', '8480-6'), ('DBP', '8462-4'), ('EGFR MUT', '21665-5'), ('KRAS MUT', '21702-6'),
                ('ALK FISH', '78205-2'), ('ROS1 MUT', '102038-7'), ('BRAF V600E', '58415-1'), ('BRCA1 MUT', '21636-6'), ('BRCA2 MUT', '38530-2'), ('PIK3CA MUT', '60033-8'),
                ('TP53 MUT', '21739-8'), ('PD-L1 IHC', '83052-1'), ('MSI IHC', '62862-8'), ('HER2 TISSUE IHC', '18474-7'), ('ANA', '8061-4'), ('HBSAG', '5196-1'),
-               ('SARS-COV-2 PCR', '94500-6')) t(test_name, loinc)
+               ('SARS-COV-2 PCR', '94500-6'),
+               ('K', '2823-3'), ('NA', '2951-2'), ('CL', '2075-0'), ('HCO3', '1963-8'), ('BUN', '3094-0'), ('MG', '19123-9'), ('PHOS', '2777-1'), ('GLUC', '2345-7'), ('INSULIN', '20448-7'), ('MCV', '787-2'), ('RETIC', '4679-7'),
+               ('MONO ABS', '742-7'), ('TP', '2885-2'), ('LDH', '14804-9'), ('PT', '5902-2'), ('PTT', '14979-9'), ('FIBRINOGEN', '3255-7'), ('IRON', '2498-4'), ('TSAT', '2502-3'), ('FOLATE', '2284-8'), ('HAPTO', '4542-7'), ('AMYLASE', '1798-8'),
+               ('HS-CRP', '30522-7'), ('HCY', '13965-9'), ('APO A1', '1869-7'), ('APO B', '1884-6'), ('IGF-1', '2484-4'), ('AMH', '38476-8'), ('PROLACTIN', '2842-3'), ('DHEA-S', '2191-5'), ('PROG', '2839-9'), ('CALCITONIN', '1992-7'),
+               ('ACTH', '2141-0'), ('ALDO', '1763-2'), ('HGB F', '4576-5'), ('PHE', '14875-9'), ('M-SPIKE', '33358-3'), ('FLC RATIO', '48378-4'), ('B2M', '1952-1'), ('MOCA', '72172-0'), ('MMSE', '72106-8'), ('PHQ-9', '44261-6'),
+               ('GAD-7', '70274-6'), ('ECOG', '89247-1'), ('HBV DNA', '42595-9'), ('IGA', '2458-8'), ('IGM', '2472-9'), ('A1AT', '1825-9'), ('TRYPTASE', '21582-2'), ('BNP', '30934-4'), ('HS-TNT', '67151-1'), ('FEV1', '20150-9'),
+               ('FEV1/FVC', '19926-5'), ('DLCO', '19911-7'), ('HR', '8867-4'), ('SPO2', '59408-5'), ('TEMP', '8310-5'), ('WEIGHT', '29463-7'), ('HEIGHT', '8302-2'), ('CYSTATIN C', '33863-2'), ('NSE', '15060-7'), ('HE4', '55180-4'),
+               ('PSA FREE', '10886-0'), ('TG', '3013-0'), ('TNF-A', '3074-2'), ('IL-8', '33211-4'), ('IL-10', '26848-2'), ('IFN-G', '27415-9'), ('VEGF', '34694-0'), ('TPO AB', '8099-4'), ('GAD65', '13926-1'), ('PEANUT IGE', '6206-7'),
+               ('LEPTIN', '21365-2'), ('ADIPONECTIN', '47828-9'), ('DXA SPINE', '24966-4'), ('GFAP', '97604-3'), ('SFLT/PLGF', '74757-6'), ('FACTOR IX', '3187-2'), ('VWF RCO', '107378-2'), ('BCR-ABL IS', '69380-4'), ('SWEAT CL', '2077-6'),
+               ('ELF', '88055-9'), ('LIVER STIFF', '77615-3'), ('AMMONIA', '22763-7'), ('IOP', '56844-4'), ('FENO', '96269-6'), ('APGAR5', '9274-2'), ('GA WEEKS', '49051-6'), ('BIRTH WT', '8339-4'), ('CSF PROT', '2880-3'), ('LITHIUM', '14334-7'),
+               ('TACRO', '11253-2'), ('VANCO', '20578-1'), ('CYCLOSPORINE', '3520-4'), ('DIGOXIN', '10535-3'), ('VALPROATE', '4086-5'), ('INFLIXIMAB', '39803-2'), ('A-GAL', '1813-5'), ('RENIN', '2915-7'), ('CD19 ABS', '8116-6'), ('EPO', '15061-5'),
+               ('FREE T', '2991-8'), ('BLOOD CULTURE', '600-7'), ('HPV HR DNA', '82675-0'), ('FLU A PCR', '92142-9'), ('FLU B PCR', '92141-1'), ('RSV PCR', '92131-2'), ('SARS2 AB', '94762-2'), ('TREP AB', '22587-0'), ('HCV AB', '16128-1'),
+               ('HBSAB', '22322-2'), ('HBCAB', '16933-4'), ('HBEAG', '31844-4'), ('HIV AG/AB', '56888-1'), ('HP STOOL AG', '17780-8'), ('CDIFF PCR', '54067-4'), ('STREP A', '18481-2'), ('MALARIA AG', '50687-3'), ('DENGUE NS1', '91064-6'),
+               ('ZIKA RNA', '91078-6'), ('CMV IGG', '22244-8'), ('EBNA', '22296-8'), ('TB IGRA', '71773-6'), ('LYME AB', '11006-4'), ('CT NAA', '21613-5'), ('MRSA CULTURE', '13317-3'), ('ANCA', '17351-8'), ('MPO AB', '17316-1'),
+               ('PR3 AB', '63310-7'), ('AQP4 IGG', '43638-6'), ('MOG IGG', '91545-4'), ('MUSK AB', '38362-0'), ('PLA2R AB', '82991-1'), ('SMITH AB', '31627-3'), ('RNP AB', '8091-1'), ('SCL-70', '8092-9'), ('CENTROMERE', '16137-2'),
+               ('CARDIOLIPIN', '27183-3'), ('LUPUS AC', '40647-0'), ('AMA', '14236-4'), ('ASMA', '14252-1'), ('ISLET AB', '31547-3'), ('DSG3', '63219-0'), ('RET FUSION', '90927-5'), ('MET AMP', '90926-7'), ('MET MUT', '100026-4'),
+               ('NTRK FUSION', '93813-4'), ('JAK2 V617F', '43399-5'), ('CALR MUT', '77174-1'), ('ESR1 MUT', '104295-1'), ('ATM MUT', '21624-2'), ('NRAS MUT', '21719-0'), ('BRAF MUT', '58483-9'), ('FGFR2 FUSION', '95784-5'),
+               ('FGFR3 MUT', '21676-2'), ('NPM1 MUT', '54448-6'), ('KIT EX11', '77171-7'), ('PDGFRA MUT', '104293-6'), ('FRA IHC', '105010-3'), ('MGMT METH', '60252-4'), ('MYCN AMP', '93796-1'), ('KI-67 IHC', '33055-5'), ('AR IHC', '49457-5'),
+               ('MYD88 MUT', '96969-1'), ('PML-RARA', '21551-7'), ('APC MUT', '20990-8'), ('MLH1 MUT', '41086-0'), ('MSH2 MUT', '41084-5'), ('RB1 MUT', '21731-5'), ('LRRK2 MUT', '53876-9'), ('GBA MUT', '41104-1'), ('SMN1 MUT', '41053-0'),
+               ('HTT CAG', '21763-8'), ('SOD1 MUT', '40833-6'), ('NF1 MUT', '21717-4'), ('TSC2 MUT', '48980-7'), ('PKD MUT', '46207-7'), ('HBB MUT', '21689-5'), ('TTR MUT', '48033-5'), ('LDLR MUT', '56159-7'), ('SERPINA1 MUT', '21723-2'),
+               ('DMD MUT', '21247-2'), ('MECP2 MUT', '35137-9'), ('FMR1 CGG', '21759-6'), ('F5 MUT', '21667-1'), ('F2 MUT', '24475-6'), ('HLA-B5701', '50956-2'), ('DPYD MUT', '45284-7')) t(test_name, loinc)
     USING (test_name);
 -- This system records metastasis only as a secondary-cancer diagnosis code, so
 -- the first such code dates it.
@@ -79,11 +106,18 @@ INSERT INTO observation
     SELECT person_id, concept_for('SNOMED', '102512003'), enrolled_on FROM participants WHERE cohort = 'Healthy volunteer'
     UNION ALL
     SELECT person_id, concept_for('SNOMED', snomed), start_date FROM native('warehouse_condition')
-    JOIN (VALUES ('F17.2', '77176002'), ('Z87.891', '8517006'), ('Z34', '77386006'), ('Z78.0', '76498008'), ('Z80.3', '429740004')) t(code, snomed) ON starts_with(icd10cm, code)
+    JOIN (VALUES ('F17.2', '77176002'), ('Z87.891', '8517006'), ('Z34', '77386006'), ('Z78.0', '76498008'), ('Z80.3', '429740004'), ('Z80.9', '275937001'), ('Z83.3', '160303001'), ('Z82.0', '394877006')) t(code, snomed) ON starts_with(icd10cm, code)
     UNION ALL
     SELECT person_id, concept_for('SNOMED', '419099009'), death_date FROM native('warehouse_person') WHERE death_date IS NOT NULL
     UNION ALL
     SELECT person_id, concept_for('SNOMED', '266919005'), asked_on FROM native('warehouse_social') WHERE tobacco = 'Never'
+    UNION ALL
+    SELECT person_id, concept_for('SNOMED', CASE alcohol WHEN 'Current' THEN '219006' WHEN 'Former' THEN '82581004' ELSE '105542008' END), asked_on FROM native('warehouse_social') WHERE alcohol IS NOT NULL
+    UNION ALL
+    SELECT person_id, concept_for('SNOMED', CASE periods WHEN 'Regular' THEN '22636003' ELSE '76498008' END), asked_on FROM native('warehouse_social') WHERE periods IS NOT NULL
+    UNION ALL
+    SELECT person_id, concept_for('SNOMED', code), typed_on FROM native('warehouse_blood_group')
+    JOIN (VALUES ('A', '112144000'), ('B', '112149005'), ('AB', '165743006'), ('O', '58460004'), ('+', '165747007'), ('-', '165746003')) t(part, code) ON part IN (rtrim(blood_group, '+-'), right(blood_group, 1))
     UNION ALL -- the oncology log: when each line of therapy started and how the tumor responded
     SELECT person_id, concept_for('SNOMED', ['708255002', '708256001', '708257005'][line_no]), started_on FROM native('warehouse_oncology')
     UNION ALL
@@ -98,14 +132,20 @@ INSERT INTO specimen (specimen_id, person_id, specimen_concept_id, specimen_date
                     ('Stool', '119339001'), ('Urine', '122575003'), ('CSF', '258450006'), ('Synovial Fluid', '119332005'), ('NP Swab', '258500001'),
                     ('Buffy Coat', '258587000'), ('RNA', '441673008'), ('Bone Marrow', '119359002'), ('Saliva', '119342007'),
                     ('PBMC', '404798000'), ('Cord Blood', '122556008'), ('Sputum', '119334006'), ('BAL', '258607008'), ('Breast Milk', '446676001'), ('Amniotic Fluid', '119373006'),
-               ('Placenta', '122736005'), ('Pleural Fluid', '418564007'), ('Ascites', '309201001'), ('Semen', '119347001'), ('Aqueous Humor', '258444001'), ('Nasal Swab', '697989009'), ('Vitreous', '258438000'), ('Tears', '122594008'), ('Dried Blood Spot', '440500007'), ('Hair', '119326000'),
+               ('Placenta', '122736005'), ('Pleural Fluid', '418564007'), ('Ascites', '309201001'), ('Semen', '119347001'), ('Aqueous Humor', '258444001'), ('Nasal Swab', '697989009'), ('Vitreous', '258438000'), ('Tears', '122594008'), ('Dried Blood Spot', '440500007'), ('Hair', '119326000'), ('Cervical Swab', '258524009'), ('Pericardial Fluid', '122571007'), ('Fibroblasts', '119333000'), ('Lymphoblastoid Line', '441518000'), ('Throat Swab', '258529004'), ('Buccal Swab', '733104004'), ('Rectal Swab', '258528007'),
+               ('Skin Swab', '258503004'), ('Nail', '119327009'), ('Bile', '119341000'), ('Meconium', '119340004'), ('Stone', '119350003'), ('Menstrual Blood', '119345009'), ('Umbilical Cord', '258436001'), ('Tracheal Aspirate', '445447003'),
+               ('Wound Swab', '258531008'), ('Sweat', '122569007'), ('Red Cells', '119351004'), ('Platelet Rich Plasma', '119363009'),
                ('Vaginal Swab', '258520000')) t(specimen_class, code)
     USING (specimen_class)
   LEFT JOIN (VALUES ('breast', '76752008'), ('lung', '39607008'), ('colon', '71854001'), ('prostate', '41216001'), ('kidney', '64033007'), ('heart', '80891009'),
                     ('pancreas', '15776009'), ('ovary', '15497006'), ('skin', '39937001'), ('brain', '12738006'), ('liver', '10200004'), ('aorta', '15825003'), ('carotid artery', '69105007'),
                     ('bladder', '89837001'), ('stomach', '69695003'), ('esophagus', '32849002'), ('oropharynx', '31389004'), ('thyroid', '69748006'), ('cervix', '71252005'),
                ('uterus', '35039007'), ('rectum', '34402009'), ('testis', '40689003'), ('lymph node', '59441001'), ('muscle', '71616004'), ('bone', '272673000'),
-               ('small intestine', '30315005'), ('placenta', '78067005'), ('nose', '45206002')) o(organ, code)
+               ('small intestine', '30315005'), ('placenta', '78067005'), ('nose', '45206002'), ('adrenal', '23451007'), ('duodenum', '38848004'), ('larynx', '4596009'),
+               ('adipose', '55603005'), ('vein', '29092000'), ('artery', '51114001'), ('gallbladder', '28231008'), ('bile duct', '28273000'), ('spleen', '78961009'), ('thymus', '9875009'), ('tonsil', '75573002'), ('eye', '81745001'),
+               ('retina', '5665001'), ('cornea', '28726007'), ('spinal cord', '2748008'), ('peripheral nerve', '84782009'), ('cartilage', '309312004'), ('synovium', '64331004'), ('tendon', '13024002'), ('pituitary', '56329008'),
+               ('parathyroid', '111002'), ('hippocampus', '5366008'), ('ileum', '34516001'), ('appendix', '66754008'), ('endometrium', '2739003'), ('fallopian tube', '31435000'), ('salivary gland', '385294005'), ('gingiva', '113279002'),
+               ('heart valve', '17401000')) o(organ, code)
     USING (organ);
 
 -- Time to processing is not recorded here. The tube is part of the name for plasma only.
