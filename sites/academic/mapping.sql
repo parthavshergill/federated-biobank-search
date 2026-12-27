@@ -9,11 +9,11 @@ INSERT INTO person (person_id, gender_concept_id, person_source_value, birth_dat
   SELECT person_id, coalesce(concept_for('Gender', sex), 0), mrn::VARCHAR, birth_date FROM native('warehouse_person');
 
 CREATE TEMP TABLE coded AS
-  SELECT row_number() OVER (ORDER BY c.person_id, c.start_date, c.icd10cm) AS id, c.person_id, m.prefix, m.concept_id, c.start_date
-  FROM native('warehouse_condition') c JOIN icd10cm_map m ON starts_with(c.icd10cm, m.prefix);
+  SELECT row_number() OVER (ORDER BY c.person_id, c.start_date, c.icd10cm) AS id, c.person_id, m.concept_id, m.domain_id, c.start_date
+  FROM (SELECT *, icd10cm_prefix(icd10cm) AS prefix FROM native('warehouse_condition')) c JOIN (FROM icd10cm_map JOIN concept USING (concept_id)) m USING (prefix);
 
 INSERT INTO condition_occurrence
-  SELECT id, person_id, concept_id, start_date FROM coded WHERE prefix NOT IN ('C78', 'C79');
+  SELECT id, person_id, concept_id, start_date FROM coded WHERE domain_id = 'Condition';
 
 INSERT INTO drug_exposure
   SELECT row_number() OVER (), person_id, c.concept_id, start_date
@@ -36,7 +36,7 @@ INSERT INTO measurement
 -- the first such code dates it.
 INSERT INTO measurement
   SELECT -min(id), person_id, concept_id, min(start_date), NULL, NULL
-  FROM coded WHERE prefix IN ('C78', 'C79') GROUP BY person_id, concept_id;
+  FROM coded WHERE domain_id = 'Measurement' GROUP BY person_id, concept_id;
 
 -- The specimen system pads MRNs ("MRN-00000042"). Participants whose MRN has no
 -- match in the warehouse are left out: we can't say what disease they had.

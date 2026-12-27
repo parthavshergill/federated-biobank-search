@@ -20,7 +20,7 @@ CREATE TEMP TABLE tumors AS
   FROM native('registry') r JOIN people USING (mrn)
   LEFT JOIN (VALUES ('C34', '8041', '254632001'), ('C34', '8140', '254637007'), ('C50', '8500', '408643008'), ('C42', '9861', '91861009'), ('C42', '9732', '109989006'), ('C44', '8720', '93655004')) k(organ, histology, snomed)
     ON k.organ = left(topography, 3) AND k.histology = r.histology
-  LEFT JOIN icd10cm_map m ON starts_with(topography, m.prefix)
+  LEFT JOIN icd10cm_map m ON m.prefix = icd10cm_prefix(topography)
   WHERE behavior = '3' AND coalesce(k.snomed, m.prefix) IS NOT NULL;
 INSERT INTO condition_occurrence SELECT id, person_id, concept_id, day(date_dx) FROM tumors;
 

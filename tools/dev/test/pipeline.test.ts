@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { DuckDBInstance } from "@duckdb/node-api";
-import type { Query } from "@fbs/contracts";
+import { VOCABULARY, type Query } from "@fbs/contracts";
 import { buildStore } from "@fbs/site/build";
 import { loadPack } from "@fbs/site/pack";
 import { noLedger } from "@fbs/site/privacy";
@@ -94,4 +94,44 @@ test("the pipeline removes identity and withdrawn consent, and a running site fo
   await writeFile(join(changed.packDir, "site.json"), JSON.stringify({ ...settings, doesNotRecord: { diagnosis: [{ system: "SNOMED", code: "363346000" }] } }));
   await assert.rejects(buildStore(changed), /SNOMED 363346000 is not recorded/); // it has narrower ones
   assert.deepEqual((await ids()).flat(), idsAfter, "the old store stays");
+});
+
+test("a hospital can use its own OMOP vocabulary files", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "fbs-"));
+  t.after(() => rm(dir, { recursive: true }));
+  // Our own list as Athena would export it, but with single diagnosis codes that overlap, and more that our list doesn't have.
+  const own = [["0", "No matching concept", "Metadata", "None", "", "No matching concept", ""], ["8507", "MALE", "Gender", "Gender", "S", "M", ""], ["8532", "FEMALE", "Gender", "Gender", "S", "F", ""],
+    ["45884084", "Positive", "Meas Value", "LOINC", "S", "LA6576-8", ""], ["45878583", "Negative", "Meas Value", "LOINC", "S", "LA6577-6", ""]];
+  const id = (code: string) => String(1000 + VOCABULARY.findIndex((c) => c.code === code));
+  const concepts = [...own, ...VOCABULARY.map((c) => [id(c.code), c.name, c.domain, c.system, "S", c.code, ""]),
+    ["1", "Cancer of left \"breast\"", "Condition", "SNOMED", "S", "111", ""], ["2", "Retired", "Condition", "SNOMED", "", "222", "D"], ["3", "A drug class", "Drug", "MED-RT", "C", "N1", ""],
+    ["10", "Breast", "Condition", "ICD10CM", "", "C50", ""], ["11", "Left breast", "Condition", "ICD10CM", "", "C50.912", ""], ["12", "Bone", "Condition", "ICD10CM", "", "C79.51", ""]];
+  const write = (name: string, columns: string[], rows: string[][]) => writeFile(join(dir, `${name}.csv`), [columns, ...rows].map((r) => r.join("\t")).join("\n") + "\n");
+  const writeConcepts = (rows: string[][]) => write("CONCEPT", ["concept_id", "concept_name", "domain_id", "vocabulary_id", "standard_concept", "concept_code", "invalid_reason"], rows);
+  const cancer = id("363346000"), breast = id("254837009"), metastasis = id("399409002");
+  await writeConcepts(concepts);
+  await write("CONCEPT_ANCESTOR", ["ancestor_concept_id", "descendant_concept_id"], [[cancer, breast], [cancer, "1"], [breast, "1"], [breast, "2"], ["3", "1"]]);
+  await write("CONCEPT_RELATIONSHIP", ["concept_id_1", "concept_id_2", "relationship_id", "invalid_reason"], [["10", breast, "Maps to", ""], ["11", "1", "Maps to", ""], ["12", metastasis, "Maps to", ""], ["12", cancer, "Is a", ""]]);
+
+  const nativeDir = join(dir, "native");
+  await generate("academic", nativeDir, 3_000);
+  const paths = { packDir: join(import.meta.dirname, "../../../sites/academic"), nativeDir, storePath: join(dir, "store"), linkPath: join(dir, "link"), vocabularyDir: dir };
+  await buildStore(paths);
+  assert.deepEqual(await rows(paths.storePath, "SELECT concept_code FROM concept WHERE concept_id IN (1, 2, 3)"), [["111"]], "only standard codes a question can name");
+  assert.deepEqual(await rows(paths.storePath, "SELECT concept_name FROM concept WHERE concept_id = 1"), [['Cancer of left "breast"']]);
+  // Each diagnosis gets the closest entry, once, and lands in the table for its domain.
+  const instance = await DuckDBInstance.create(":memory:");
+  const db = await instance.connect();
+  const expected = (await db.runAndReadAll(`SELECT CASE WHEN starts_with(icd10cm, 'C50.912') THEN '1' ELSE '${breast}' END AS concept, count(*)::INT
+    FROM read_parquet('${nativeDir}/warehouse_condition.parquet') WHERE starts_with(icd10cm, 'C50') GROUP BY 1 ORDER BY 1`)).getRows();
+  assert.ok(expected.length > 0);
+  db.closeSync();
+  instance.closeSync();
+  const [[stored]] = await rows(paths.storePath, "SELECT count(*)::INT FROM condition_occurrence") as [[number]];
+  assert.ok(stored > 0 && stored <= expected.reduce((n, [, count]) => n + Number(count), 0));
+  assert.deepEqual(await rows(paths.storePath, `SELECT DISTINCT condition_concept_id FROM condition_occurrence WHERE condition_concept_id NOT IN (1, ${breast})`), []);
+  assert.deepEqual(await rows(paths.storePath, `SELECT count(*) > 0 FROM measurement WHERE measurement_concept_id = ${metastasis}`), [[true]]);
+
+  await writeConcepts(concepts.filter((c) => c[0] !== breast));
+  await assert.rejects(buildStore(paths), /lack 1 codes the platform uses, such as Malignant neoplasm of breast/);
 });
