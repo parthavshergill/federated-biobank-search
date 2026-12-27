@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { ANY_SPECIMEN, BREAKDOWN_NEEDS, breakdownGroups, stockQuery, tubesFor, tubesPerPatient, type Breakdown, type Code, type ListedField, type Query, type SiteAnswer, type SiteManifest, type SpecimenGroup, type Stock, type TimedEvent, type Timing } from "@fbs/contracts";
+import { ANY_SPECIMEN, BREAKDOWN_NEEDS, breakdownGroups, stockQuery, tubesFor, tubesPerPatient, type Breakdown, type Code, type ListedField, type Query, type RecordedEvent, type SiteAnswer, type SiteManifest, type SpecimenGroup, type Stock, type TimedEvent, type Timing } from "@fbs/contracts";
 import { TemporaryError, type Answerer } from "./agent.ts";
 import { CODE_CHECK_SQL, coverage } from "./coverage.ts";
-import { release, releaseBreakdown } from "./gate.ts";
+import { release, releaseBreakdown, releaseSpecimens } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
 import { canonical, normalize, type Ledger, type Noise } from "./privacy.ts";
 import { breakdownSql, runBreakdown, runQuery, runQueryInSteps, runStock, termsFor, type StockColumn } from "./runner.ts";
@@ -16,7 +16,7 @@ const TEMPORARY = /^(Out of Memory|IO) Error:/;
 /** The breakdowns in a stock summary. */
 const STOCK_BREAKDOWNS = ["collection-year", "donor-age"] as const;
 /** Raise it when the way a summary is worked out changes, so that hospitals publish theirs again. */
-const STOCK_FORMAT = 1;
+const STOCK_FORMAT = 2;
 
 export interface Privacy {
   noise: Noise;
@@ -306,8 +306,8 @@ export class Site implements Answerer {
   }
 
   /**
-   * What the hospital publishes for browsing: null for nothing, undefined if what is out is up to date. Every number is the answer to an ordinary question: same
-   * noise label, same gate, same charge. Only the counting is done for all of them at once.
+   * What the hospital publishes for browsing: null for nothing, undefined if what is out is up to date. Every number of patients is the answer to an ordinary
+   * question: same noise label, same gate, same charge. The specimens they have are one more count each. Only the counting is done for all of them at once.
    */
   async stock(published?: string): Promise<Stock | null | undefined> {
     const { stock: asked, terms, release: rules } = this.#pack;
@@ -315,10 +315,11 @@ export class Site implements Answerer {
     if (!asked || terms.length === 0 || this.#stockTooDear) return null;
     if (version === published) return undefined;
     const specimenTypes = [ANY_SPECIMEN, ...terms.flatMap((t) => t.specimenTypes)];
+    const mostPerPatient = specimenTypes.map((type) => (type === ANY_SPECIMEN ? asked.mostPerPatient.any : asked.mostPerPatient.types.find((t) => t.specimenTypes.some((x) => keyOf(x) === keyOf(type)))?.specimens ?? null));
     const columns: (StockColumn | undefined)[] = [];
-    for (const use of asked.uses) for (const type of specimenTypes) {
+    for (const use of asked.uses) for (const [t, type] of specimenTypes.entries()) {
       const { notOffered, refused } = await termsFor(this.#db, stockQuery(null, type, use), terms);
-      columns.push(refused ? undefined : { type, use, notOffered });
+      columns.push(refused ? undefined : { type, use, notOffered, most: mostPerPatient[t]! });
     }
     const offered = columns.filter((c) => c !== undefined);
     if (offered.length === 0) return null;
@@ -329,7 +330,10 @@ export class Site implements Answerer {
       cohorts.push({ event, recorded: undetermined.length === 0 });
     }
     const recorded = cohorts.filter((c) => c.recorded).map((c) => c.event);
-    const plans = recorded.map((event) => offered.map(({ type, use, notOffered }) => this.#plan(stockQuery(event, type, use), notOffered)));
+    const plans = recorded.map((event) => offered.map(({ type, use, notOffered, most }) => {
+      const plan = this.#plan(stockQuery(event, type, use), notOffered), specimens = `${plan.question} specimens, at most ${most} each`;
+      return { question: plan.question, specimens, charges: [...plan.charges, ...(most !== null && most > 1 ? [{ question: specimens, epsilon: rules.epsilon }] : [])] };
+    }));
     const splits = STOCK_BREAKDOWNS.filter((by) => this.#pack.capabilities.includes(BREAKDOWN_NEEDS[by]))
       .map((by) => ({ by, columns: asked.uses.map((use) => offered.find((c) => c.use === use && c.type === ANY_SPECIMEN)) }));
     const splitQuestion = (by: Breakdown, { type, use }: StockColumn): Query => ({ ...stockQuery(null, type, use), breakdown: by });
@@ -343,12 +347,14 @@ export class Site implements Answerer {
     }
 
     const exact = await runStock(this.#db, recorded, offered);
-    const shown = (cohort: number, column: StockColumn | undefined) => {
-      if (!column) return null;
-      const n = offered.indexOf(column);
-      const answer = release(exact[cohort]![n]!, 1, rules, this.#privacy.noise, plans[cohort]![n]!.question, this.#dataAsOf);
-      return answer.status === "answered" ? answer.patients : null;
-    };
+    const shown = exact.map((held, cohort) => held.map(({ patients, specimens }, n) => {
+      const plan = plans[cohort]![n]!, answer = release(patients, 1, rules, this.#privacy.noise, plan.question, this.#dataAsOf);
+      return { patients: answer.status === "answered" ? answer.patients : null, specimens: releaseSpecimens(specimens, offered[n]!.most, answer, rules, this.#privacy.noise, plan.specimens) };
+    }));
+    const table = (event: RecordedEvent | null, of: "patients" | "specimens") => asked.uses.map((_, u) => specimenTypes.map((_, t) => {
+      const column = columns[u * specimenTypes.length + t];
+      return column ? shown[recorded.indexOf(event)]![offered.indexOf(column)]![of] : null;
+    }));
     const breakdowns: Stock["breakdowns"] = [];
     for (const { by, columns } of splits) {
       const patients = [];
@@ -360,10 +366,9 @@ export class Site implements Answerer {
       breakdowns.push({ by, patients });
     }
     return {
-      version, dataAsOf: this.#dataAsOf, uses: asked.uses, specimenTypes, breakdowns,
+      version, dataAsOf: this.#dataAsOf, uses: asked.uses, specimenTypes, mostPerPatient, breakdowns,
       cohorts: cohorts.map(({ event, recorded: known }) => ({
-        event,
-        patients: known ? asked.uses.map((_, u) => specimenTypes.map((_, t) => shown(recorded.indexOf(event), columns[u * specimenTypes.length + t]))) : null,
+        event, patients: known ? table(event, "patients") : null, specimens: known ? table(event, "specimens") : null,
       })),
     };
   }

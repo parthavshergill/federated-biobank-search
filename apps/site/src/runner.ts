@@ -198,38 +198,39 @@ export async function runQuery(db: DuckDBConnection, query: Query, notOffered: C
 }
 
 /** One column of a stock summary: these types and narrower ones, for this use, without those that aren't offered for it. */
-export interface StockColumn { type: Code; use: Query["intendedUse"]; notOffered: Code[] }
+export interface StockColumn { type: Code; use: Query["intendedUse"]; notOffered: Code[]; /** Specimens counted for one patient. */ most: number | null }
+export interface Held { patients: number; specimens: number }
 
 /**
- * Exact patients for every cohort and column, for the release gate only. Each number is what runQuery gives for that stockQuery, but
+ * Exact patients and specimens for every cohort and column, for the release gate only. Each number of patients is what runQuery gives for that stockQuery, but
  * hundreds of them take about as long as a few single questions. Without this, a hospital would be busy for minutes.
  */
-export async function runStock(db: DuckDBConnection, cohorts: (RecordedEvent | null)[], columns: StockColumn[]): Promise<number[][]> {
+export async function runStock(db: DuckDBConnection, cohorts: (RecordedEvent | null)[], columns: StockColumn[]): Promise<Held[][]> {
   const uses = [...new Set(columns.flatMap((c) => c.use))];
   const bits = (some: string[]) => some.reduce((sum, use) => sum | (1 << uses.indexOf(use as Use)), 0);
   const key = ({ system, code }: Code) => `${system} ${code}`;
   // Who has which column in stock.
   await db.run(`CREATE OR REPLACE TEMP TABLE stock AS
-    WITH columns AS (SELECT unnest(from_json($1, '[{"n": "INT", "type": "VARCHAR", "uses": "INT", "without": ["VARCHAR"]}]'), recursive := true)),
+    WITH columns AS (SELECT unnest(from_json($1, '[{"n": "INT", "type": "VARCHAR", "uses": "INT", "most": "INT", "without": ["VARCHAR"]}]'), recursive := true)),
     fits AS (
-      SELECT DISTINCT n, uses, c.concept_id FROM columns
+      SELECT DISTINCT n, uses, most, c.concept_id FROM columns
       JOIN concept p ON p.vocabulary_id || ' ' || p.concept_code = columns.type
       JOIN concept_ancestor a ON a.ancestor_concept_id = p.concept_id
       JOIN concept c ON c.concept_id = a.descendant_concept_id AND NOT list_contains(without, c.vocabulary_id || ' ' || c.concept_code)),
     permitted AS (SELECT specimen_id, bit_or(1 << (list_position(string_split($2, ' '), permitted_use) - 1)) AS uses
       FROM specimen_permitted_use WHERE list_contains(string_split($2, ' '), permitted_use) GROUP BY 1),
-    held AS (SELECT DISTINCT s.person_id, s.specimen_concept_id, permitted.uses
-      FROM specimen s JOIN specimen_inventory inv USING (specimen_id) JOIN permitted USING (specimen_id) WHERE inv.is_available)
-    SELECT DISTINCT n, person_id FROM held JOIN fits ON concept_id = specimen_concept_id AND held.uses & fits.uses = fits.uses`,
-  [JSON.stringify(columns.map(({ type, use, notOffered }, n) => ({ n, type: key(type), uses: bits(use), without: notOffered.map(key) }))), uses.join(" ")]);
+    held AS (SELECT s.person_id, s.specimen_concept_id, permitted.uses, count(*) AS specimens
+      FROM specimen s JOIN specimen_inventory inv USING (specimen_id) JOIN permitted USING (specimen_id) WHERE inv.is_available GROUP BY ALL)
+    SELECT n, person_id, least(sum(specimens), any_value(most))::INT AS specimens FROM held JOIN fits ON concept_id = specimen_concept_id AND held.uses & fits.uses = fits.uses GROUP BY ALL`,
+  [JSON.stringify(columns.map(({ type, use, notOffered, most }, n) => ({ n, most, type: key(type), uses: bits(use), without: notOffered.map(key) }))), uses.join(" ")]);
   try {
-    const counts: number[][] = [];
+    const counts: Held[][] = [];
     for (const event of cohorts) {
       const { parts, params } = compile(stockQuery(event, columns[0]!.type, columns[0]!.use), []);
       const cohort = renumbered(parts.find((p) => p.name === "cohort")!.sql, params);
-      const found = await db.runAndReadAll(`WITH cohort AS (${cohort.sql}) SELECT n, count(*)::INT FROM stock JOIN cohort USING (person_id) GROUP BY n`, cohort.params);
-      const byColumn = new Map(found.getRows() as [number, number][]);
-      counts.push(columns.map((_, n) => byColumn.get(n) ?? 0));
+      const found = await db.runAndReadAll(`WITH cohort AS (${cohort.sql}) SELECT n, count(*)::INT, sum(specimens)::INT FROM stock JOIN cohort USING (person_id) GROUP BY n`, cohort.params);
+      const byColumn = new Map((found.getRows() as [number, number, number][]).map(([n, patients, specimens]) => [n, { patients, specimens }]));
+      counts.push(columns.map((_, n) => byColumn.get(n) ?? { patients: 0, specimens: 0 }));
     }
     return counts;
   } finally {

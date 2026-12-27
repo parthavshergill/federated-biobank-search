@@ -1,7 +1,7 @@
 import type { Service } from "@fbs/contracts";
 import type { Biobank, Catalog } from "../src/catalog.ts";
 import { Bar, width } from "./bars.tsx";
-import { addressOf, arrival, choices, lots, patients, recordKey, requestLink, useAddress, useKey, useName } from "./stock.ts";
+import { addressOf, amount, arrival, choices, inStock, least, lots, recordKey, requestLink, useAddress, useKey, useName, type Held } from "./stock.ts";
 import { capital, number, usd } from "./words.ts";
 
 const CHOICE = ["use", "specimen", "record"] as const;
@@ -13,11 +13,11 @@ const degrees = (t: number) => `${t < 0 ? "−" : ""}${Math.abs(t)} °C`;
 const Head = ({ name, note }: { name: string; note?: string }) => <h3>{name}{note && <span className="muted">{note}</span>}</h3>;
 
 /** Rows that can be picked, each with its share of the largest. */
-function Picks({ rows, on, onPick }: { rows: { key: string; name: string; n: number }[]; on: string; onPick(key: string): void }) {
-  const most = Math.max(...rows.map((r) => r.n));
+function Picks({ rows, on, onPick }: { rows: { key: string; name: string; held: Held }[]; on: string; onPick(key: string): void }) {
+  const most = Math.max(...rows.map((r) => least(r.held)));
   return rows.map((r) => (
     <button key={r.key} type="button" className="pick row" aria-pressed={r.key === on} onClick={() => onPick(r.key)}>
-      <span>{r.name}</span><span className="num">{number(r.n)}</span><Bar n={r.n} of={most} />
+      <span>{r.name}</span><span className="num">{amount(r.held)}</span><Bar n={least(r.held)} of={most} />
     </button>
   ));
 }
@@ -56,14 +56,16 @@ export function Storefront({ catalog, biobank }: { catalog: Catalog; biobank: Bi
   const [address, choose] = useAddress(CHOICE);
   // What another biobank publishes may be missing here.
   const choice = { use: own.uses.includes(address.use) ? address.use : own.uses[0] ?? "", specimen: own.specimens.has(address.specimen) ? address.specimen : "", record: own.records.has(address.record) ? address.record : "" };
-  const count = (change: Partial<typeof choice>, of = biobank) => patients(of, { ...choice, ...change }, anySpecimen) ?? 0;
+  const held = (change: Partial<typeof choice>, of = biobank) => inStock(of, { ...choice, ...change }, anySpecimen);
   const pick = (key: keyof typeof choice) => (value: string) => choose({ [key]: choice[key] === value && key !== "use" ? "" : value });
-  const found = (rows: { key: string; name: string; n: number }[]) => rows.filter((r) => r.n > 0).sort((a, b) => b.n - a.n);
+  const found = (rows: { key: string; name: string; held: Held | undefined }[]) => rows.flatMap((r) => (r.held ? [{ ...r, held: r.held }] : []));
+  const largest = (rows: ReturnType<typeof found>) => rows.sort((a, b) => least(b.held) - least(a.held));
   const star = service?.sample ? "*" : "";
 
-  const specimens = found([...own.specimens].map(([key, s]) => ({ key, name: s.name, n: count({ specimen: key }) })));
-  const records = found([...own.records].map(([key, r]) => ({ key, name: r.name, n: count({ record: key }) })));
-  const uses = own.uses.map((key) => ({ key, name: useName(key), n: count({ use: key }) })).filter((r) => r.n > 0 || r.key === choice.use);
+  const specimens = largest(found([...own.specimens].map(([key, s]) => ({ key, name: s.name, held: held({ specimen: key }) }))));
+  const records = largest(found([...own.records].map(([key, r]) => ({ key, name: r.name, held: held({ record: key }) }))));
+  const uses = found(own.uses.map((key) => ({ key, name: useName(key), held: held({ use: key }) })));
+  const most = Math.max(...biobanks.flatMap((b) => { const h = held({}, b); return h ? [least(h)] : []; }));
   const unrecorded = stock?.cohorts.filter((c) => c.event && !c.patients).map((c) => own.records.get(recordKey(c.event))!.name) ?? [];
   const split = (by: string) => { const b = stock?.breakdowns.find((x) => x.by === by); return b && { groups: b.groups, values: b.patients[stock!.uses.findIndex((u) => useKey(u) === choice.use)]! }; };
   const years = split("collection-year"), ages = split("donor-age");
@@ -95,11 +97,11 @@ export function Storefront({ catalog, biobank }: { catalog: Catalog; biobank: Bi
     <div className="split">
       <nav aria-label="Biobanks" className="others">
         {biobanks.map((b) => {
-          const n = count({}, b), best = lots(b, choice, anySpecimen)[0], when = best && arrival(b, best.days);
+          const here = held({}, b), best = lots(b, choice, anySpecimen)[0], when = best && arrival(b, best.days);
           return (
             <a key={b.siteId} href={`/catalog/${encodeURIComponent(b.siteId)}${addressOf(choice)}`} aria-current={b === biobank ? "page" : undefined}>
-              <b>{b.name}</b><span className="muted">{n > 0 ? number(n) : "No stock to show"}</span><span className="muted num">{when && `${when.usual} days${b.service!.sample ? "*" : ""}`}</span>
-              <Bar n={n} of={Math.max(...biobanks.map((x) => count({}, x)))} />
+              <b>{b.name}</b><span className="muted">{here ? amount(here) : "None"}</span><span className="muted num">{when && `${when.usual} days${b.service!.sample ? "*" : ""}`}</span>
+              <Bar n={here ? least(here) : 0} of={most} />
             </a>
           );
         })}
@@ -119,12 +121,12 @@ export function Storefront({ catalog, biobank }: { catalog: Catalog; biobank: Bi
           </section>}
 
           {stock && <>
-            <section><Head name="Specimen" note="patients" /><Picks rows={specimens} on={choice.specimen} onPick={pick("specimen")} /></section>
-            <section><Head name="Diagnosis" note="patients" /><Picks rows={records} on={choice.record} onPick={pick("record")} />{unrecorded.length > 0 && <p className="muted">Not recorded: {unrecorded.join(", ")}</p>}</section>
+            <section><Head name="Specimen" note="specimens" /><Picks rows={specimens} on={choice.specimen} onPick={pick("specimen")} /></section>
+            <section><Head name="Diagnosis" note="specimens" /><Picks rows={records} on={choice.record} onPick={pick("record")} />{unrecorded.length > 0 && <p className="muted">Not recorded: {unrecorded.join(", ")}</p>}</section>
             <div className="stackedpanels">
-              <section><Head name="Use" note="patients" /><Picks rows={uses} on={choice.use} onPick={pick("use")} /></section>
-              {years && <section><Head name="Collected" note="all specimens" /><Histogram label="Patients by collection year" groups={years.groups.toReversed()} values={years.values.toReversed()} /></section>}
-              {ages && <section><Head name="Age" note="all specimens" /><Histogram label="Patients by donor age" groups={ages.groups.slice(0, -1)} values={ages.values.slice(0, -1)} /></section>}
+              <section><Head name="Use" note="specimens" /><Picks rows={uses} on={choice.use} onPick={pick("use")} /></section>
+              {years && <section><Head name="Collected" note="patients, any specimen" /><Histogram label="Patients by collection year" groups={years.groups.toReversed()} values={years.values.toReversed()} /></section>}
+              {ages && <section><Head name="Age" note="patients, any specimen" /><Histogram label="Patients by donor age" groups={ages.groups.slice(0, -1)} values={ages.values.slice(0, -1)} /></section>}
             </div>
           </>}
 

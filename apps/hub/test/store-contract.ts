@@ -46,7 +46,7 @@ export function testStore(name: string, open: (t: TestContext) => Promise<DataSt
     await t.test("keeps the latest stock of each site until it is taken back", async () => {
       const stock = (version: string): Stock => ({
         version, dataAsOf: "2026-12-01", uses: [["academic-research"]], specimenTypes: [{ system: "SNOMED", code: "119361006" }], breakdowns: [],
-        cohorts: [{ event: null, patients: [[40]] }],
+        mostPerPatient: [5], cohorts: [{ event: null, patients: [[40]], specimens: [[70]] }],
       });
       assert.deepEqual(await store.listStock(), []);
       for (const [id, version] of [["b", "old"], ["a", "old"], ["b", "new"]] as const) await store.saveStock(id, stock(version));

@@ -80,7 +80,7 @@ test("only a site with a trace timer sends traces, and only for answers", async 
 });
 
 test("stock is published once it is quiet, once per version, after it is logged, and taken back when a hospital stops", async () => {
-  const stock = (version: string): Stock => ({ version, dataAsOf: "2026-12-01", uses: [["academic-research"]], specimenTypes: [{ system: "SNOMED", code: "119361006" }], cohorts: [{ event: null, patients: [[40]] }], breakdowns: [] });
+  const stock = (version: string): Stock => ({ version, dataAsOf: "2026-12-01", uses: [["academic-research"]], specimenTypes: [{ system: "SNOMED", code: "119361006" }], mostPerPatient: [5], cohorts: [{ event: null, patients: [[40]], specimens: [[70]] }], breakdowns: [] });
   const next: (Stock | null | undefined)[] = [stock("0000000000000001"), undefined, null, null];
   const stop = new AbortController();
   const seen: unknown[] = [];

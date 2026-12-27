@@ -165,13 +165,13 @@ test("hub", async (t) => {
   });
 
   await t.test("stock can be browsed without asking a hospital, and only that hospital can change it", async () => {
-    const stock: Stock = { version: "0000000000000001", dataAsOf: "2026-12-01", uses: [["academic-research"]], specimenTypes: [plasma], cohorts: [{ event: null, patients: [[40]] }], breakdowns: [] };
+    const stock: Stock = { version: "0000000000000001", dataAsOf: "2026-12-01", uses: [["academic-research"]], specimenTypes: [plasma], mostPerPatient: [5], cohorts: [{ event: null, patients: [[40]], specimens: [[70]] }], breakdowns: [] };
     const listed = async () => (await call("GET", "/api/stock")).json();
     const version = async () => (await call("GET", "/site/stock/version", "token-a")).json();
     assert.deepEqual([await listed(), await version()], [[], { version: null }]);
     assert.equal((await call("PUT", "/site/stock", "wrong", stock)).status, 401);
     // An exact count, or anything about one patient.
-    assert.equal((await call("PUT", "/site/stock", "token-a", { ...stock, cohorts: [{ event: null, patients: [[41]] }] })).status, 400);
+    assert.equal((await call("PUT", "/site/stock", "token-a", { ...stock, cohorts: [{ event: null, patients: [[40]], specimens: [[71]] }] })).status, 400);
     assert.equal((await call("PUT", "/site/stock", "token-a", { ...stock, mrns: [1] })).status, 400);
     assert.equal((await call("PUT", "/site/stock", "token-a", stock)).status, 204);
     assert.deepEqual([await listed(), await version()], [[{ siteId: "a", stock }], { version: stock.version }]);

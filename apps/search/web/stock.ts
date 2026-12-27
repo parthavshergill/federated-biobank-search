@@ -1,7 +1,7 @@
 import type { Code, Query, RecordedEvent, Use } from "@fbs/contracts";
 import { useEffect, useState } from "react";
 import type { Biobank, Catalog } from "../src/catalog.ts";
-import { capital } from "./words.ts";
+import { capital, number } from "./words.ts";
 
 /** What someone is browsing for. Each is a key from the functions below, and empty for anything. */
 export interface Choice { use: string; specimen: string; record: string }
@@ -23,20 +23,26 @@ export function choices({ biobanks, names, anySpecimen }: Catalog) {
 }
 export type Choices = ReturnType<typeof choices>;
 
-/** Patients with that in stock. null for too few to show or not offered, undefined if the biobank doesn't record or publish it. */
-export function patients({ stock }: Biobank, { use, specimen, record }: Choice, any: Code): number | null | undefined {
+/** What is in stock. Without a number of specimens there are at least as many as patients. */
+export interface Held { patients: number; specimens: number | null }
+export const least = ({ specimens, patients }: Held) => specimens ?? patients;
+export const amount = (held: Held) => `${number(least(held))}${held.specimens === null ? "+" : ""}`;
+
+/** Undefined if there is too little to show, or the biobank doesn't offer, record or publish it. */
+export function inStock({ stock }: Biobank, { use, specimen, record }: Choice, any: Code): Held | undefined {
   const cohort = stock?.cohorts.find((c) => recordKey(c.event) === record), u = stock?.uses.findIndex((x) => useKey(x) === use) ?? -1;
   if (!stock || !cohort?.patients || u < 0) return undefined;
-  return cohort.patients[u]![stock.specimenTypes.findIndex((t) => t.code === (specimen || any.code))] ?? null;
+  const t = stock.specimenTypes.findIndex((x) => x.code === (specimen || any.code)), patients = cohort.patients[u]![t];
+  return patients ? { patients, specimens: cohort.specimens?.[u]?.[t] ?? null } : undefined;
 }
 
-export interface Lot { code: string; patients: number; priceUsd: number; per: string; days: number }
+export interface Lot extends Held { code: string; priceUsd: number; per: string; days: number }
 /** What a biobank can send, the most first. */
 export function lots(biobank: Biobank, choice: Choice, any: Code): Lot[] {
   return biobank.terms.flatMap(({ specimenTypes, priceUsd, per, turnaroundDays: days }) => specimenTypes.flatMap(({ code }) => {
-    const n = !choice.specimen || choice.specimen === code ? patients(biobank, { ...choice, specimen: code }, any) : null;
-    return n ? [{ code, patients: n, priceUsd, per, days }] : [];
-  })).sort((a, b) => b.patients - a.patients);
+    const held = !choice.specimen || choice.specimen === code ? inStock(biobank, { ...choice, specimen: code }, any) : undefined;
+    return held ? [{ code, ...held, priceUsd, per, days }] : [];
+  })).sort((a, b) => least(b) - least(a));
 }
 
 /** Days from request to arrival, if the biobank says how long each step takes. */

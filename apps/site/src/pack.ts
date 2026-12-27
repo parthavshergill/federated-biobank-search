@@ -61,10 +61,15 @@ export const SitePack = z.strictObject({
   service: Service.optional(),
   /**
    * What to publish approximate stock counts for, so that people can browse without asking: each of these groups of patients, and all of them together,
-   * for each of these uses and each specimen type in the terms. Without it, the hospital publishes none. Every number is an ordinary question and is charged
-   * like one, again after each build, so with real data keep this short. budget is the most epsilon that one summary may cost. If it would cost more, none of it is published.
+   * for each of these uses and each specimen type in the terms. Without it, the hospital publishes none. Every number of patients is an ordinary question and
+   * charged like one, and so is every number of specimens, again after each build, so with real data keep this short. budget is the most epsilon that one summary may cost. If it would cost more, none of it is published.
    */
-  stock: z.strictObject({ cohorts: z.array(RecordedEvent).max(50), uses: z.array(IntendedUse).min(1).max(8), budget: z.number().positive().optional() }).optional(),
+  stock: z.strictObject({ cohorts: z.array(RecordedEvent).max(50), uses: z.array(IntendedUse).min(1).max(8), budget: z.number().positive().optional(),
+    /**
+     * The most specimens that one patient can have in stock, of any type together and of each type with its narrower ones. A type that isn't listed gets no number of specimens. More than that aren't counted, and
+     * the noise on the number of specimens grows with it. Published. Take it from the collection protocol, never from the rows: it would show what one patient has.
+     */
+    mostPerPatient: z.strictObject({ any: z.int().min(1).max(200), types: z.array(z.strictObject({ specimenTypes: z.array(Code).min(1), specimens: z.int().min(1).max(200) })) }) }).optional(),
   /**
    * True only if every patient in the store is made up. The site then sends the hub
    * a trace of how it worked on each question, which a real hospital must never do.

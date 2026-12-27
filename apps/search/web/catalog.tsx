@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { Biobank, Catalog } from "../src/catalog.ts";
 import { Bar, width } from "./bars.tsx";
-import { addressOf, arrival, choices, lots, patients, requestLink, titleOf, useAddress, useCatalog, useName, type Choice } from "./stock.ts";
+import { addressOf, amount, arrival, choices, inStock, least, lots, requestLink, titleOf, useAddress, useCatalog, useName, type Choice, type Held } from "./stock.ts";
 import { Storefront } from "./storefront.tsx";
 import { number, usd } from "./words.ts";
 import "./catalog.css";
@@ -9,9 +9,9 @@ import "./catalog.css";
 const WITHIN = [30, 45, 60, 90];
 const FILTERS = ["use", "specimen", "record", "within", "accreditation", "service", "name"] as const;
 type Filters = Record<(typeof FILTERS)[number], string>;
-type SortKey = "name" | "available" | "price" | "arrival" | "approved" | "passed" | "accreditation";
+type SortKey = "name" | "stock" | "price" | "arrival" | "approved" | "passed" | "accreditation";
 
-interface Row { biobank: Biobank; lots: ReturnType<typeof lots>; available: number; price: number; days: ReturnType<typeof arrival>; approved?: number; passed?: number; accreditations: string[] }
+interface Row { biobank: Biobank; lots: ReturnType<typeof lots>; held: Held; price: number; days: ReturnType<typeof arrival>; approved?: number; passed?: number; accreditations: string[] }
 
 /** The biobank as a row, or nothing if it doesn't fit. */
 function rowOf(biobank: Biobank, f: Filters, { anySpecimen }: Catalog): Row | undefined {
@@ -19,19 +19,19 @@ function rowOf(biobank: Biobank, f: Filters, { anySpecimen }: Catalog): Row | un
   if (!name.toLowerCase().includes(f.name.trim().toLowerCase())) return undefined;
   if (f.accreditation && !(f.accreditation === "none" ? service && accreditations.length === 0 : accreditations.includes(f.accreditation))) return undefined;
   if (f.service && !addOns.some((a) => a.name === f.service)) return undefined;
-  const found = lots(biobank, f, anySpecimen), available = patients(biobank, f, anySpecimen);
-  if (!available || found.length === 0) return undefined;
+  const found = lots(biobank, f, anySpecimen), held = inStock(biobank, f, anySpecimen);
+  if (!held || found.length === 0) return undefined;
   const days = arrival(biobank, Math.min(...found.map((l) => l.days)));
   if (f.within && !(days && days.to <= Number(f.within))) return undefined;
   const { approved = 0, approvedWithChanges = 0, declined = 0 } = service?.requests ?? {}, decided = approved + approvedWithChanges + declined;
   return {
-    biobank, lots: found, available, days, accreditations, price: Math.min(...found.map((l) => l.priceUsd)),
+    biobank, lots: found, held, days, accreditations, price: Math.min(...found.map((l) => l.priceUsd)),
     ...(decided > 0 && { approved: Math.round((100 * (approved + approvedWithChanges)) / decided) }), ...(service && { passed: service.passedChecksPercent }),
   };
 }
 
 const SORT: Record<SortKey, (r: Row) => string | number | undefined> = {
-  name: (r) => r.biobank.name, available: (r) => r.available, price: (r) => r.price, arrival: (r) => r.days?.to,
+  name: (r) => r.biobank.name, stock: (r) => least(r.held), price: (r) => r.price, arrival: (r) => r.days?.to,
   approved: (r) => r.approved, passed: (r) => r.passed, accreditation: (r) => r.accreditations.length,
 };
 
@@ -53,7 +53,7 @@ function Listings({ catalog }: { catalog: Catalog }) {
   const [address, setFilters] = useAddress(FILTERS);
   // A link can name something nobody publishes any more.
   const filters: Filters = { ...address, use: all.uses.includes(address.use) ? address.use : all.uses[0] ?? "", specimen: all.specimens.has(address.specimen) ? address.specimen : "", record: all.records.has(address.record) ? address.record : "" };
-  const [sort, setSort] = useState<{ by: SortKey; down: boolean }>({ by: "available", down: true });
+  const [sort, setSort] = useState<{ by: SortKey; down: boolean }>({ by: "stock", down: true });
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
 
   const rowsFor = (f: Filters) => biobanks.flatMap((b) => rowOf(b, f, catalog) ?? []);
@@ -65,9 +65,9 @@ function Listings({ catalog }: { catalog: Catalog }) {
   const rows = rowsFor(filters).sort((a, b) => {
     const [x, y] = [value(a), value(b)];
     if (x === undefined || y === undefined) return Number(x === undefined) - Number(y === undefined); // unknown last, either way
-    return (x < y ? -1 : x > y ? 1 : 0) * (sort.down ? -1 : 1) || b.available - a.available;
+    return (x < y ? -1 : x > y ? 1 : 0) * (sort.down ? -1 : 1) || least(b.held) - least(a.held);
   });
-  const most = Math.max(...rows.map((r) => r.available)), longest = Math.max(...rows.map((r) => r.days?.to ?? 0));
+  const most = Math.max(...rows.map((r) => least(r.held))), longest = Math.max(...rows.map((r) => r.days?.to ?? 0));
   const star = biobanks.some((b) => b.service?.sample) ? "*" : "";
   const accreditations = [...new Set(biobanks.flatMap((b) => b.service?.accreditations.map((a) => a.name) ?? []))].sort();
   const services = [...new Set(biobanks.flatMap((b) => b.addOns.map((a) => a.name)))].sort();
@@ -95,7 +95,7 @@ function Listings({ catalog }: { catalog: Catalog }) {
         <div className="scroll">
           <table className="listings">
             <thead><tr>
-              {head("name", "Biobank", false)}{head("available", "Patients")}{head("price", "Price", false)}{head("arrival", `Arrival${star}`, false)}
+              {head("name", "Biobank", false)}{head("stock", "Stock")}{head("price", "Price", false)}{head("arrival", `Arrival${star}`, false)}
               {head("approved", `Approved${star}`)}{head("passed", `Passed${star}`)}{head("accreditation", `Accreditation${star}`)}
             </tr></thead>
             <tbody>{rows.map((r) => {
@@ -103,7 +103,7 @@ function Listings({ catalog }: { catalog: Catalog }) {
               return [
                 <tr key={siteId}>
                   <th scope="row"><button type="button" className="name" aria-expanded={isOpen} onClick={() => flip(siteId)}><svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M2 0l5 4.5L2 9z" /></svg>{name}</button></th>
-                  <td><span className="pair"><span className="num">{number(r.available)}</span><Bar n={r.available} of={most} /></span></td>
+                  <td><span className="pair"><span className="num">{amount(r.held)}</span><Bar n={least(r.held)} of={most} /></span></td>
                   <td>{usd(r.price)}</td>
                   <td>{r.days && <span className="pair"><span className="nowrap">{r.days.from} to {r.days.to} days</span><span className="track"><i className="fill" style={{ left: width(r.days.from, longest), width: width(r.days.to - r.days.from, longest) }} /></span></span>}</td>
                   <td>{r.approved !== undefined && `${r.approved}%`}</td><td>{r.passed !== undefined && `${r.passed}%`}</td>
@@ -116,10 +116,11 @@ function Listings({ catalog }: { catalog: Catalog }) {
                       {service && <span>Minimum{star} {service.minimumOrder} specimens</span>}
                       {addOns.length > 0 && <span>Services: {addOns.map((a) => a.name).join(", ")}</span>}
                     </div>
-                    <table><thead><tr><th scope="col">Specimen</th><th scope="col">Patients</th><th scope="col">Price</th><th scope="col">Turnaround</th><th /></tr></thead><tbody>{r.lots.map((l) => (
+                    <table><thead><tr><th scope="col">Specimen</th><th scope="col">Stock</th><th scope="col">Patients</th><th scope="col">Price</th><th scope="col">Turnaround</th><th /></tr></thead><tbody>{r.lots.map((l) => (
                       <tr key={l.code}>
                         <th scope="row">{names[l.code] ?? l.code}</th>
-                        <td><span className="pair"><span className="num">{number(l.patients)}</span><Bar n={l.patients} of={r.lots[0]!.patients} /></span></td>
+                        <td><span className="pair"><span className="num">{amount(l)}</span><Bar n={least(l)} of={least(r.lots[0]!)} /></span></td>
+                        <td>{number(l.patients)}</td>
                         <td>{usd(l.priceUsd)} per {l.per}</td><td>{l.days} days</td>
                         <td className="num"><a className="button" href={requestLink({ ...choice, specimen: l.code }, all, anySpecimen, siteId)}>Request</a></td>
                       </tr>

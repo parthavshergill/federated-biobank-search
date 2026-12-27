@@ -278,7 +278,7 @@ function setup(model: Model | undefined, limits = { perVisitorPerMinute: 100, pe
 
 const northStock: Stock = {
   version: "0000000000000001", dataAsOf: "2026-12-01", uses: [["academic-research"]], specimenTypes: [ANY_SPECIMEN, plasma],
-  cohorts: [{ event: null, patients: [[90, 60]] }, { event: query.has![0]!, patients: null }], breakdowns: [{ by: "sex", patients: [[60, 30, null]] }],
+  mostPerPatient: [9, 5], cohorts: [{ event: null, patients: [[90, 60]], specimens: [[400, 120]] }, { event: query.has![0]!, patients: null, specimens: null }], breakdowns: [{ by: "sex", patients: [[60, 30, null]] }],
 };
 
 test("the catalog joins what hospitals published and asks them nothing", async () => {

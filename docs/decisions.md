@@ -295,10 +295,16 @@ see it yet. Contact details, approval and payment need a login first.
 
 **The catalog shows what hospitals publish, not what they answer.** Browsing means many small questions, and each would cost privacy
 budget and need the hospital awake. So a hospital can publish one summary of its stock, with the groups of patients and uses it chooses.
-Every number in it is the answer to an ordinary question, with the same noise and the same charge, so it reveals nothing more than asking and
+Every number of patients in it is the answer to an ordinary question, with the same noise and the same charge, so it reveals nothing more than asking and
 a search gives the same number. It counts all of them at once, because hundreds of separate questions would take minutes. The whole
-summary is charged before anything is counted, all or nothing. The demo hospitals' summaries cost an epsilon of about 110 to 500, which only synthetic data can bear.
+summary is charged before anything is counted, all or nothing. The demo hospitals' summaries cost an epsilon in the hundreds, which only synthetic data can bear.
 With real data a summary must have a budget of its own.
+
+**The catalog counts all specimens in stock, a search only those it would order.** People order tubes, so the catalog shows how many are left. That is a separate
+count with its own noise and charge. One patient can have many tubes, so `mostPerPatient` in `site.json` limits how many of one patient's are counted
+in each number, and the noise is as strong as that limit. The limit is published, so it comes from the collection protocol, never from the rows. The number shows only beside a
+number of patients, and only if it is larger than its noise usually is. Otherwise the page shows the number of patients with a plus. A search still counts the tubes it asks each patient for,
+so the page calls one "Stock" and shows patients beside it.
 
 **A summary is worked out once per build.** A new build has new noise and is charged again. *Before real data:* a minimum time between summaries, such as 30 days,
 that keeps the old one until then. Otherwise a nightly build would spend the budget in days.

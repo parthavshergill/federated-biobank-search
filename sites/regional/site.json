@@ -73,6 +73,13 @@
       { "type": "diagnosis", "codes": [{ "system": "SNOMED", "code": "13645005" }] },
       { "type": "observation", "codes": [{ "system": "SNOMED", "code": "102512003" }] }
     ],
+    "mostPerPatient": {
+      "any": 12,
+      "types": [
+        { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "258566005" }, { "system": "SNOMED", "code": "119364003" }, { "system": "SNOMED", "code": "258580003" }], "specimens": 3 },
+        { "specimenTypes": [{ "system": "SNOMED", "code": "122575003" }, { "system": "SNOMED", "code": "258500001" }], "specimens": 1 }
+      ]
+    },
     "uses": [
       ["academic-research"],
       ["commercial-research"],

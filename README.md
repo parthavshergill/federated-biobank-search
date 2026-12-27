@@ -63,8 +63,8 @@ time and permitted uses by specimen type) are in its entry at `GET /api/sites`. 
 `/catalog` lists the biobanks with filters and sorting, and `/catalog/<id>` is one biobank's storefront. Neither asks a hospital
 anything: they show what hospitals published in advance, so they work while hospitals sleep. A request starts from a row and opens the search page with that query.
 
-- **Stock.** A hospital with a `stock` block in its `site.json` publishes a summary once it is idle: patients with stock, for each group of patients, use and
-  specimen type it lists. `GET /api/stock` returns them. Each number is the answer to an ordinary question, so a search gives the same one.
+- **Stock.** A hospital with a `stock` block in its `site.json` publishes a summary once it is idle: patients and specimens in stock, for each group of patients, use and
+  specimen type it lists. `GET /api/stock` returns them. A search gives the same number of patients. The number of specimens is all that is left, not only what one request needs.
 - **Service.** Order handling figures from the `service` block: review and agreement time, approvals, cold chain, accreditation. The page marks them with *
   while `sample` is true. All of them are made up here.
 
