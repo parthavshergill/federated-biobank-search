@@ -33,7 +33,8 @@ answer". Comparing numbers across units would give a count that looks fine and i
 Ages of 90 and over are one group. Questions use steps of 5 years, plus 18, because free choice of age
 would allow many near-identical questions, which average the noise away. Volumes, handling limits
 and days come from short lists for the same reason, and lab values go to two significant digits. That removes the
-cheap way to ask one thing many times. Many different overlapping questions are still possible, and only a budget stops those.
+cheap way to ask one thing many times. Many different overlapping questions are still possible: neighboring limits, or a second specimen group that asks for less than
+the first, count the same or nearly the same people with new noise. Only a budget stops those.
 
 **Vocabulary is a small stand-in.** Concept ids are local (2 billion and up).
 Loading an Athena export replaces `vocabulary.sql`. Questions carry codes, not ids.
@@ -120,6 +121,10 @@ detail stays in the site's log.
 **Matching is not the same as being in stock.** A patient can match a before-and-after question with a tube that
 has since been used up. `availableNow` on a specimen group asks for tubes in stock, so with it on every group the
 patient count means complete sets. Stock is as fresh as the hospital's last data load, so an order still needs a check.
+
+**Amounts can be per patient.** A study needs 5 mL or three draws from one person, not from one tube. So
+a specimen group can ask what a patient's matching specimens come to together. It decides who matches from their own
+records only, so noise and budget stay the same. A draw is a collection day, because tubes from one visit share it.
 
 **"Before and after"** an event means the same patient has a specimen on each
 side of the first one on record. Same-day collections count as neither.

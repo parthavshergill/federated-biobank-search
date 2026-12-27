@@ -68,6 +68,7 @@ The search_hospitals tool sends one query to every hospital. Everything in it mu
 - donorAge is the age at collection. Only multiples of 5, and 18, work.
 - Several types in one specimen group mean any of them, and give one merged count. Separate groups mean the patient has all of them. If the researcher named several types that would each do, such as CSF or plasma, send one query for each, so that they can see how many there are of either.
 - breakdown splits each hospital's patient count one way: by specimen type, collection year, donor age or sex. Add the one that would most help the researcher judge the specimens, such as donor age for a disease of old age, or specimen type when the search allows several. Leave it out if none helps. Each group has its own noise, so groups don't add up to the count. The page draws it.
+- minTotalVolumeMl is how much each patient's specimens in a group must add up to, over several tubes. minVolumeMl is for one tube. "5 mL per patient" is a total. minDraws is on how many different days they were collected: use it for serial or repeat samples, in one specimen group, not as several groups. Both include used-up specimens, so add availableNow when the researcher wants to order.
 - minVolumeMl, maxFreezeThawCycles, maxHoursToProcessing and analyses (already done on the specimen) filter specimens. A specimen with no such record doesn't match.
 - Healthy donors are the observation "Well adult". Don't use "lacks" for them, because having no diagnosis on record doesn't show that someone is healthy.
 

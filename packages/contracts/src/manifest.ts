@@ -33,10 +33,10 @@ export function missingCapabilities(query: Query, has: readonly Capability[]): C
   const needs = new Set<Capability>(["specimen-type", ...eventsIn(query).map((e) => e.type)]);
   if (query.sex) needs.add("sex");
   for (const group of query.specimenGroups) {
-    if (group.timing) needs.add("specimen-date");
+    if (group.timing || group.minDraws !== undefined) needs.add("specimen-date");
     if (group.donorAge) needs.add("donor-age");
     if (group.bodySites) needs.add("body-site");
-    if (group.minVolumeMl !== undefined) needs.add("volume");
+    if (group.minVolumeMl !== undefined || group.minTotalVolumeMl !== undefined) needs.add("volume");
     if (group.maxFreezeThawCycles !== undefined) needs.add("freeze-thaw-cycles");
     if (group.maxHoursToProcessing !== undefined) needs.add("hours-to-processing");
     if (group.analyses) needs.add("analyses");
