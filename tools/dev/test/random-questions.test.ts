@@ -253,6 +253,40 @@ describe("random questions get the counts that a much simpler program gets", { c
       if (limit === undefined) assert.ok(answer.status === "indeterminate" && answer.upTo === null, shown);
       else assert.ok(limit >= strict!, `${limit} < ${strict}, ${shown}`);
       if (limit !== undefined) limits++;
+
+      // Forgetting only what something is placed around. A wider event can come earlier or later than the one asked for.
+      for (const { timing } of [...query.has ?? [], ...query.specimenGroups]) for (const lost of timing?.event.codes ?? []) {
+        const doesNotRecord = { ...pack.doesNotRecord, [timing!.event.type]: [...(pack.doesNotRecord[timing!.event.type] ?? []), lost] };
+        const { answer, exact: limit } = await exactly(await Site.open(db, { ...pack, doesNotRecord }, privacy), query), shown = `without ${key(lost)}, seed ${SEED}, ${JSON.stringify(query)}`;
+        if (limit === undefined) assert.ok(answer.status === "indeterminate" && answer.upTo === null, shown);
+        else assert.ok(limit >= strict!, `${limit} < ${strict}, ${shown}`);
+      }
+    }
+
+    // A hospital that knows only a wider event can't tell its first or last from the one asked for. Some patients fit only the latter.
+    const types = [...new Set(store.people.flatMap((p) => p.tubes.map((tube) => tube.type)))], recorded = new Set(store.people.flatMap((p) => p.entries.map((e) => e.code)));
+    const both = (event: string, wide: string) => store.people.some((p) => p.entries.some((e) => e.code === event) && p.entries.some((e) => e.code !== event && store.wider.get(e.code)!.codes.includes(wide)));
+    const rough = [...recorded].flatMap((event) => store.wider.get(event)!.codes.filter((wide) => wide !== event && both(event, wide)).flatMap((wide) => types.flatMap((tube) => (["before", "after"] as const).map((when) => ({ event, wide, tube, when })))));
+    let narrower = 0;
+    for (const { event, wide, tube, when } of rough) {
+      const type = (Object.keys(DOMAIN) as RecordedEvent["type"][]).find((name) => DOMAIN[name] === store.wider.get(event)!.domain)!;
+      const placed = (around: string) => valid({
+        version: 5, intendedUse: ["academic-research"], specimenGroups: [{ types: [code(tube)], timing: { when, event: { type, codes: [code(around)] }, ...(when === "after" && { occurrence: "last" }) } }],
+      });
+      const query = placed(event), patients = count(store, pack, query);
+      if (count(store, pack, placed(wide)) >= patients) continue;
+      const { exact } = await exactly(await Site.open(db, { ...pack, doesNotRecord: { ...pack.doesNotRecord, [type]: [...(pack.doesNotRecord[type] ?? []), code(event)] } }, privacy), query);
+      assert.ok(exact === undefined || exact >= patients, `${exact} < ${patients} without ${event}, ${JSON.stringify(query)}`);
+      if (++narrower === 5) break;
+    }
+    t.diagnostic(`${narrower} questions where a wider event fits fewer patients`);
+
+    // The first and last years a hospital has specimens from, where a limit starts or stops ruling anything out.
+    const tubes = store.people.flatMap((p) => p.tubes).filter((tube) => tube.inStock), last = new Date().getUTCFullYear();
+    for (const year of [...(pack.collectingSince ? [pack.collectingSince - 1, pack.collectingSince, pack.collectingSince + 1] : []), last - 1, last, last + 1]) for (const range of [{ from: year }, { under: year }]) {
+      const tube = d.pick(tubes);
+      await ask(valid({ version: 5, intendedUse: [d.pick(tube.uses.filter((use) => /^(academic|commercial)/.test(use)))], specimenGroups: [{ types: [code(tube.type)], collectionYear: range }] }));
+      asked++;
     }
     t.diagnostic(`${asked} questions; of the first ${QUESTIONS}, ${counted} counted and ${somebody} found somebody, ${limits} got a limit after forgetting: ${JSON.stringify(Object.fromEntries(found))}`);
       // Agreeing on nobody proves little.
