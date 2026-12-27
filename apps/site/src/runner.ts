@@ -1,7 +1,8 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { breakdownGroups, tubesFor, type Breakdown, type Code, type EventType, type Query, type RecordedEvent } from "@fbs/contracts";
+import { breakdownGroups, SPECIMEN_FIELDS, tubesFor, type Breakdown, type Code, type EventType, type Query, type SpecimenField, type TimedEvent, type Timing } from "@fbs/contracts";
 import { GROUPS_PER_PATIENT } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
+import { canonical } from "./privacy.ts";
 import type { Step } from "./tracer.ts";
 
 type Param = string | number;
@@ -24,6 +25,17 @@ const EVENTS: Record<EventType, { table: string; concept: string; date: string }
   observation: { table: "observation", concept: "observation_concept_id", date: "observation_date" },
 };
 
+/** Where each thing a question can ask of a specimen is stored. A list for "all-of". */
+const COLUMNS: Record<SpecimenField, string> = {
+  bodySites: "s.anatomic_site_concept_id",
+  donorAge: "inv.donor_age",
+  collectionYear: "year(s.specimen_date)",
+  minVolumeMl: "inv.volume_ml",
+  maxFreezeThawCycles: "inv.freeze_thaw_cycles",
+  maxHoursToProcessing: "inv.hours_to_processing",
+  analyses: "(SELECT list(analysis) FROM specimen_analysis a WHERE a.specimen_id = s.specimen_id)",
+};
+
 /** Counts what the last part found. */
 const COUNT = "SELECT count(DISTINCT person_id)::INT FROM matched_specimens";
 
@@ -39,50 +51,69 @@ function compile(query: Query, notOffered: Code[]): Compiled {
     JOIN concept c ON c.concept_id = a.ancestor_concept_id
     WHERE (c.vocabulary_id, c.concept_code) IN (${codeList(codes)})`;
 
-  const eventRows = ({ type, codes, value, result }: RecordedEvent) => {
-    const { table, concept } = EVENTS[type];
+  // Events that something is placed around, each once.
+  const parts: Compiled["parts"] = [], anchors = new Map<string, string>();
+  const at = (day: string, person: string, { when, event, occurrence, withinDays }: Timing) => {
+    const key = canonical([event, occurrence]);
+    let name = anchors.get(key);
+    if (!name) {
+      anchors.set(key, name = `event_${anchors.size}`);
+      const { date } = EVENTS[event.type];
+      parts.push({ name, sql: `
+      SELECT ${occurrence === "any" ? `DISTINCT person_id, ${date}` : `person_id, ${occurrence === "last" ? "max" : "min"}(${date})`} AS event_date
+      ${eventRows(event)}${occurrence === "any" ? "" : "\n      GROUP BY person_id"}` });
+    }
+    const tests = [`e.person_id = ${person}`];
+    if (when !== "around") tests.push(`${day} ${when === "before" ? "<" : ">"} e.event_date`);
+    if (withinDays && when !== "after") tests.push(`${day} >= e.event_date - ${bind(withinDays)}::INT`);
+    if (withinDays && when !== "before") tests.push(`${day} <= e.event_date + ${bind(withinDays)}::INT`);
+    return `EXISTS (SELECT 1 FROM ${name} e WHERE ${tests.join(" AND ")})`;
+  };
+  const eventRows = ({ type, codes, value, result, timing }: TimedEvent) => {
+    const { table, concept, date } = EVENTS[type];
     const tests = [`${concept} IN (${conceptsFor(codes)})`];
     if (value?.min !== undefined) tests.push(`value_as_number >= ${bind(value.min)}`);
     if (value?.max !== undefined) tests.push(`value_as_number <= ${bind(value.max)}`);
     if (result) tests.push(`value_as_concept_id = (SELECT concept_id FROM concept WHERE vocabulary_id = 'LOINC' AND concept_code = ${bind(RESULT_CODES[result])})`);
-    return `FROM ${table}
+    if (timing) tests.push(at(`t.${date}`, "t.person_id", timing));
+    return `FROM ${table} t
       WHERE ${tests.join("\n        AND ")}`;
   };
-  const people = (event: RecordedEvent) => `SELECT DISTINCT person_id ${eventRows(event)}`;
+  const people = (event: TimedEvent) => `SELECT DISTINCT person_id ${eventRows(event)}`;
+
+  const fieldTests = (field: SpecimenField, value: unknown): string[] => {
+    const column = COLUMNS[field];
+    switch (SPECIMEN_FIELDS[field].kind) {
+      case "codes": return [`${column} IN (${conceptsFor(value as Code[])})`];
+      case "at-least": return [`${column} >= ${bind(value as number)}`];
+      case "at-most": return [`${column} <= ${bind(value as number)}`];
+      case "range": {
+        const { from, under } = value as { from?: number; under?: number };
+        return [...(from !== undefined ? [`${column} >= ${bind(from)}`] : []), ...(under !== undefined ? [`${column} < ${bind(under)}`] : [])];
+      }
+      case "all-of": return (value as string[]).map((one) => `list_contains(${column}, ${bind(one)})`);
+    }
+  };
 
   const must = (query.has ?? []).map(people);
+  for (const events of query.hasAnyOf ?? []) must.push(`(${events.map(people).join("\nUNION\n")})`);
   if (query.sex) {
     must.push(`SELECT person_id FROM person
       WHERE gender_concept_id = (SELECT concept_id FROM concept WHERE vocabulary_id = 'Gender' AND concept_code = ${bind(query.sex === "female" ? "F" : "M")})`);
   }
   if (must.length === 0) must.push("SELECT person_id FROM person");
   const mustNot = (query.lacks ?? []).map((event) => `\nEXCEPT\n${people(event)}`);
-  const parts = [{ name: "cohort", sql: `
-      ${must.length > 1 ? `(${must.join("\nINTERSECT\n")})` : must[0]}${mustNot.join("")}` }];
+  parts.push({ name: "cohort", sql: `
+      ${must.length > 1 ? `(${must.join("\nINTERSECT\n")})` : must[0]}${mustNot.join("")}` });
 
-  if (query.indexEvent) {
-    parts.push({ name: "index_event", sql: `
-      SELECT person_id, min(${EVENTS[query.indexEvent.type].date}) AS index_date
-      ${eventRows(query.indexEvent)}
-      GROUP BY person_id` });
-  }
-  const eventJoin = query.indexEvent ? "JOIN index_event USING (person_id)" : "";
+  /** What a patient's specimens have to share to be given together. */
+  const visit = query.sameDay ? ["person_id", "specimen_date"] : ["person_id"];
+  const perVisit = `PARTITION BY ${visit.map((c) => `s.${c}`).join(", ")}`;
 
   const groups = query.specimenGroups.map((group, i) => {
-    const { timing, donorAge, analyses } = group;
     const tests = [`s.specimen_concept_id IN (${conceptsFor(group.types)})`];
-    if (group.bodySites) tests.push(`s.anatomic_site_concept_id IN (${conceptsFor(group.bodySites)})`);
-    if (timing) {
-      const before = timing.when === "before";
-      tests.push(`s.specimen_date ${before ? "<" : ">"} index_date`);
-      if (timing.withinDays) tests.push(`s.specimen_date ${before ? ">= index_date -" : "<= index_date +"} ${bind(timing.withinDays)}::INT`);
-    }
-    if (donorAge?.from !== undefined) tests.push(`inv.donor_age >= ${bind(donorAge.from)}`);
-    if (donorAge?.under !== undefined) tests.push(`inv.donor_age < ${bind(donorAge.under)}`);
-    if (group.minVolumeMl !== undefined) tests.push(`inv.volume_ml >= ${bind(group.minVolumeMl)}`);
-    if (group.maxFreezeThawCycles !== undefined) tests.push(`inv.freeze_thaw_cycles <= ${bind(group.maxFreezeThawCycles)}`);
-    if (group.maxHoursToProcessing !== undefined) tests.push(`inv.hours_to_processing <= ${bind(group.maxHoursToProcessing)}`);
-    for (const analysis of analyses ?? []) tests.push(`s.specimen_id IN (SELECT specimen_id FROM specimen_analysis WHERE analysis = ${bind(analysis)})`);
+    for (const field of Object.keys(COLUMNS) as SpecimenField[]) if (group[field] !== undefined) tests.push(...fieldTests(field, group[field]));
+    if (group.timing) tests.push(at("s.specimen_date", "s.person_id", group.timing));
     for (const use of query.intendedUse) tests.push(`s.specimen_id IN (SELECT specimen_id FROM specimen_permitted_use WHERE permitted_use = ${bind(use)})`);
     // Exactly these types, not narrower ones, as in the published terms.
     if (notOffered.length > 0) tests.push(`s.specimen_concept_id NOT IN (
@@ -91,30 +122,30 @@ function compile(query: Query, notOffered: Code[]): Compiled {
     tests.push("inv.is_available");
     // What a patient's specimens have to come to together, once everything above has picked them. Rounded, or 0.1 mL fifty times falls short of 5.
     const together: string[] = [];
-    if (group.minTotalVolumeMl !== undefined) together.push(`round(sum(inv.volume_ml) OVER (PARTITION BY s.person_id), 6) >= ${bind(group.minTotalVolumeMl)}`);
+    if (group.minTotalVolumeMl !== undefined) together.push(`round(sum(inv.volume_ml) OVER (${perVisit}), 6) >= ${bind(group.minTotalVolumeMl)}`);
     if (group.minDraws !== undefined) together.push(`count(DISTINCT s.specimen_date) OVER (PARTITION BY s.person_id) >= ${bind(group.minDraws)}`);
     parts.push({ name: `group_${i}`, sql: `
-      SELECT s.person_id, s.specimen_id
+      SELECT s.person_id, s.specimen_date, s.specimen_id
       FROM specimen s
-      JOIN cohort USING (person_id) ${eventJoin}
+      JOIN cohort USING (person_id)
       JOIN specimen_inventory inv USING (specimen_id)
       WHERE ${tests.join("\n        AND ")}${together.length > 0 ? `\n      QUALIFY ${together.join("\n        AND ")}` : ""}` });
     return `group_${i}`;
   });
   // Which groups each specimen fits, as bits.
-  const fits = `SELECT person_id, specimen_id, sum(fits) AS fits FROM (${groups.map((g, i) => `SELECT *, ${1 << i} AS fits FROM ${g}`).join(" UNION ALL ")}) GROUP BY ALL`;
+  const fits = `SELECT person_id, specimen_date, specimen_id, sum(fits) AS fits FROM (${groups.map((g, i) => `SELECT *, ${1 << i} AS fits FROM ${g}`).join(" UNION ALL ")}) GROUP BY ALL`;
   // Everyone needs enough specimens for all groups at once. That works out if, for every choice of groups,
   // the specimens that fit any of them are at least as many as those groups need together (Hall's theorem).
   const needs = query.specimenGroups.map(tubesFor);
   const enough = Array.from({ length: 2 ** groups.length - 1 }, (_, i) => i + 1).map((chosen) =>
     `count(*) FILTER (fits::INT & ${chosen} > 0) >= ${needs.reduce((sum, n, i) => (chosen & (1 << i) ? sum + n : sum), 0)}`);
   parts.push({ name: "matched", sql: `
-      SELECT person_id FROM (${fits})
-      GROUP BY person_id
+      SELECT ${visit.join(", ")} FROM (${fits})
+      GROUP BY ${visit.join(", ")}
       HAVING ${enough.join("\n        AND ")}` });
   parts.push({ name: "matched_specimens", sql: `
       SELECT DISTINCT person_id, specimen_id FROM (${groups.map((g) => `FROM ${g}`).join(" UNION ALL ")})
-      SEMI JOIN matched USING (person_id)` });
+      SEMI JOIN matched USING (${visit.join(", ")})` });
   return { parts, params };
 }
 

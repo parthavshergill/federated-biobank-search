@@ -1,4 +1,4 @@
-import { DOMAINS, EventType, Query, VOCABULARY, type Code, type Concept, type Use } from "@fbs/contracts";
+import { DOMAINS, eventsIn, EventType, Query, SPECIMEN_FIELDS, VOCABULARY, type Code, type Concept, type Use } from "@fbs/contracts";
 
 const inDomain = (domain: string) => VOCABULARY.filter((c) => c.domain === domain);
 
@@ -21,14 +21,14 @@ const find = (entries: Concept[], { system, code }: Code) => entries.find((e) =>
 export function unknownCodes(query: Query): string[] {
   const unknown = (codes: Code[] | undefined, entries: Concept[], as: string) =>
     (codes ?? []).filter((c) => !find(entries, c)).map((c) => `${c.system} ${c.code} is not a listed ${as}`);
-  const events = [...(query.has ?? []), ...(query.lacks ?? []), ...(query.indexEvent ? [query.indexEvent] : [])];
+  const coded = Object.entries(SPECIMEN_FIELDS).flatMap(([name, field]) => (field.kind === "codes" ? [{ name, entries: inDomain(field.domain) }] : []));
   return [
-    ...events.flatMap(({ type, codes, value }) => [
+    ...eventsIn(query).flatMap(({ type, codes, value }) => [
       ...unknown(codes, EVENTS[type], type),
       ...(value ? codes.map((c) => find(EVENTS[type], c)).filter((e) => e && e.unit !== value.unit)
         .map((e) => (e!.unit ? `${e!.name} is measured in ${e!.unit}` : `${e!.name} has no numeric value`)) : []),
     ]),
-    ...query.specimenGroups.flatMap((g) => [...unknown(g.types, SPECIMEN_TYPES, "specimen type"), ...unknown(g.bodySites, BODY_SITES, "body site")]),
+    ...query.specimenGroups.flatMap((g) => [...unknown(g.types, SPECIMEN_TYPES, "specimen type"), ...coded.flatMap(({ name, entries }) => unknown((g as Record<string, unknown>)[name] as Code[] | undefined, entries, `code for ${name}`))]),
   ];
 }
 

@@ -14,9 +14,24 @@ aliquot lineage, availability or handling, so `specimen_inventory` adds them, an
 
 **One kind of building block for everything that happened to a patient.** A question is made of
 recorded events: a type (one OMOP table each), standard codes, and for measurements a range or a
-result. The same block says what a patient has, lacks, or what "before" and "after" refer to. So a new
+result. The same block says what a patient has, has one of, lacks, or what "before" and "after" refer to. So a new
 disease, drug or test is a row in the vocabulary, never a change to the format. Distant metastasis is
 one such event, a `measurement`, which is OMOP's place for cancer modifiers.
+
+**Conditions combine in three lists, not a free tree.** A patient has all of `has`, one of each list in `hasAnyOf`, and none of `lacks`.
+Any mix of "and" and "or" can be written that way. A tree of any depth would be no more able, and harder for a hospital to
+review, for a language model to get right, and for us to recognize when two questions are the same.
+
+**Every timing names its own event.** `timing` goes on a specimen group or on an event, and says before, after or around which other event, and
+whether that is the first, the last or any of them. There used to be one `indexEvent` for the whole question, which couldn't say "after surgery and before relapse"
+or "HbA1c within 30 days of the sample". Repeating the event is wordier, but every condition can be read, changed or taken away on its own.
+A timing can't be placed around another timing.
+
+**One list of specimen properties.** `SPECIMEN_FIELDS` says, for each, its allowed values, how they compare and what a hospital must
+record. The question format, the check for "indeterminate", the SQL and the text the language model reads follow from it. So a new property is an entry there, a column in
+the store with its mapping, and the column's name in the runner.
+
+**Same day means a collection day.** `sameDay` finds tissue and blood from one visit. The store has dates and no visits, so two visits on one day count as one.
 
 **A healthy donor is recorded, not inferred.** Having no diagnosis on file doesn't show that someone is
 healthy, so it is an `observation` the hospital made when it enrolled them.
@@ -77,6 +92,9 @@ looks only at the noisy count, so a true zero also reads as "too few". At `epsil
 
 - *Same question, same noise.* The noise is keyed by a site secret, the question and the build of the
   data, so repeating or reordering a question gives nothing new.
+- *Equal questions are written one way first* (`plainQuery`), where their form shows that they are equal: two alternatives of one kind are one event with both
+  codes, and an event that something is placed around needn't be listed again. A collection year that every specimen meets is dropped too, going by the
+  date of the data and `collectingSince` in `site.json`, never by the oldest specimen in the store, which would say something about a patient. Codes that cover each other aren't compared, so some equal questions still differ.
 - *An answer is one count.* Specimens are the patients times the tubes the question needs from each, so they need no noise of
   their own and cost nothing. An answer costs one `epsilon`, down from up to four when it also counted every matching tube.
 - *The guarantee holds up to a total.* `budget` caps what one build of the data can give away, over all
@@ -113,6 +131,8 @@ out, or looks for the closest wider code it records, and says how many it has at
 - *The count has to stay an upper limit.* So a code that patients must have can be widened, but one they must not
   have is left out: excluding more people could lose some who fit. An event that places specimens in time can be
   widened only without the timing, because the first of a wider event may have come earlier.
+- *Any of a wider event is safe.* Whoever has a sample near any breast cancer record has one near any cancer record, so that timing stays.
+- *Alternatives need every one to be checkable*, at least roughly. If the hospital can't say who has one of them, anybody could.
 - *Sometimes there is no useful limit.* A cancer center asked about diabetes could only count everybody, so it gives no number.
 - *A breakdown isn't an upper limit, so there is none.* A patient counts in at most three groups, and fitting the
   wider question with more specimens can move them out of one.
@@ -142,8 +162,8 @@ say how many more it holds.
 - *Draws and total volume are checked per group.* Two overlapping groups can both rely on the same tube for their days or their volume.
   Only the number of tubes is checked over all groups. Groups before and after an event never overlap, so there it makes no difference.
 
-**"Before and after"** an event means the same patient has a specimen on each
-side of the first one on record. Same-day collections count as neither.
+**"Before" and "after"** an event refer to the first one on record, unless the question says the last or any. Same-day collections
+count as neither. "Around" counts both sides and the day itself, so it needs a number of days.
 
 **The mailbox is a database table.** Expected load is about one question a second
 at most. A message broker would be one more thing to run in every deployment.
@@ -209,6 +229,11 @@ site. Those timings follow the size of the groups inside, including ones the rel
 so a site sends them only if its own settings say its data is synthetic. The hub can't turn this
 on, and the site logs each trace before sending it. The trace has step names, SQL and times, never
 rows or counts.
+
+**The console shows copies of audit entries, not the audit log.** The log belongs to the hospital, and the
+hub has no way to read it. A synthetic site adds a copy of the entry it just wrote to its trace, and logs that
+it did. It is what the hospital says it stored, not proof. It names who asked and why, like the entry. There is no list of recent entries: the site is
+public, and it would show other people's questions.
 
 **Traced sites run the query one step at a time.** DuckDB merges the steps of a single statement,
 so they can't be timed apart. A traced site puts each step in a temporary table instead. Same SQL

@@ -77,8 +77,10 @@ const Closing = z.strictObject({
   next: z.array(z.string()).describe("Up to three short follow-ups, written as the researcher would type them."),
 });
 const MAX_NEXT = 3;
-/** The values a query can take, which a follow-up may name. */
-const LIMITS = [7, 14, 30, 60, 90, 180, 365, 730, 1825, 0.1, 0.25, 0.5, 1, 2, 3, 4, 5, 8, 24, 48, 72, 10, 15, 18, 20, 25, 35, 40, 45, 50, 55, 65, 70, 75, 80, 85].join(" ");
+/** The values a query can take, which a follow-up may name: every short list of numbers in the format, and ages. */
+const choices = (schema: unknown): number[] => (typeof schema !== "object" || schema === null ? [] :
+  Object.entries(schema).flatMap(([key, value]) => (key === "enum" ? (value as unknown[]).filter((v) => typeof v === "number") : choices(value))));
+const LIMITS = [...choices(z.toJSONSchema(Query)), 18, ...Array.from({ length: 19 }, (_, i) => i * 5)].join(" ");
 
 const list = (entries: Concept[]) => entries.map((e) =>
   `- ${e.system} ${e.code}: ${e.name}${e.unit ? `, in ${e.unit}` : ""}${e.parents ? `, under ${e.parents.map((p) => entries.find((w) => w.code === p)!.name).join(" and ")}` : ""}`).join("\n");
@@ -91,14 +93,15 @@ The search_hospitals tool sends one query to every hospital. Everything in it mu
 - intendedUse: what the specimens are for. Hospitals count only specimens that the patient's consent and the hospital's own terms allow for all of it. Always name either academic-research or commercial-research: commercial if the researcher works for a company or is making a product, otherwise academic. Add ai-training if they will train or test a model on the specimens or data from them, and genetic-research if they will sequence or genotype DNA, which includes sequencing tumor DNA in plasma. If they didn't say who they work for, put your choice in "assumed" of the first query, whatever is said about "assumed" below.
 - has: every event listed must be on record. One event with several codes means any of them. A code also covers narrower ones, such as type 2 diabetes under diabetes.
 - lacks: none of these is on record.
-- indexEvent: a dated event the patient must have, such as starting a drug, a procedure or a first diagnosis. A specimen group can then ask for collection before or after the first one, and within a number of days of it.
+- hasAnyOf: for "either of these" across kinds of event, such as a diagnosis or the drug that treats it. At least one event of each list must be on record. For several codes of one kind, one event with all of them is enough.
+- timing places a specimen group, or an event in has, hasAnyOf or lacks, before, after or around another event of the same patient, such as starting a drug, a procedure or a first diagnosis. It refers to the first one on record unless occurrence says last or any. The last dose stands for the end of a treatment, but hospitals can't tell whether it is still going on, so say so in "assumed". Use around with withinDays and any for a lab value measured near the time of collection. The patient must have the event that a timing refers to, so don't repeat it in has. In lacks it is not required: "lacks chemotherapy before surgery" includes people who had no surgery.
+- sameDay: all the specimens a patient gives come from one collection day, such as tissue with blood from the same visit.
 - A measurement can have a value range in its listed unit, with both ends included, or a positive or negative result if it has no unit. "Distant metastasis present" already means it was found, so give it no result.
 - Days, volumes, freeze-thaw cycles, hours and ages take only the values in the tool's schema, and lab values at most two significant digits. Use the nearest one and put that in "assumed" if it differs from what the researcher said.
-- donorAge is the age at collection. Only multiples of 5, and 18, work.
 - Several types in one specimen group mean any of them, and give one merged count. Separate groups mean the patient has all of them. If the researcher named several types that would each do, such as CSF or plasma, send one query for each, so that they can see how many there are of either.
 - breakdown splits each hospital's patient count one way: by specimen type, collection year, donor age or sex. Add one only if the researcher asks for it or can't decide without it, such as specimen type when the search allows several. Each group has its own noise, so groups don't add up to the count. The page draws it.
 - minTotalVolumeMl is how much each patient's specimens in a group must add up to, over several tubes. minVolumeMl is for one tube. "5 mL per patient" is a total. minDraws is on how many different days they were collected: use it for serial or repeat samples, in one specimen group, not as several groups. Each draw gives one tube, so two serial draws are minDraws 2. tubes is how many separate tubes each patient must have to use up, whenever they were collected, such as two for running an assay twice. One is assumed, so leave it out unless the researcher needs more.
-- minVolumeMl, maxFreezeThawCycles, maxHoursToProcessing and analyses (already done on the specimen) filter specimens. A specimen with no such record doesn't match.
+- The other properties of a specimen group filter single specimens. A specimen with no such record doesn't match.
 - Healthy donors are the observation "Well adult". Don't use "lacks" for them, because having no diagnosis on record doesn't show that someone is healthy.
 
 Only these codes work. A code covers every code listed under it:

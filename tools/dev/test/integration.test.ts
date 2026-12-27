@@ -22,7 +22,7 @@ const sitesDir = join(import.meta.dirname, "../../../sites");
 const plasma = { system: "SNOMED", code: "119361006" } as const;
 const question: QueryRequest = {
   requester: "test", purpose: "test",
-  query: { version: 4, intendedUse: ["academic-research"], has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }], specimenGroups: [{ types: [plasma] }], breakdown: "sex" },
+  query: { version: 5, intendedUse: ["academic-research"], has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }], specimenGroups: [{ types: [plasma] }], breakdown: "sex" },
 };
 
 test("every site pack builds, connects and answers through the real hub and agent, with no network or database", async (t) => {
@@ -75,5 +75,9 @@ test("every site pack builds, connects and answers through the real hub and agen
   for (const s of result.sites) assert.deepEqual(s.status === "answered" && s.breakdown?.map((g) => [g.value, g.patients !== null]), [["female", true], ["male", false], ["not recorded", false]]);
   assert.deepEqual(audited.toSorted(), siteIds.toSorted().flatMap((s) => [`${s} answered`, `${s} trace`]));
   const steps = ["verify", "codes", "cohort", "group_0", "matched", "matched_specimens", "breakdown", "release", "audit"];
-  for (const site of timeline.sites) assert.deepEqual(site.trace!.steps.map((s) => s.name), steps);
+  for (const site of timeline.sites) {
+    assert.deepEqual(site.trace!.steps.map((s) => s.name), steps);
+    const { task, reply } = site.trace!.audit!;
+    assert.deepEqual([task.siteId, reply.status], [site.siteId, "answered"]);
+  }
 });

@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { BREAKDOWN_NEEDS, breakdownGroups, tubesFor, tubesPerPatient, type Code, type Query, type SiteAnswer, type SiteManifest, type SpecimenGroup } from "@fbs/contracts";
+import { BREAKDOWN_NEEDS, breakdownGroups, tubesFor, tubesPerPatient, type Code, type Query, type SiteAnswer, type SiteManifest, type SpecimenGroup, type TimedEvent, type Timing } from "@fbs/contracts";
 import { TemporaryError, type Answerer } from "./agent.ts";
 import { CODE_CHECK_SQL, coverage } from "./coverage.ts";
 import { release, releaseBreakdown } from "./gate.ts";
@@ -42,6 +42,58 @@ export function plainGroups(groups: SpecimenGroup[]): SpecimenGroup[] {
     } : group);
   }
   return [...merged.values()].map(plain);
+}
+
+/** After any of them is after the first, and before any is before the last. */
+function plainTiming<T extends { timing?: Timing }>({ timing, ...rest }: T): T {
+  if (!timing) return rest as T;
+  const { occurrence, ...kept } = timing, open = occurrence === "any" && timing.withinDays === undefined;
+  const which = open ? (timing.when === "before" ? "last" : undefined) : occurrence;
+  return { ...rest, timing: { ...kept, ...(which && { occurrence: which }) } } as T;
+}
+
+const sameTest = ({ codes: _, timing: _t, ...a }: TimedEvent, { codes: _c, timing: _u, ...b }: TimedEvent) => canonical(a) === canonical(b);
+/** Whoever has the first event surely has the second: the same or with more codes, at the same time or at any. */
+const implies = (a: TimedEvent, b: TimedEvent) => sameTest(a, b) && (!b.timing || canonical(a.timing ?? null) === canonical(b.timing))
+  && a.codes.every((code) => b.codes.some((c) => canonical(c) === canonical(code)));
+
+/** A list where any one event will do, or none may be there: without those that imply another, and one event for codes that share everything else. */
+function anyOf(events: TimedEvent[]): TimedEvent[] {
+  const single = [...new Map(events.map(plainTiming).flatMap((e) => e.codes.map((code) => ({ ...e, codes: [code] }))).map((e) => [canonical(e), e])).values()];
+  const merged = new Map<string, TimedEvent>();
+  for (const { codes, ...rest } of single.filter((e) => !single.some((other) => other !== e && implies(e, other)))) {
+    const key = canonical(rest);
+    merged.set(key, { ...rest, codes: [...(merged.get(key)?.codes ?? []), ...codes] });
+  }
+  return [...merged.values()];
+}
+
+/** The years a hospital's store can hold, from what it publishes and never from its patients. */
+export interface Years { first?: number | undefined; last: number }
+
+/** Without a limit on the collection year that every specimen meets. */
+function plainYears({ collectionYear, ...group }: SpecimenGroup, { first, last }: Years): SpecimenGroup {
+  if (!collectionYear) return group;
+  const { from, under } = collectionYear;
+  const kept = { ...(from !== undefined && (first === undefined || from > first) && { from }), ...(under !== undefined && under <= last && { under }) };
+  return { ...group, ...(Object.keys(kept).length > 0 && { collectionYear: kept }) };
+}
+
+/** The whole question in the one way that stands for all equal ones, as far as its form shows that they are equal. */
+export function plainQuery({ has = [], hasAnyOf = [], lacks, sameDay, ...query }: Query, years: Years): Query {
+  const specimenGroups = plainGroups(query.specimenGroups.map((group) => plainYears(plainTiming(group), years)));
+  const either = hasAnyOf.map(anyOf);
+  const must = [...new Map([...has.map(plainTiming), ...either.flatMap((events) => (events.length === 1 ? events : []))].map((e) => [canonical(e), e])).values()];
+  // Whatever is placed around an event shows that the patient has it.
+  const shown = [...must, ...specimenGroups].flatMap((x) => (x.timing ? [x.timing.event] : []));
+  const kept = must.filter((event) => ![...shown, ...must].some((other) => other !== event && implies(other, event)));
+  const open = either.filter((events) => events.length > 1 && ![...shown, ...must].some((sure) => events.some((event) => implies(sure, event))));
+  return {
+    ...query, specimenGroups,
+    ...(kept.length > 0 && { has: kept }), ...(open.length > 0 && { hasAnyOf: open }), ...(lacks && { lacks: anyOf(lacks) }),
+    // One specimen is always from one day.
+    ...(sameDay && tubesPerPatient(specimenGroups) !== 1 && { sameDay }),
+  };
 }
 
 /** Answers questions from one hospital's de-identified store. */
@@ -98,6 +150,12 @@ export class Site implements Answerer {
     };
   }
 
+  /** Dates are shifted back by up to a year. */
+  get #years(): Years {
+    const since = this.#pack.collectingSince;
+    return { first: since && since - 1, last: Number(this.#dataAsOf.slice(0, 4)) };
+  }
+
   get manifest(): SiteManifest {
     const { name, capabilities, addOns, terms } = this.#pack;
     return { contractVersion: 2, name, capabilities, addOns, terms, dataAsOf: this.#dataAsOf };
@@ -132,11 +190,7 @@ export class Site implements Answerer {
     // The counts are the same, noise included, whichever breakdown comes with them. Otherwise
     // asking once per breakdown would give several noisy versions of one count.
     const { breakdown: by, ...rest } = query;
-    const counted = {
-      ...rest,
-      intendedUse: query.intendedUse.filter((use) => !this.#pack.alwaysPermitted.includes(use)),
-      specimenGroups: plainGroups(query.specimenGroups),
-    };
+    const counted = { ...plainQuery(rest, this.#years), intendedUse: query.intendedUse.filter((use) => !this.#pack.alwaysPermitted.includes(use)) };
     // Terms can leave out other types for another use, and that is another question.
     const store = notOffered.length > 0 ? `${this.#buildId} without ${canonical(notOffered)}` : this.#buildId;
     const question = `${store} ${normalize(counted)}`;

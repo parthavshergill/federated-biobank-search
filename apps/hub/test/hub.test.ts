@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { generateKeyPairSync } from "node:crypto";
+import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { before, test } from "node:test";
 import { openTask, type QueryRequest, type QueryResult, type QueryTimeline, type SiteManifest } from "@fbs/contracts";
 import { platformAddOns } from "../src/add-ons.ts";
@@ -13,10 +13,9 @@ const request: QueryRequest = {
   requester: "r@example.org",
   purpose: "feasibility",
   query: {
-    version: 4, intendedUse: ["academic-research"],
+    version: 5, intendedUse: ["academic-research"],
     has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
-    indexEvent: { type: "measurement", codes: [{ system: "SNOMED", code: "399409002" }] },
-    specimenGroups: [{ types: [plasma], timing: { when: "before" } }],
+      specimenGroups: [{ types: [plasma], timing: { when: "before", event: { type: "measurement", codes: [{ system: "SNOMED", code: "399409002" }] } } }],
   },
 };
 const manifest = (name: string, dated: boolean): SiteManifest => ({
@@ -124,13 +123,18 @@ test("hub", async (t) => {
     await clock.sleep(100);
     const task = (await next("token-a", "a"))!;
     const claimedAt = clock.now().toISOString();
-    const trace = { steps: [{ name: "cohort", kind: "sql", text: "SELECT 1", start: 0, ms: 5 }] };
+    const audit = { at: claimedAt, task, reply: answered };
+    const trace = { steps: [{ name: "cohort", kind: "sql", text: "SELECT 1", start: 0, ms: 5 }], audit };
     const path = `/site/tasks/${task.id}/trace`;
     assert.deepEqual(await (await call("POST", path, "token-a", trace)).json(), { accepted: false });
     await clock.sleep(100);
     const answeredAt = clock.now().toISOString();
     await call("POST", `/site/tasks/${task.id}/answer`, "token-a", answered);
-    assert.equal((await call("POST", path, "token-a", { steps: [{ ...trace.steps[0], rows: 7 }] })).status, 400);
+    assert.equal((await call("POST", path, "token-a", { ...trace, steps: [{ ...trace.steps[0], rows: 7 }] })).status, 400);
+    for (const other of [{ id: randomUUID() }, { siteId: "b" }]) {
+      const wrong = { ...trace, audit: { ...audit, task: { ...task, ...other } } };
+      assert.deepEqual(await (await call("POST", path, "token-a", wrong)).json(), { accepted: false });
+    }
     assert.deepEqual(await (await call("POST", path, "token-a", trace)).json(), { accepted: true });
     const none = { claimedAt: null, answeredAt: null, trace: null, tracedAt: null };
     assert.deepEqual(await timeline(), {

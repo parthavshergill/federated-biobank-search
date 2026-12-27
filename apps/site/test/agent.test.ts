@@ -12,7 +12,7 @@ const task = (overrides: Partial<Task> = {}): Task => ({
   id: randomUUID(), siteId: "a", expiresAt: "2026-12-26T12:00:20.000Z",
   request: {
     requester: "r", purpose: "p",
-    query: { version: 4, intendedUse: ["academic-research"], has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }], specimenGroups: [{ types: [{ system: "SNOMED", code: "119361006" }] }] },
+    query: { version: 5, intendedUse: ["academic-research"], has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }], specimenGroups: [{ types: [{ system: "SNOMED", code: "119361006" }] }] },
   },
   ...overrides,
 });
@@ -30,8 +30,11 @@ async function run(tasks: SignedTask[], answer: Answerer["answer"], traceTimer?:
       introduce: async () => {},
       nextTask: async () => tasks.shift() ?? void stop.abort(),
       reply: async (_, reply) => void replies.push(reply),
-      sendTrace: async (_, trace) => {
-        assert.deepEqual(log.at(-1), { at: now.toISOString(), taskId: log.map((e) => "task" in e && e.task.id).findLast(Boolean), trace }); // logged first
+      sendTrace: async (taskId, trace) => {
+        const [entry, traced] = log.slice(-2);
+        assert.deepEqual(trace.audit, entry); // already in the log
+        assert.ok("reply" in entry! && entry.task.id === taskId);
+        assert.deepEqual(traced, { at: now.toISOString(), taskId, trace: { steps: trace.steps }, auditCopySent: true }); // and so is what is about to leave
         traces.push(trace);
       },
     },
