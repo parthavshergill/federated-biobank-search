@@ -407,7 +407,7 @@ const closing = { answer: "About [[1.north.patients]] fit ([[paper.1]]).", optio
 const page = { pieces: [
   { id: "page", type: "Stack", props: {}, children: ["cost", "design", "more"] },
   { id: "cost", type: "Funnel", props: { searches: [1, 2] }, children: [] },
-  { id: "design", type: "Design", props: { choices: [choice] }, children: [] },
+  { id: "design", type: "Design", props: { choices: [choice] } },
   { id: "more", type: "Button", props: { press: { name: "change", search: 1, path: "specimenGroups[0].timing", value: null } }, children: [] },
 ] };
 
@@ -584,10 +584,10 @@ test("Claude is asked as its API allows, and its thoughts come through", async (
 });
 
 test("a thought is shown without the figures it names", async () => {
-  const thought = "North holds 1,770 of them. That is about nine hundred per year. South has too few. The two groups differ. See [[1.north.patients]].";
+  const thought = "North holds 1,770 of them. That is about nine hundred per year. South has too few. The two groups differ. See [[1.north.patients]]. I will call show_page again. Try maxHoursToProcessing. ctDNA is scarce.";
   const model = standIn((prompt) => (prompt.includes("tool-result") ? { thought, last: { answer: "Fine.", options: [], suggested: null, next: [] } } : { thought: "Plasma first.\n\nThen tissue", calls: [["search_hospitals", { query, label: "Plasma", assumed: [], need: null }]] }));
   const thoughts = (await setup(model).events("Plasma please")).flatMap((e) => (e.type === "thought" ? [e.text] : []));
-  assert.deepEqual(thoughts, ["Plasma first.\n\nThen tissue", "South has too few. The two groups differ. "]);
+  assert.deepEqual(thoughts, ["Plasma first.\n\nThen tissue", "South has too few. The two groups differ. ctDNA is scarce."]);
 });
 
 test("searches that need different numbers of tubes are compared in patients", () => {

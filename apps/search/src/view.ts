@@ -47,12 +47,12 @@ const PIECES = {
 } as const;
 type Name = keyof typeof PIECES;
 
-const piece = <N extends Name>(type: N) => z.strictObject({ id: Id, type: z.literal(type), props: PIECES[type].props as (typeof PIECES)[N]["props"], children: z.array(Id).max(8) });
+const piece = <N extends Name>(type: N) => z.strictObject({ id: Id, type: z.literal(type), props: PIECES[type].props as (typeof PIECES)[N]["props"], children: z.array(Id).max(8).default([]) });
 /** A page as the model arranges it. */
 export const View = z.strictObject({
   pieces: z.array(z.discriminatedUnion("type", [
     piece("Stack"), piece("Columns"), piece("Text"), piece("Hospitals"), piece("Compare"), piece("Funnel"), piece("Need"), piece("Breakdown"), piece("TryLimit"), piece("Design"), piece("Papers"), piece("Button"),
-  ])).min(1).max(12).describe("The first piece holds the rest. Only Stack and Columns have children, by id. The others have an empty list."),
+  ])).min(1).max(12).describe("The first piece holds the rest. Only Stack and Columns have children, by id. Leave children out of the others."),
 });
 export type View = z.infer<typeof View>;
 

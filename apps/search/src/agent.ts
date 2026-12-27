@@ -239,10 +239,14 @@ function stream(turn: (signal: AbortSignal) => AsyncIterable<Chunk>): ReadableSt
   });
 }
 
+/** References, tool names and field names, such as show_page or maxHoursToProcessing, mean nothing to a reader. ctDNA does. */
+const INTERNAL = /\[\[|[a-z]_[a-z]|\b[a-z]{3,}[A-Z][a-z]/;
+
 /**
  * Passes on thoughts and tool results. The model's own text and tool inputs stay here,
  * because the page may show them only once they are checked. Thoughts go out sentence by
- * sentence, without those that name a figure the model could have made up.
+ * sentence, without those that name our
+ * internals or a figure the model could have made up.
  */
 async function* shown<T>(chunks: AsyncGenerator<UIMessageChunk, T>, safe: (sentence: string) => boolean): AsyncGenerator<Chunk, T> {
   let rest = "";
@@ -379,8 +383,9 @@ async function* answer({ hub, model, literature, clock }: SearchConfig, history:
       return wrong.length === 0 ? { value: closing } : { wrong: `The page can't show this answer. Write it again in full with these fixed, and don't mention the correction:\n${wrong.join("\n")}` };
     },
   });
-  // No hospital reports a count below ten, so a lone digit can't be one.
-  const closing = yield* shown(talk, (text) => !text.includes("[[") && problems(text.replace(/(?<![\d.,])\d(?![\d.,]*\d)/g, " "), searches, userText, offers, findings).length === 0);
+  const closing = yield* shown(talk, (text) => !INTERNAL.test(text)
+    // No hospital reports a count below ten, so a lone digit can't be one.
+    && problems(text.replace(/(?<![\d.,])\d(?![\d.,]*\d)/g, " "), searches, userText, offers, findings).length === 0);
   if (!closing) return yield { type: "data-error", data: "The answer could not be checked against the hospitals' figures, so it is not shown. Please try asking in another way." };
 
   const { answer, suggested } = closing, options = closing.options.length > 1 ? closing.options : [];
