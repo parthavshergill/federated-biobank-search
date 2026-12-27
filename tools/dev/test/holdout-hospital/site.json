@@ -1,0 +1,21 @@
+{
+  "siteId": "holdout",
+  "name": "Holdout hospital",
+  "capabilities": ["diagnosis", "treatment", "procedure", "measurement", "observation", "sex", "donor-age", "specimen-type", "specimen-date", "volume", "freeze-thaw-cycles"],
+  "recordsOnly": {
+    "diagnosis": [
+      { "system": "SNOMED", "code": "363346000" }, { "system": "SNOMED", "code": "73211009" }, { "system": "SNOMED", "code": "38341003" },
+      { "system": "SNOMED", "code": "84114007" }, { "system": "SNOMED", "code": "709044004" }, { "system": "SNOMED", "code": "13645005" },
+      { "system": "SNOMED", "code": "49049000" }, { "system": "SNOMED", "code": "26929004" }, { "system": "SNOMED", "code": "69896004" }
+    ],
+    "treatment": [{ "system": "RxNorm", "code": "6809" }, { "system": "RxNorm", "code": "83367" }, { "system": "RxNorm", "code": "6375" }],
+    "procedure": [{ "system": "SNOMED", "code": "70536003" }],
+    "measurement": [{ "system": "LOINC", "code": "4548-4" }, { "system": "LOINC", "code": "13457-7" }, { "system": "LOINC", "code": "98979-8" }],
+    "observation": [{ "system": "SNOMED", "code": "102512003" }]
+  },
+  "terms": [
+    { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }], "priceUsd": 400, "per": "patient", "turnaroundDays": 60, "permittedUses": ["academic-research"] }
+  ],
+  "synthetic": true,
+  "release": { "epsilon": 0.5, "minCount": 20, "maxSpecimensPerPatient": 12, "budget": null }
+}
