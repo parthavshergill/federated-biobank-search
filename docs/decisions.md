@@ -93,7 +93,8 @@ looks only at the noisy count, so a true zero also reads as "too few". At `epsil
 - *Same question, same noise.* The noise is keyed by a site secret, the question and the build of the
   data, so repeating or reordering a question gives nothing new.
 - *Equal questions are written one way first* (`plainQuery`), where their form shows that they are equal: two alternatives of one kind are one event with both
-  codes, and an event that something is placed around needn't be listed again. Codes that cover each other aren't compared, so some equal questions still differ.
+  codes, and an event that something is placed around needn't be listed again. A collection year that every specimen meets is dropped too, going by the
+  date of the data and `collectingSince` in `site.json`, never by the oldest specimen in the store, which would say something about a patient. Codes that cover each other aren't compared, so some equal questions still differ.
 - *An answer is one count.* Specimens are the patients times the tubes the question needs from each, so they need no noise of
   their own and cost nothing. An answer costs one `epsilon`, down from up to four when it also counted every matching tube.
 - *The guarantee holds up to a total.* `budget` caps what one build of the data can give away, over all

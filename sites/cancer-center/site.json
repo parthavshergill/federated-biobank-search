@@ -14,6 +14,7 @@
     "observation": [{ "system": "SNOMED", "code": "102512003" }]
   },
   "alwaysPermitted": ["genetic-research"],
+  "collectingSince": 2012,
   "addOns": [
     { "id": "wes", "name": "Whole exome sequencing", "description": "Tumor exome at 200x, with variant calls.", "analysis": "whole-exome-sequencing", "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }], "priceUsd": 390, "per": "specimen", "turnaroundDays": 30 },
     { "id": "pathology-review", "name": "Pathology review", "description": "A pathologist confirms the diagnosis and estimates tumor content.", "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }], "priceUsd": 60, "per": "specimen", "turnaroundDays": 10 }
