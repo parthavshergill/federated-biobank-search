@@ -5,21 +5,31 @@
 CREATE MACRO mrn(i) AS 'CC' || (700000 + i);
 CREATE MACRO compact(d) AS strftime(d, '%Y%m%d');
 
--- Registry dates are YYYYMMDD text. Topography has no dot. Behavior 2 is in
--- situ, 3 is malignant. Histology 8041 is small cell, 8500 ductal and 8520 lobular. The registry knows about
--- cancer and its treatment, and nothing else about the patient.
+-- Registry dates are YYYYMMDD text. Topography is ICD-O, with no dot: blood cancers are filed under
+-- bone marrow (C42) and melanoma under skin (C44), and only the histology says what they are. Behavior 2
+-- is in situ, 3 is malignant. The registry knows about cancer and its treatment, and nothing else about the patient.
+CREATE TABLE histology AS FROM (VALUES
+  ('small-cell-lung-cancer', '8041', NULL), ('acute-myeloid-leukemia', '9861', 'C421'), ('multiple-myeloma', '9732', 'C421'),
+  ('melanoma', '8720', 'C449'), ('brain-cancer', '9440', NULL), ('ovarian-cancer', '8461', NULL)) h(diagnosis, code, topography);
+-- Summary of a tumor marker: 1 positive, 0 negative, 9 unknown.
+CREATE MACRO marker(i, name, positive) AS CASE WHEN rnd(i, name) < positive THEN '1' WHEN rnd(i, name) < 0.94 THEN '0' ELSE '9' END;
 CREATE TABLE registry AS
-  SELECT mrn(p.i) AS mrn, rpad(replace(icd10cm, '.', '')[:4], 4, '9') AS topography,
-         CASE WHEN diagnosis = 'lung-cancer' AND rnd(p.i, 'small') < 0.13 THEN '8041'
-              WHEN p.diagnosis = 'breast-cancer' THEN CASE WHEN rnd(p.i, 'lobular') < 0.2 THEN '8520' ELSE '8500' END ELSE '8140' END AS histology,
-         CASE WHEN diagnosis = 'breast-cancer' AND rnd(p.i, 'insitu') < 0.16 THEN '2' ELSE '3' END AS behavior,
+  SELECT mrn(p.i) AS mrn, coalesce(h.topography, rpad(replace(icd10cm, '.', '')[:4], 4, '9')) AS topography,
+         CASE WHEN p.diagnosis = 'breast-cancer' THEN CASE WHEN rnd(p.i, 'lobular') < 0.2 THEN '8520' ELSE '8500' END ELSE coalesce(h.code, '8140') END AS histology,
+         CASE WHEN p.diagnosis = 'breast-cancer' AND rnd(p.i, 'insitu') < 0.16 THEN '2' ELSE '3' END AS behavior,
          compact(dx_date) AS date_dx,
          CASE WHEN mets.on_date = dx_date THEN '1' ELSE '0' END AS mets_at_dx,
          CASE WHEN mets.on_date > dx_date THEN left(compact(mets.on_date), CASE WHEN rnd(p.i, 'noday') < 0.1 THEN 6 ELSE 8 END) END AS date_distant_recurrence, -- day unknown
-         CASE WHEN diagnosis != 'breast-cancer' THEN NULL WHEN rnd(p.i, 'er') < 0.7 THEN '1' WHEN rnd(p.i, 'er') < 0.93 THEN '0' ELSE '9' END AS er_summary,
-         CASE WHEN proc.i IS NULL THEN '00' WHEN diagnosis = 'breast-cancer' THEN '41' ELSE '30' END AS surgery_code, compact(proc.on_date) AS date_surgery,
-         upper(drug.drug) AS systemic_agent, compact(drug.on_date) AS date_systemic
-  FROM p LEFT JOIN mets ON mets.i = p.i LEFT JOIN procedure proc ON proc.i = p.i LEFT JOIN drug ON drug.i = p.i
+         CASE WHEN p.diagnosis = 'breast-cancer' THEN marker(p.i, 'er', 0.7) END AS er_summary,
+         CASE WHEN p.diagnosis = 'breast-cancer' THEN marker(p.i, 'pr', 0.6) END AS pr_summary,
+         CASE WHEN p.diagnosis = 'breast-cancer' THEN marker(p.i, 'her2', 0.16) END AS her2_summary,
+         CASE WHEN proc.i IS NULL OR cpt LIKE '382%' THEN '00' WHEN p.diagnosis = 'breast-cancer' THEN '41' ELSE '30' END AS surgery_code,
+         CASE WHEN cpt LIKE '382%' THEN '10' ELSE '00' END AS transplant_code, compact(proc.on_date) AS date_surgery,
+         upper(first.drug) AS systemic_agent, compact(first.on_date) AS date_systemic
+  FROM p LEFT JOIN histology h ON h.diagnosis = p.diagnosis LEFT JOIN mets ON mets.i = p.i
+    LEFT JOIN procedure proc ON proc.i = p.i AND proc.diagnosis = p.diagnosis
+    -- Only the first treatment is on file.
+    LEFT JOIN (SELECT i, diagnosis, arg_min(drug, on_date) AS drug, min(on_date) AS on_date FROM drug GROUP BY ALL) first ON first.i = p.i AND first.diagnosis = p.diagnosis
   WHERE is_cancer;
 
 CREATE TABLE bsi_study AS FROM (VALUES
@@ -34,18 +44,22 @@ CREATE TABLE bsi_subject AS
 CREATE TABLE draw AS
   SELECT i, diagnosis, d, (dx_date - days(60) + days(rnd(i, 'draw' || d) * 1500))::DATE AS drawn
   FROM p, range(1, 4) t(d) WHERE (d = 1 OR rnd(i, 'draws' || d) < 0.25) AND drawn < today();
+-- share: how many of the draws have it. Aliquots are split from the first tube of whole blood; the second is kept whole.
+CREATE TABLE kind AS FROM (VALUES
+  (1, 'Whole Blood', 1.0, false), (2, 'Plasma', 1.0, true), (3, 'FFPE Block', 1.0, false), (4, 'Buffy Coat', 0.5, true),
+  (5, 'Serum', 0.4, false), (6, 'Whole Blood', 0.2, false), (7, 'Bone Marrow', 1.0, false)) m(n, material, share, is_aliquot);
 CREATE TABLE bsi_vial AS
   SELECT 'V' || lpad(i::VARCHAR, 6, '0') || '-' || d || '-' || m.n AS vial_id,
-         CASE WHEN m.material = 'Plasma' THEN 'V' || lpad(i::VARCHAR, 6, '0') || '-' || d || '-1' END AS parent_id,
+         CASE WHEN is_aliquot THEN 'V' || lpad(i::VARCHAR, 6, '0') || '-' || d || '-1' END AS parent_id,
          m.material AS material_type, CASE WHEN m.material = 'FFPE Block' THEN organ END AS anatomic_site, strftime(drawn, '%d-%b-%Y') AS date_drawn,
          CASE WHEN m.material != 'FFPE Block' THEN round(0.3 + rnd(i, 'vol' || d || m.n) * 1.5, 1) END AS volume, 'mL' AS volume_unit,
          CASE WHEN m.material != 'FFPE Block' THEN floor(rnd(i, 'thaw' || d || m.n) ** 2 * 5)::INT END AS thaws,
          CASE WHEN rnd(i, 'status' || d || m.n) < 0.8 THEN 'In' ELSE 'Out' END AS vial_status,
-         CASE WHEN rnd(i, 'wes' || d) < 0.25 AND m.material = 'FFPE Block' THEN 'WES' END AS genomics,
+         CASE WHEN m.material = 'FFPE Block' AND rnd(i, 'wes' || d) < 0.25 THEN 'WES' WHEN m.material IN ('FFPE Block', 'Bone Marrow') AND rnd(i, 'wes' || d) < 0.6 THEN 'PANEL' END AS genomics,
          CASE WHEN rnd(i, 'study') < 0.33 THEN 'ST-01' WHEN rnd(i, 'study') < 0.5 THEN 'ST-02' WHEN rnd(i, 'study') < 0.667 THEN 'ST-04' ELSE 'ST-03' END AS study_id, mrn(i) AS "UDF_101",
          -- One in ten has no recorded processing time.
          CASE WHEN rnd(i, 'nohours' || d) >= 0.1 THEN round(0.5 + rnd(i, 'hours' || d) ** 2 * 24, 1) END AS "UDF_102"
-  FROM draw LEFT JOIN disease_material USING (diagnosis), (VALUES (1, 'Whole Blood'), (2, 'Plasma'), (3, 'FFPE Block')) m(n, material)
-  WHERE m.material != 'FFPE Block' OR organ IS NOT NULL;
+  FROM draw LEFT JOIN (FROM disease_material WHERE material = 'tissue') t USING (diagnosis) LEFT JOIN (SELECT diagnosis, true AS has_marrow FROM disease_material WHERE material = 'marrow') USING (diagnosis), kind m
+  WHERE (m.material != 'FFPE Block' OR organ IS NOT NULL) AND (m.material != 'Bone Marrow' OR has_marrow) AND rnd(i, 'kept' || d || m.n) < share;
 
 CREATE TABLE exports AS SELECT t AS table_name, t || '.csv' AS file_name FROM (VALUES ('registry'), ('bsi_study'), ('bsi_subject'), ('bsi_vial')) e(t);

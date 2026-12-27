@@ -1,8 +1,11 @@
 {
   "patients": 100000,
   "diagnoses": {
-    "breast-cancer": 3, "ductal-breast-cancer": 2, "lung-cancer": 2, "colon-cancer": 2, "prostate-cancer": 2,
-    "type-1-diabetes": 1, "type-2-diabetes": 22, "hypertension": 32, "heart-failure": 6, "chronic-kidney-disease": 6,
-    "rheumatoid-arthritis": 2, "asthma": 7, "copd": 6, "covid-19": 7
+    "breast-cancer": 2, "ductal-breast-cancer": 3, "lung-cancer": 2, "small-cell-lung-cancer": 0.4, "colon-cancer": 2,
+    "prostate-cancer": 2, "melanoma": 0.7, "type-1-diabetes": 1, "type-2-diabetes": 15, "hypertension": 20,
+    "heart-failure": 5, "atrial-fibrillation": 4, "heart-attack": 3, "stroke": 2.5, "chronic-kidney-disease": 5,
+    "fatty-liver": 3, "obesity": 7, "hypothyroidism": 4, "depression": 6, "osteoarthritis": 6,
+    "osteoporosis": 2, "rheumatoid-arthritis": 1.5, "psoriasis": 1, "epilepsy": 0.7, "alzheimers-disease": 1.5,
+    "asthma": 6, "copd": 5, "covid-19": 6
   }
 }
