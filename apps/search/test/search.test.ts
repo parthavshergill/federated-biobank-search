@@ -1,3 +1,4 @@
+import { needsPeople } from "../web/words.ts";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -490,4 +491,8 @@ test("Claude gets answer formats without the limits its API refuses", async (t) 
   await events("q");
   assert.equal(new Set(formats).size, 2);
   for (const format of formats) assert.doesNotMatch(format, /"(exclusiveMinimum|exclusiveMaximum|minimum|maximum|minLength|maxLength|maxItems|pattern)":/);
+});
+
+test("searches that need different numbers of tubes are compared in patients", () => {
+  assert.deepEqual([[1, 1], [2, 2], [1, 2], [1, null]].map(needsPeople), [false, false, true, true]);
 });

@@ -14,10 +14,16 @@ export const wantsSets = ({ search }: Asked) => search.query.specimenGroups.leng
 /** Whether that figure is a number of patients: each gives one set, or nobody knows how many specimens they give. */
 export const countsPeople = (asked: Asked) => wantsSets(asked) || asked.search.perPatient === null;
 
+/**
+ * Whether searches side by side have to be counted in patients. Two draws from each patient give twice
+ * the specimens of one, so a stricter search could look like the larger supply.
+ */
+export const needsPeople = (perPatient: (number | null)[]) => perPatient.includes(null) || new Set(perPatient).size > 1;
+
 /** The one figure that answers "how many can I get from this hospital". */
-export function available(asked: Asked, site: Site): number | undefined {
+export function available(asked: Asked, site: Site, people = countsPeople(asked)): number | undefined {
   if (site.status !== "answered") return undefined;
-  return countsPeople(asked) ? site.patients : site.specimens ?? undefined;
+  return people ? site.patients : site.specimens ?? undefined;
 }
 
 /** A sum over the hospitals that gave a count. */

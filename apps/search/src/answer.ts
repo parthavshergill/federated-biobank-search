@@ -111,7 +111,7 @@ export function problems(markdown: string, searches: Search[], userText: string,
 export function reason(site: SiteResult): string | undefined {
   if (site.status === "answered") return undefined;
   const why = site.status === "declined" && site.why ? [site.why]
-    : site.status === "indeterminate" ? site.undetermined.map((u) => [u.code ? codeText(u.code) : u.path.split(".").at(-1), u.why].join(" ")) : [];
+    : site.status === "indeterminate" ? site.undetermined.map((u) => [u.code ? codeText(u.code) : u.path.replace(/^specimenGroups\[\d+\]\./, ""), u.why].join(" ")) : [];
   return [site.status, ...(why.length > 0 ? [why.join(", ")] : [])].join(": ");
 }
 

@@ -14,7 +14,7 @@ export const Choice = z.strictObject({
   choice: z.string().min(1).max(100).describe("What you chose, in a few words, such as: Plasma processed within 4 hours."),
   why: z.string().min(1).max(220).describe("Why it matters for this goal, in one plain sentence. No references."),
   papers: z.array(z.int().positive()).max(5).describe("The numbers of the findings that support it. Empty if none does."),
-  checkedBy: z.strictObject({ search: Search, path: z.string().max(80) }).nullable().describe("The query field that checks it, such as specimenGroups[0].maxHoursToProcessing in search 2. null if no field does, so the researcher has to ask the hospitals."),
+  checkedBy: z.strictObject({ search: Search, path: z.string().max(80) }).nullable().describe("The query field that checks it, such as specimenGroups[0].maxHoursToProcessing in search 2, or the one a TryLimit on this page tries. null if no field does, so the researcher has to ask the hospitals."),
 });
 export type Choice = z.infer<typeof Choice>;
 
@@ -170,6 +170,7 @@ export function viewProblems(view: View, { queries, findings, asked, text }: Kno
   wrong.push(...validateSpec(spec).issues.filter((i) => i.severity === "error").map((i) => i.message));
 
   const search = (n: number) => { if (!queries[n - 1]) wrong.push(`There is no search ${n}.`); return queries[n - 1]; };
+  const limits = new Set(pieces.flatMap((p) => (p.type === "TryLimit" ? [`${p.props.search} ${p.props.path}`] : [])));
   for (const { type, props } of pieces) {
     if (type === "Text") wrong.push(...text(props.text));
     if (type === "Hospitals") search(props.search);
@@ -184,7 +185,7 @@ export function viewProblems(view: View, { queries, findings, asked, text }: Kno
     if (type === "Design") for (const c of props.choices) {
       if (`${c.choice}${c.why}`.includes("[[")) wrong.push('Leave references out of "choice" and "why". Use "papers".');
       wrong.push(...text(`${c.choice}\n${c.why}`), ...c.papers.filter((n) => n > findings).map((n) => `There is no finding ${n}.`));
-      if (c.checkedBy) { const query = search(c.checkedBy.search); if (query && at(query, c.checkedBy.path) === undefined) wrong.push(`Search ${c.checkedBy.search} has no ${c.checkedBy.path}, so it doesn't check "${c.choice}".`); }
+      if (c.checkedBy) { const query = search(c.checkedBy.search); if (query && at(query, c.checkedBy.path) === undefined && !limits.has(`${c.checkedBy.search} ${c.checkedBy.path}`)) wrong.push(`Search ${c.checkedBy.search} has no ${c.checkedBy.path}, so it doesn't check "${c.choice}".`); }
     }
     if (type === "Button") {
       if (props.press.name === "ask") wrong.push(...text(`${props.press.label}\n${props.press.question}`));
