@@ -31,8 +31,12 @@ const unitOf = (asked: Asked) => (wantsSets(asked) ? "Complete sets available" :
 const Waiting = () => <p className="run">Asking the hospitals</p>;
 
 /** What a hospital has at most, when it can't check every condition. */
+function limitOf(asked: Asked, site: Site, people = countsPeople(asked)) {
+  const upTo = site.status === "indeterminate" ? site.upTo : null;
+  return upTo && (people ? upTo.patients : upTo.specimens);
+}
 function atMost(asked: Asked, site: Site) {
-  const upTo = site.status === "indeterminate" ? site.upTo : null, n = upTo && (countsPeople(asked) ? upTo.patients : upTo.specimens);
+  const n = limitOf(asked, site);
   return n ? <>up to {about(n)}<br /></> : null;
 }
 
@@ -153,7 +157,7 @@ function Funnel({ numbers }: { numbers: number[] }) {
                 return n ? <i key={site.siteId} title={`${site.name} ${about(n)}`} style={{ width: `${n / most * 100}%`, background: SHADES[i % SHADES.length] }} /> : null;
               })}</span>
             </button>
-            {silent.length > 0 && a.sites?.result.complete && <p className="small muted">{silent.map((s) => `${s.name} ${a.sites!.rows.find((r) => r.siteId === s.siteId)?.reason}`).join(". ")}</p>}
+            {silent.length > 0 && a.sites?.result.complete && <p className="small muted">{silent.map((s) => `${s.name} ${limitOf(a, s) ? `up to ${about(limitOf(a, s)!)}, ` : ""}${a.sites!.rows.find((r) => r.siteId === s.siteId)?.reason}`).join(". ")}</p>}
           </li>
         );
       })}</ol>
@@ -169,9 +173,10 @@ function Need({ search, count, of }: { search: number; count: number; of: "patie
   const have = total(asked, read), scale = Math.max(count, have.sum);
   return (
     <div className="need">
-      <p>You need {number(count)} {of}. {have.sites === 0 ? "No hospital gave a count." : <>These hospitals have <b>{amount(have, of === "patients" || countsPeople(asked))}</b>.</>}</p>
+      <p>You need {number(count)} {of}. {have.sites === 0 ? "No hospital gave a count." : <>Hospitals have <b>{amount(have, of === "patients" || countsPeople(asked))}</b>.</>}</p>
       <span className="bar">{sites.map((s, i) => { const n = read(s); return n ? <i key={s.siteId} title={`${s.name} ${about(n)}`} style={{ width: `${n / scale * 100}%`, background: SHADES[i % SHADES.length] }} /> : null; })}<u style={{ left: `${count / scale * 100}%` }} /></span>
       <Key sites={sites} shown={read} />
+      {sites.map((s) => { const n = limitOf(asked, s, of === "patients" || countsPeople(asked)); return n ? <p key={s.siteId} className="small muted">{s.name} has up to {about(n)} but can't check every condition.</p> : null; })}
     </div>
   );
 }

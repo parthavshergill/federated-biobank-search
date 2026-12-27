@@ -82,7 +82,7 @@ export function RequestCard({ asked: { search, sites } }: { asked: Asked }) {
   }
   return (
     <aside ref={card} aria-label="Specimen request">
-      {each === groups.length && <p>Each patient gives {each > 1 ? "one of each specimen" : "one specimen"}</p>}
+      {each && <p>Each patient gives {each === 1 ? "one specimen" : each === groups.length ? "one of each specimen" : `${each} specimens`}</p>}
       <table>
         <thead><tr><th scope="col">Hospital</th><th scope="col" className="num">Patients</th></tr></thead>
         <tbody>{given.map((g) => (
