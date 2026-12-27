@@ -9,13 +9,14 @@ export const page = String.raw`<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dev console</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%2316161a' d='M0 0h32v32H0z'/%3E%3Ctext x='16' y='24' font-family='Times New Roman,serif' font-size='24' fill='%23fff' text-anchor='middle'%3ES%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text&family=Libre+Franklin:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
   :root {
     --serif: "STIX Two Text", "Times New Roman", serif;
     --sans: "Libre Franklin", Arial, sans-serif;
     --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
-    --ink: #16161a; --muted: #5a5a63; --rule: #d4d4d8; --pending: #b9b9c1; --fill: #f3f3f5; --blue: #1a4fb4; --red: #b01020;
+    --ink: #16161a; --muted: #5a5a63; --rule: #d4d4d8; --pending: #b9b9c1; --fill: #f3f3f5; --blue: #1a4fb4; --red: #b01020; --graph: 432px;
   }
   * { box-sizing: border-box; min-width: 0; }
   [hidden] { display: none !important; }
@@ -42,23 +43,23 @@ export const page = String.raw`<!doctype html>
 
   .waiting { color: var(--muted); } .running { color: var(--blue); } .failed { color: var(--red); }
 
-  table { width: 100%; min-width: 820px; border-collapse: separate; border-spacing: 0; text-align: left; font-variant-numeric: tabular-nums; }
+  table { width: 100%; min-width: 780px; border-collapse: separate; border-spacing: 0; text-align: left; font-variant-numeric: tabular-nums; }
   th, td { padding: 5px 0; border-bottom: 1px solid var(--rule); font-weight: 400; }
   thead th { font-weight: 600; border-top: 1px solid var(--ink); border-bottom-color: var(--ink); }
   tbody th { font: 500 12px/20px var(--mono); }
   tfoot th, tfoot td { font-weight: 600; border-bottom: 0; }
   th:nth-child(n+6), td:nth-child(n+6) { text-align: right; }
 
-  #sequence { display: grid; grid-template-columns: 72px minmax(400px, 1fr) 424px; min-width: 896px; }
+  #sequence { display: grid; grid-template-columns: 52px minmax(336px, 1fr) 416px; min-width: 804px; }
   #sequence .row { height: 28px; line-height: 28px; white-space: nowrap; }
-  #times { padding-top: 32px; color: var(--muted); }
-  #calls { padding: 32px 0 0 20px; font-variant-numeric: tabular-nums; }
+  #times { padding-top: 44px; color: var(--muted); }
+  #calls { padding: 44px 0 0 12px; font-variant-numeric: tabular-nums; }
   #calls .row { display: flex; }
-  #calls .mono { flex: 0 0 208px; line-height: 28px; }
+  #calls .mono { flex: 0 0 204px; line-height: 28px; }
   #lanes { position: relative; }
   #lanes > * { position: absolute; }
-  .lane { top: 0; text-align: center; font: 500 12px/20px var(--mono); white-space: nowrap; }
-  .life { top: 26px; bottom: 0; width: 1px; background: var(--pending); }
+  .lane { bottom: calc(100% - 36px); text-align: center; font: 500 12px/16px var(--mono); }
+  .life { top: 38px; bottom: 0; width: 1px; background: var(--pending); }
   .edge { top: 0; bottom: 0; border-left: 1px dashed var(--muted); }
   .busy { width: 7px; margin-left: -3px; background: currentColor; }
   .arrow { height: 0; border-top: 1px solid currentColor; }
@@ -78,8 +79,10 @@ export const page = String.raw`<!doctype html>
   .seg.running { background: var(--blue); } .seg.done { background: var(--ink); }
   #head { position: absolute; top: 20px; bottom: 0; width: 1px; background: var(--blue); pointer-events: none; }
 
-  #graphs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 432px), 1fr)); gap: 24px 20px; margin-top: 24px; }
+  #graphs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--graph)), 1fr)); gap: 24px 16px; margin-top: 24px; }
   .graph { position: relative; width: 432px; height: 284px; margin-top: 8px; }
+  /* Three hospitals side by side on a laptop. */
+  @media (min-width: 1240px) and (max-width: 1383px) { :root { --graph: 389px; } .graph { zoom: .9; } }
   .graph svg { position: absolute; inset: 4px 0 0; overflow: visible; }
   .graph path { stroke: var(--pending); fill: none; } .graph path.tip { fill: var(--pending); stroke: none; }
   .graph .done path { stroke: var(--ink); } .graph .done path.tip { fill: var(--ink); stroke: none; }
@@ -309,10 +312,10 @@ export const page = String.raw`<!doctype html>
   function drawSequence(seen, ended) {
     const names = ["console", "hub", ...sites.map((s) => s.siteId)], share = 100 / names.length;
     const mid = (name) => names.indexOf(name) * share + share / 2;
-    const y = (i) => 32 + i * 28 + 14;
+    const y = (i) => 44 + i * 28 + 14;
     const rows = seen.filter((e) => names.includes(e.from) && names.includes(e.to));
     // Room for every call of a full run, so the page doesn't grow while it runs.
-    $("sequence").style.height = 40 + 28 * Math.max(rows.length, 3 + 4 * sites.length) + "px";
+    $("sequence").style.height = 52 + 28 * Math.max(rows.length, 3 + 4 * sites.length) + "px";
     const colour = (i) => i === rows.length - 1 && !ended ? "running" : "";
     fill($("times"), rows.map((e) => e.t), () => rows.map((e) => make("div", { className: "row" }, (e.t < 0 ? "\u2212" : "") + (Math.abs(e.t) / 1000).toFixed(3))));
     fill($("calls"), [rows, ended], () => rows.map((e, i) => make("div", { className: "row " + colour(i) }, make("div", { className: "mono" }, e.call), make("div", {}, e.body))));

@@ -39,7 +39,7 @@ database in `TEST_DATABASE_URL` and are skipped without it. CI runs everything.
 | --- | --- | --- | --- | --- |
 | `academic` | 60,000 | 1.34M | OMOP-like warehouse and a lab system export, Parquet | Hours to processing |
 | `regional` | 100,000 | 238,000 | FHIR NDJSON and an inventory CSV | Healthy donors, smoking, body site, volume, handling, analyses done, some lab tests |
-| `cancer-center` | 25,000 | 107,000 | Tumor registry CSV and a freezer inventory | Anything but cancer and its treatment, and healthy donors |
+| `cancer-center` | 25,000 | 107,000 | Tumor registry CSV and a freezer inventory | Any diagnosis or treatment outside cancer |
 
 Between them they cover 19 diseases and healthy donors. `tools/dev/patients.sql` makes the people,
 `sites/<id>/synth.json` says how many and with what, and `sites/<id>/synth.sql` writes them out the
