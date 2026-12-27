@@ -1,11 +1,13 @@
 import { Query, summarize, tubesPerPatient, type Clock, type Concept, type QueryResult } from "@fbs/contracts";
+import { createUIMessageStream, tool, type InferUIMessageChunk, type ModelMessage, type UIMessage, type UIMessageChunk } from "ai";
 import { z } from "zod";
-import { problems, reason, render, resolve, shortName, type Search } from "./answer.ts";
+import { problems, reason, render, shortName, type Search } from "./answer.ts";
 import { Finding, findEvidence } from "./evidence.ts";
 import { paperUrl, type Literature } from "./literature.ts";
 import { breakdownTable, catalogue, fitting, offer, type BreakdownTable, type Catalogue, type SiteOffer } from "./offer.ts";
+import { digits, pieceList, saidAmount, View, viewProblems } from "./view.ts";
 import type { HubClient } from "./hub-client.ts";
-import type { Model, ModelRequest } from "./model.ts";
+import { converse, Declined, type Model } from "./model.ts";
 import { BODY_SITES, describe, EVENTS, fields, SPECIMEN_TYPES, specimenName, unknownCodes, type Field } from "./vocabulary.ts";
 
 /** Hospitals answer within the hub's deadline, so this only guards against a hub that never finishes. */
@@ -19,17 +21,6 @@ const LOST = "An earlier result is no longer there. Please start a new search.";
 const Need = z.strictObject({ count: z.int().positive().max(1_000_000), of: z.enum(["patients", "specimens"]) });
 export type Need = z.infer<typeof Need>;
 
-/** One decision about the study, and why. */
-const Choice = z.strictObject({
-  topic: z.enum(["Patients", "Specimen", "Timing", "Handling", "Comparison group", "Number of patients"]),
-  choice: z.string().min(1).max(100).describe("What you chose, in a few words, such as: Plasma processed within 4 hours."),
-  why: z.string().min(1).max(220).describe("Why it matters for this goal, in one plain sentence. No references."),
-  papers: z.array(z.int().positive()).max(5).describe("The numbers of the findings that support it. Empty if none does."),
-  asked: z.boolean().describe("true if a query you send now checks it. false if hospitals can't search on it, so the researcher has to ask them."),
-});
-export type Choice = z.infer<typeof Choice>;
-const DesignCall = z.strictObject({ choices: z.array(Choice).min(1).max(6) });
-
 /** A search as one way to run the study. */
 const Option = z.strictObject({
   search: z.int().positive().describe("The search number."),
@@ -42,7 +33,7 @@ export const Turn = z.strictObject({
   answer: z.string().max(20_000),
   searches: z.array(z.strictObject({ id: z.uuid(), query: Query })).max(20),
   findings: z.array(Finding).max(10),
-  design: z.array(Choice).max(6),
+  view: View.nullable(),
 });
 export type Turn = z.infer<typeof Turn>;
 
@@ -57,18 +48,28 @@ export interface Row {
   offer?: SiteOffer;
 }
 
-/** What the page is sent, in order. The last event is an answer or an error. */
-export type SearchEvent =
-  /** Sent when the terms go out to PubMed, exactly as sent, and again with what was found. */
-  | { type: "literature"; state: "searching" | "failed"; terms: string[] }
-  | { type: "literature"; state: "done"; terms: string[]; papers: number; findings: Cited[]; unsettled: string }
-  | { type: "design"; choices: Choice[] }
-  | { type: "search"; number: number; id: string; query: Query; fields: Field[]; label: string; assumed: string[]; need: Need | null; perPatient: number | null; addOns: ReturnType<typeof fitting> }
-  /** Sent each time a hospital's state changes. */
-  | { type: "sites"; number: number; rows: Row[]; result: QueryResult; breakdown?: BreakdownTable }
-  /** `options` compares searches with each other, and `suggested` is the number of the one that fits the goal best. */
-  | { type: "answer"; html: string; options: { search: number; label: string; html: string }[]; suggested: number | null; next: string[]; turn: Turn }
-  | { type: "error"; message: string };
+/** What the literature step looked for, exactly as sent, and what it found. */
+export type Reading =
+  | { state: "searching" | "failed"; terms: string[] }
+  | { state: "done"; terms: string[]; papers: number; findings: Cited[]; unsettled: string };
+
+/** One query to the hospitals and what they have said so far. */
+export interface Asked {
+  search: { number: number; id: string; query: Query; fields: Field[]; label: string; assumed: string[]; need: Need | null; perPatient: number | null; addOns: ReturnType<typeof fitting> };
+  /** Missing until the first hospital has been heard from. */
+  sites?: { rows: Row[]; result: QueryResult; breakdown?: BreakdownTable };
+}
+
+/** `options` compares searches with each other, and `suggested` is the number of the one that fits the goal best. */
+export interface Answer { html: string; options: { search: number; label: string; html: string }[]; suggested: number | null; next: string[]; turn: Turn }
+
+/** What the page is sent: thoughts and tool calls as they happen, then an answer or an error. */
+export type SearchMessage = UIMessage<
+  { literature?: boolean; query?: Query; change?: { of: string; text: string } },
+  { answer: Answer; error: string },
+  { find_literature: { input: unknown; output: Reading }; show_page: { input: unknown; output: View }; search_hospitals: { input: unknown; output: Asked } }
+>;
+type Chunk = InferUIMessageChunk<SearchMessage>;
 
 const SearchCall = z.strictObject({
   query: Query,
@@ -98,7 +99,7 @@ const SYSTEM = `You help scientists find human specimens of any kind held in hos
 # Asking the hospitals
 The search_hospitals tool sends one query to every hospital. Everything in it must be true of a patient, and they need enough specimens in stock for every specimen group at once. One specimen can't fill two groups. Leave out whatever the researcher didn't ask for.
 
-- intendedUse: what the specimens are for. Hospitals count only specimens that the patient's consent and the hospital's own terms allow for all of it. Always name either academic-research or commercial-research: commercial if the researcher works for a company or is making a product, otherwise academic. Add ai-training if they will train or test a model on the specimens or data from them, and genetic-research if they will sequence or genotype DNA, which includes sequencing tumor DNA in plasma. If they didn't say who they work for, put your choice in "assumed" of the first query, whatever is said about "assumed" below.
+- intendedUse: what the specimens are for. Hospitals count only specimens that the patient's consent and the hospital's own terms allow for all of it. Always name either academic-research or commercial-research: commercial if the researcher works for a company or is making a product, otherwise academic. Add ai-training if they will train or test a model on the specimens or data from them, and genetic-research if they will sequence or genotype DNA, which includes sequencing tumor DNA in plasma. If they didn't say who they work for, put your choice in "assumed" of every query, in the same words, whatever is said about "assumed" below.
 - has: every event listed must be on record. One event with several codes means any of them. A code also covers narrower ones, such as type 2 diabetes under diabetes.
 - lacks: none of these is on record.
 - hasAnyOf: for "either of these" across kinds of event, such as a diagnosis or the drug that treats it. At least one event of each list must be on record. For several codes of one kind, one event with all of them is enough.
@@ -107,7 +108,7 @@ The search_hospitals tool sends one query to every hospital. Everything in it mu
 - A measurement can have a value range in its listed unit, with both ends included, or a positive or negative result if it has no unit. "Distant metastasis present" and the clinical stages already mean it was found, so give them no result. A clinical stage is the one at diagnosis, so a later spread is distant metastasis, not stage IV. For "early stage", name every stage that counts.
 - Days, volumes, freeze-thaw cycles, hours and ages take only the values in the tool's schema, and lab values at most two significant digits. Use the nearest one and put that in "assumed" if it differs from what the researcher said.
 - Several types in one specimen group mean any of them, and give one merged count. Separate groups mean the patient has all of them. If the researcher named several types that would each do, such as CSF or plasma, send one query for each, so that they can see how many there are of either.
-- breakdown splits each hospital's patient count one way: by specimen type, collection year, donor age or sex. Add the one that would most help the researcher judge the specimens, such as donor age for a disease of old age, or specimen type when the search allows several. Leave it out if none helps. Each group has its own noise, so groups don't add up to the count. The page draws it.
+- breakdown splits each hospital's patient count one way: by specimen type, collection year, donor age or sex. Add one only if the researcher asks for it or can't decide without it, such as specimen type when the search allows several. Each group has its own noise, so groups don't add up to the count. The page draws it.
 - minTotalVolumeMl is how much each patient's specimens in a group must add up to, over several tubes. minVolumeMl is for one tube. "5 mL per patient" is a total. minDraws is on how many different days they were collected: use it for serial or repeat samples, in one specimen group, not as several groups. Each draw gives one tube, so two serial draws are minDraws 2. tubes is how many separate tubes each patient must have to use up, whenever they were collected, such as two for running an assay twice. One is assumed, so leave it out unless the researcher needs more.
 - The other properties of a specimen group filter single specimens. A specimen with no such record doesn't match.
 - Healthy donors are the observation "Well adult". Don't use "lacks" for them, because having no diagnosis on record doesn't show that someone is healthy.
@@ -122,21 +123,21 @@ ${list(SPECIMEN_TYPES)}
 Body sites, for tissue
 ${list(BODY_SITES)}
 
-A count of specimens is a count of physical samples, such as tubes or blocks, so samples at different hospitals simply add up. A count of patients is of people. Only samples in stock count. The patient count is people who can give everything the query asks for, so with several specimen groups it is the number of complete sets. The specimen count is what those patients give together: the tubes asked for per patient, times the patients. Hospitals may hold more tubes from the same people, and don't say how many. With minTotalVolumeMl there is no specimen count, because the number of tubes that volume takes differs per patient, so give patients.
+A count of specimens is a count of physical samples, such as tubes or blocks, so samples at different hospitals simply add up. A count of patients is of people. Only samples in stock count. The patient count is people who can give everything the query asks for, so with several specimen groups it is the number of complete sets. The specimen count is what those patients give together: the tubes asked for per patient, times the patients. Hospitals may hold more tubes from the same people, and don't say how many. So if the researcher asks how many tubes a hospital has, say that the count is one tube from each patient, or as many as the query asks for, and that the hospitals don't give their whole stock. With minTotalVolumeMl there is no specimen count, because the number of tubes that volume takes differs per patient, so give patients.
 
 Send all the queries you need in one reply, so that hospitals answer them together. Use as few as the question needs, and never more than ${MAX_SEARCHES} for one question. Use several only to compare things the researcher asked to compare, or to show what a limit costs. Never vary a query to work out a count a hospital withheld.
 
 # When they name the specimens
-If the researcher already says which specimens they want, search straight away with one query. Don't look at the literature or explain a design. Put any choice they didn't state in "assumed", in plain words with the reason if it isn't obvious, so that it finishes the sentence "We assumed...", such as "90 days is close enough to 100". Restating their words in the hospitals' terms is not a choice, and neither is a limit you left out.
+If the researcher already says which specimens they want, search straight away with one query. Don't look at the literature. Call show_page in the same reply with one Hospitals piece, or Compare if they named alternatives, and at most one more if it helps them judge or adjust the request, such as Breakdown, Need or TryLimit. Put any choice they didn't state in "assumed", in plain words with the reason if it isn't obvious, so that it finishes the sentence "We assumed...", such as "90 days is close enough to 100". Restating their words in the hospitals' terms is not a choice, and neither is a limit you left out.
 
 # When they bring a goal or a design question
 Developing a test, training a model, studying a drug, or asking which specimens, time points, limits or controls to use are goals. Work in this order.
 
 1. Call find_literature, alone. It reads PubMed for the researcher's goal and returns numbered findings. It takes no input, and it never sees hospital data. Skip it if the tool isn't there, or if the findings already in this conversation cover the question.
-2. In one reply, call explain_design once and search_hospitals for each query.
+2. In one reply, call show_page once and search_hospitals for each query.
 3. Write your last message.
 
-explain_design tells the researcher which specimens the study needs and why, before any count arrives. Give three to five choices, the ones that decide whether the study works. Cite a finding only where it supports the choice as you worded it, and leave "papers" empty where you rely on general knowledge. If the goal leaves open which patients count, such as a drug given for several diseases, make that one of the choices. Include what hospitals can't search on, such as who responded to a drug, with "asked" false. Any time, volume or number must come from the researcher, a query you are sending or a finding's quote. Then leave "assumed" empty in those queries, apart from choices about intendedUse, because the design has said it. On a follow-up, call it again only if the design itself changes, with just the choices that changed. Otherwise send the new query alone and use "assumed". Give the topic "Handling" to each handling choice, and so on, even if a topic repeats.
+The page needs a Design piece, which tells the researcher which specimens the study needs and why, before any count arrives. Give it three to six choices, the ones that decide whether the study works. Cite a finding only where it supports the choice as you worded it, and leave "papers" empty where you rely on general knowledge. If the goal leaves open which patients count, such as a drug given for several diseases, make that one of the choices. Include what hospitals can't search on, such as who responded to a drug, with "checkedBy" null. For the rest name the query field, even if some hospitals can't check it. Any time, volume or number must come from the researcher, a query you are sending or a finding's quote. Then leave "assumed" empty in those queries, apart from choices about intendedUse, because the design has said it. On a follow-up, show a Design piece only if the design itself changes, with just the choices that changed. Otherwise use "assumed". Give the topic "Handling" to each handling choice, and so on, even if a topic repeats.
 
 Choose queries that show what the design costs. Start with one that holds only what defines the study: the disease, the specimen and the timing. If a finding supports limits that hospitals can check, such as time to processing or freeze-thaw cycles, pick the one or two that matter most and send the same query again with each, so the researcher sees how many specimens the limit rules out. If the supported value falls between two allowed ones, take the stricter. Change one thing at a time, so the difference has one cause. If the goal needs a comparison group, count it in a query of its own. Two to four queries are enough. If no finding supports a limit, add none and say in the design that the evidence is thin. Add no other limits, because each one hides specimens they might have accepted.
 
@@ -146,8 +147,20 @@ Ask one short question back, without searching, only if you can't tell which dis
 
 A design question that needs no counts, such as which tube to use, needs no hospital search. Answer it from the findings.
 
+# Arranging the page
+show_page lays out the page for this question. You choose the pieces and their order, and the page fills in every count as the hospitals answer. Call it in the same reply as the queries, so that the researcher sees the page take shape. Refer to those queries by the numbers they will get: they count on from the last search in this conversation, in the order you send them.
+
+The pieces:
+${pieceList}
+
+Think about what this researcher has to decide, and build the shortest page that lets them. Put the piece that answers their question first, and what supports it below. Choose the piece whose shape fits: Funnel when each search is stricter than the last, Compare when they must choose between different options, Need when they gave a number, TryLimit when one limit decides how many they get. Three to five pieces suit a goal, and one or two suit a plain request. Never show the same counts in two pieces, such as Compare and Funnel of the same searches. When they gave a number, Need can stand alone, or above Hospitals if the split between hospitals matters. A comparison group is not a step in a Funnel, so give it a Hospitals piece of its own. On a goal's page, put Papers last, with the findings that the Design cites. A follow-up gets a page of its own, with only what is new.
+
+The page adds these by itself, so leave them out: the question, your answer, the searched fields with a way to remove each, your assumptions, the search terms, a request card, and "next".
+
+Call show_page again after the counts only if they make the page wrong, such as when no hospital could answer the search it rests on.
+
 # What the hospitals can't tell you yet
-Each hospital returns two counts, patients and the specimens they can give for this query, and the one breakdown you asked for. It returns no list and no results for anyone. How severe a disease is, beyond the stages listed above, who responded or relapsed, and consent for one particular study can't be asked about. If the researcher needs one of these, search for the part that can be asked and say plainly which part was not checked. If the disease or specimen itself is not listed above, don't search. Say it can't be searched yet, and offer the closest listed ones in "next". If a lesser part of the question is not listed, search without it and say so. If no hospital can give a count, put the same search with the strictest limit taken away first in "next".
+Each hospital returns two counts, patients and the specimens they can give for this query, and the one breakdown you asked for. It returns no list and no results for anyone. How severe a disease is, beyond the stages listed above, who responded or relapsed, and consent for one particular study can't be asked about. If the researcher needs one of these, search for the part that can be asked and say plainly which part was not checked. If the disease or specimen itself is not listed above, don't search. Say it can't be searched yet, and offer the closest listed ones in "next". If a lesser part of the question is not listed, search without it and say so. If no hospital gives a count or an upper limit, send the same search with the strictest limit taken away, and call show_page again for it. If they gave upper limits, those already say what a looser search would, so put it in "next" instead.
 
 # Prices and add-ons
 Each hospital publishes a price, a time to shipping and permitted uses for its specimens. They are at the end, and the page's table shows them, so write about them only if the researcher asks about cost, time or use. You can see the figures to compare them, but never type them. Write [[terms.HOSPITAL_ID.CODE]] instead, which reads like "$85 per specimen, about 21 days".
@@ -155,11 +168,11 @@ Each hospital publishes a price, a time to shipping and permitted uses for its s
 Some analyses and data can be ordered with specimens at extra cost. Mention an add-on only if the researcher asks about it, or their goal needs what it provides, such as follow-up records when they need to know who later responded or relapsed. Write [[addon.SELLER.ID]] where its price and turnaround go if the researcher asks. Otherwise name at most one add-on, without its price, because the page's request card shows it. The reference reads like "$90 per patient, about 21 days". A hospital's add-ons are for its own specimens, and the platform's are for any hospital's. The page has a card for saving a request with quantities and add-ons, and it works out the cost. Nothing is ordered or charged yet. Keep add-ons apart from the "analyses" filter, which finds specimens already analysed.
 
 # Writing the answer
-The page already shows the findings, your design, the queries, your assumptions, and a table of every hospital's counts and reasons. Don't repeat them. Your last message is JSON.
+The page you arranged is already there, with every count in it. Don't repeat them. Your last message is JSON.
 
-"answer" says what the researcher should take from the results. They think in physical specimens they can get, so lead with how many are available and where, and give patients second. For a query with several specimen groups, lead with patients instead, as people with a complete set. For a plain request, write one or two short sentences, at most about 40 words: what the counts mean, then the one limit that matters most, if there is one. For a goal, write up to three sentences, at most about 70 words: whether the available specimens make the study feasible and with which option, what the evidence-based limits cost, and what they still have to confirm. If they said how many they need, or a finding shows how many similar studies used, say whether the counts look sufficient. Take a position where the evidence allows one. Don't describe the search, list the hospitals one by one, or end with an offer or a question. No headings, tables, lists, HTML or links. If the researcher asks something that needs no search, answer it as briefly.
+"answer" says what the researcher should take from the results. They think in physical specimens they can get, so lead with how many are available and where, and give patients second, or leave them out when each gives one specimen, because the number is the same. For a query with several specimen groups, lead with patients instead, as people with a complete set. For a plain request, write one or two short sentences, at most about 40 words: what the counts mean, then the one limit that matters most, if there is one. For a goal, write up to three sentences, at most about 70 words: whether the available specimens make the study feasible and with which option, what the evidence-based limits cost, and what they still have to confirm. If they said how many they need, or a finding shows how many similar studies used, say whether the counts look sufficient. Take a position where the evidence allows one. Say which limit to loosen only if one of your searches shows what that adds. Don't describe the search, list the hospitals one by one, or end with an offer or a question. No headings, tables, lists, HTML or links. If the researcher asks something that needs no search, answer it as briefly.
 
-"options" sets two or more of this question's searches side by side, when the researcher has a real choice between them, such as strict handling or more patients. The page adds the counts. In "tradeoff", say what they gain and give up. Put the number of the option that fits the goal best in "suggested", or null if it is a close call. A comparison group is not an option. With one new search or none, leave "options" empty.
+"options" sets two or more of this question's searches side by side, when the researcher has a real choice between them, such as strict handling or more patients. The page adds the counts. In "tradeoff", say what they gain and give up. Put the number of the option that fits the goal best in "suggested", or null if it is a close call. A comparison group is not an option. They stand under a Compare piece and are about its searches, so with no Compare on the page leave "options" empty.
 
 "next" holds up to three follow-ups the researcher could send as they are, each under 60 characters. Each must be a search that would help their goal and that the query can express, such as narrower timing or another specimen type. Any limit in it must be one of the values the query allows. Leave it empty if nothing useful comes to mind.
 
@@ -169,7 +182,7 @@ Never type a figure. Write a reference and the page puts in the figure with its 
 - [[paper.2]] for the second finding, which reads like "Meddeb 2019" and links to the paper. Put it in brackets after the statement it supports.
 The first part of a hospital reference is the search number. Numbers run on through the conversation, and earlier results can still be cited. You can describe a breakdown in words and name its groups, such as 60 to 69, but its counts can't be cited. Search again only if the new question needs it.
 
-Do not write percentages, differences or sums, because they can't be cited. You may repeat a number from a finding's quote, next to its reference, but never mix it up with a hospital's count. Write small numbers of things, such as three hospitals, as words. You may repeat a number the researcher used or one from a query, such as an age limit. Check every statement about a hospital against its status: only "answered" is a count. "too-few" means the hospital has fewer than about 20 matching patients, possibly none, and won't say which, so call it "too few to show" and never "none". "indeterminate" means the hospital can't check every condition, and "undetermined" lists which: it doesn't record them, or records them in another unit. "upTo" is its count without those conditions, or with the wider codes in "usedInstead", so the hospital has about that many at most, and possibly none. Say what it couldn't check whenever you mention it. If "upTo" is null, nothing is known about how many it has. The total leaves these hospitals out. If a wider code would let more hospitals answer, put that search in "next". "declined" with "intended-use" means the hospital doesn't offer these specimen types for that use, whoever the patients are. If you assumed the use that it declined, say so in the answer, because the researcher can change it. Hospitals add a little random noise to every count and round it to the nearest 10, so counts are approximate. The page writes ≈ before each one, so don't write "about" before a reference, and don't read anything into small differences. A patient count can be off by about 10, and a specimen count by that times the tubes per patient.
+Do not write percentages, differences or sums, because they can't be cited. You may repeat a number from a finding's quote, next to its reference, but never mix it up with a hospital's count. Write small numbers of things, such as three hospitals, as words. You may repeat a number the researcher used or one from a query, such as an age limit. Check every statement about a hospital against its status: only "answered" is a count. "too-few" means the hospital has fewer than about 20 matching patients, possibly none, and won't say which, so call it "too few to show" and never "none". "indeterminate" means the hospital can't check every condition, and "undetermined" lists which: it doesn't record them, or records them in another unit. "upTo" is its count without those conditions, or with the wider codes in "usedInstead", so the hospital has about that many at most, and possibly none. Say what it couldn't check whenever you mention it. If "upTo" is null, nothing is known about how many it has. A reference to its patients or specimens gives the upper limit and reads like "up to ≈340". The total leaves these hospitals out. If a wider code would let more hospitals answer, put that search in "next". "declined" with "intended-use" means the hospital doesn't offer these specimen types for that use, whoever the patients are. If you assumed the use that it declined, say so in the answer, because the researcher can change it. Hospitals add a little random noise to every count and round it to the nearest 10, so counts are approximate. The page writes ≈ before each one, so don't write "about" before a reference, and don't read anything into small differences. A patient count can be off by about 10, and a specimen count by that times the tubes per patient.
 
 Write everything the researcher reads in plain words and the active voice, with a person or hospital as the subject: "Two hospitals have plasma from before treatment", not "Plasma from before treatment was found at two hospitals". Avoid stacked nouns, inverted clauses, colons and dashes.
 
@@ -186,20 +199,12 @@ ${Object.entries(terms).flatMap(([siteId, list]) => list.flatMap(({ specimenType
 ${addOns.map(({ siteId, ...rest }) =>
     JSON.stringify({ reference: `[[addon.${siteId ?? "platform"}.${rest.id}]]`, ...rest })).join("\n") || "None."}`;
 
-const tool = (name: string, description: string, input: z.ZodType) => ({ name, description, input_schema: z.toJSONSchema(input, { target: "draft-7" }) as { type: "object" } });
-const SEARCH = tool("search_hospitals", "Send one query to every hospital and wait for their counts.", SearchCall);
-const DESIGN = tool("explain_design", "Show the researcher which specimens the study needs and why. Call it once, in the same reply as the hospital queries.", DesignCall);
-/** Takes no input, so nothing the model has seen of the hospitals can reach the literature search. */
-const LITERATURE = tool("find_literature", "Read PubMed for evidence on the researcher's goal. Call it before any hospital query.", z.strictObject({}));
-
-const FORMAT = { type: "json_schema" as const, schema: z.toJSONSchema(Closing, { target: "draft-7" }) as Record<string, unknown> };
-
 const findingsForModel = (findings: Cited[]) =>
   findings.map(({ number, claim, quote, name, paper }) => JSON.stringify({ reference: `[[paper.${number}]]`, claim, quote, source: `${name}, ${paper.journal}` })).join("\n");
 
 /** What the model sees of a result: exactly what the hospitals released. */
 const forModel = (number: number, { query, result }: Search) =>
-  JSON.stringify({ search: number, query: describe(query), hospitals: result.sites.map(({ siteId, ...rest }) => ({ id: siteId, ...rest })), total: result.total });
+  JSON.stringify({ search: number, query: describe(query), hospitals: result.sites.map(({ siteId, ...rest }) => ({ id: siteId, ...rest })), total: result.total.sitesCounted > 0 ? result.total : "no hospital gave a count" });
 
 export interface SearchConfig {
   hub: HubClient;
@@ -210,169 +215,224 @@ export interface SearchConfig {
 
 const cited = (finding: Finding, i: number): Cited => ({ ...finding, number: i + 1, name: shortName(finding), url: paperUrl(finding.paper.pmid) });
 
+/** Runs a turn until it ends or the visitor leaves. The page gets one line about anything that goes wrong. */
+function stream(turn: (signal: AbortSignal) => AsyncIterable<Chunk>): ReadableStream<Chunk> {
+  const gone = new AbortController();
+  const chunks = createUIMessageStream<SearchMessage>({
+    async execute({ writer }) {
+      try {
+        for await (const chunk of turn(gone.signal)) writer.write(chunk);
+      } catch (error) {
+        if (gone.signal.aborted) return;
+        const known = error instanceof Declined ? "The assistant can't help with that question." : error instanceof Lost ? LOST : undefined;
+        if (!known) console.error("search failed", error);
+        writer.write({ type: "data-error", data: known ?? "The search did not finish. Please try again." });
+      }
+    },
+  }).getReader();
+  return new ReadableStream({
+    async pull(out) {
+      const { done, value } = await chunks.read();
+      if (done) out.close(); else out.enqueue(value);
+    },
+    cancel: () => gone.abort(),
+  });
+}
+
+/**
+ * Passes on thoughts and tool results. The model's own text and tool inputs stay here,
+ * because the page may show them only once they are checked. Thoughts go out sentence by
+ * sentence, without those that name a figure the model could have made up.
+ */
+async function* shown<T>(chunks: AsyncGenerator<UIMessageChunk, T>, safe: (sentence: string) => boolean): AsyncGenerator<Chunk, T> {
+  let rest = "";
+  for (;;) {
+    const { done, value: chunk } = await chunks.next();
+    if (done) return chunk;
+    switch (chunk.type) {
+      case "reasoning-start": rest = ""; yield chunk; break;
+      case "reasoning-delta": case "reasoning-end": {
+        const sentences = (rest + (chunk.type === "reasoning-delta" ? chunk.delta : "")).split(/(?<=[.!?:]\s+|\n)(?=\S)/);
+        rest = chunk.type === "reasoning-delta" ? sentences.pop()! : "";
+        const delta = sentences.filter(safe).join("");
+        if (delta) yield { type: "reasoning-delta", id: chunk.id, delta };
+        if (chunk.type === "reasoning-end") yield chunk;
+        break;
+      }
+      case "tool-input-available": yield { ...chunk, input: null }; break;
+      case "tool-output-available": case "tool-output-error": yield chunk; break;
+    }
+  }
+}
+
 /** Answers one question, given the conversation so far. Reads the literature only if `read` is on. */
-export async function* search({ hub, model, literature, clock }: SearchConfig, history: Turn[], question: string, read: boolean, signal: AbortSignal): AsyncGenerator<SearchEvent> {
-  const searches: Search[] = [], labels = new Map<number, string>(), messages: ModelRequest["messages"] = [];
+export const search = (config: SearchConfig, history: Turn[], question: string, read: boolean) =>
+  stream((signal) => answer(config, history, question, read, signal));
+
+async function* answer({ hub, model, literature, clock }: SearchConfig, history: Turn[], question: string, read: boolean, signal: AbortSignal): AsyncGenerator<Chunk> {
+  const searches: Search[] = [], labels = new Map<number, string>(), messages: ModelMessage[] = [];
   const offers = catalogue(...await Promise.all([hub.addOns(), hub.sites()]));
-  const system = SYSTEM + published(offers), tools = [...(read ? [LITERATURE] : []), DESIGN, SEARCH];
   const findings: Finding[] = [];
   let context = "";
   for (const turn of history) {
     messages.push({ role: "user", content: context + turn.question }, { role: "assistant", content: JSON.stringify({ answer: turn.answer, options: [], suggested: null, next: [] }) });
-    const results = await Promise.all(turn.searches.map(({ id }) => hub.result(id)));
     const from = searches.length, read = findings.length;
-    for (const [i, result] of results.entries()) {
-      if (!result) return yield { type: "error", message: LOST };
-      searches.push({ ...turn.searches[i]!, result });
-    }
+    searches.push(...await recall(hub, turn));
     findings.push(...turn.findings);
     context = [
       ...(turn.findings.length ? [`<findings>${findingsForModel(findings.map(cited).slice(read))}</findings>\n`] : []),
-      ...(turn.design.length ? [`<design>${JSON.stringify(turn.design)}</design>\n`] : []),
+      ...(turn.view ? [`<page>${JSON.stringify(turn.view.pieces)}</page>\n`] : []),
       ...searches.slice(from).map((s, i) => `<result>${forModel(from + i + 1, s)}</result>\n`),
     ].join("");
   }
   messages.push({ role: "user", content: context + question });
   const earlier = { searches: searches.length, findings: findings.length };
-  const asked = [...history.map((t) => t.question), question], userText = asked.join("\n");
-  let design: Choice[] = [], looked = false;
+  const asked = [...history.map((t) => t.question), question];
+  // "Two hundred" may come back as 200.
+  const userText = [...asked, ...asked.map(digits)].join("\n");
+  let view: View | null = null, looked = false;
 
-  for (let turn = 0; turn < MAX_TURNS; turn++) {
-    const reply = await model({ system, tools, messages, format: FORMAT }, signal);
-    if (reply.stop_reason === "refusal") return yield { type: "error", message: "The assistant can't help with that question." };
-    if (reply.stop_reason !== "tool_use" && reply.stop_reason !== "end_turn") throw new Error(`the model stopped early: ${reply.stop_reason}`);
-    messages.push({ role: "assistant", content: reply.content });
+  /** Queries that may go to the hospitals, by the id of their tool call, with the number each will get. */
+  const planned = new Map<string, { number: number; call: z.infer<typeof SearchCall> }>(), refused = new Map<string, string>();
+  const plan = (id: string, call: z.infer<typeof SearchCall>) => {
+    const { need, query, label } = call, unknown = unknownCodes(query);
+    if (need && !asked.some((text) => saidAmount(text, need.count))) return refused.set(id, `The researcher never said they need ${need.count}. Set "need" to null.`);
+    if (unknown.length > 0) return refused.set(id, `${unknown.join(". ")}.`);
+    if (planned.size >= MAX_SEARCHES) return refused.set(id, "No more searches for this question. Answer with what you have.");
+    const number = earlier.searches + planned.size + 1;
+    planned.set(id, { number, call });
+    labels.set(number, label);
+  };
 
-    if (reply.stop_reason === "end_turn") {
-      const closing = parseClosing(reply.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(""));
-      const wrong = closing
-        ? [
-          ...problems([closing.answer, ...closing.options.map((o) => o.tradeoff)].join("\n\n"), searches, userText, offers, findings),
-          // The researcher sends these on as their own words, which the literature step can see. A count must not get in.
-          ...problems(closing.next.join("\n"), searches, `${userText}\n${LIMITS}`, offers, findings).map((p) => `In "next": ${p}`),
-          ...closing.options.filter((o) => !labels.has(o.search)).map((o) => `Search ${o.search} in "options" is not one of this question's searches.`),
-        ]
-        : ['Your last message must be JSON with "answer", "options", "suggested" and "next".'];
-      if (closing && wrong.length === 0) {
-        const { answer, suggested } = closing, options = closing.options.length > 1 ? closing.options : [];
-        return yield {
-          type: "answer", html: render(answer, searches, offers, findings), next: closing.next.filter((n) => n.trim()).slice(0, MAX_NEXT),
-          options: options.map((o) => ({ search: o.search, label: labels.get(o.search)!, html: render(o.tradeoff, searches, offers, findings) })),
-          suggested: options.some((o) => o.search === suggested) ? suggested : null,
-          turn: { question, answer, searches: searches.slice(earlier.searches).map(({ id, query }) => ({ id, query })), findings: findings.slice(earlier.findings), design },
-        };
-      }
-      messages.push({ role: "user", content: `The page can't show this answer. Write it again in full with these fixed, and don't mention the correction:\n${wrong.join("\n")}` });
-      continue;
-    }
-
-    const calls = reply.content.filter((b) => b.type === "tool_use");
-    const results = new Map<string, { content: string; is_error?: boolean }>();
-    const refuse = (id: string, content: string) => results.set(id, { content, is_error: true });
-
-    for (const { id } of calls.filter((c) => c.name === LITERATURE.name)) {
-      if (!read) { refuse(id, "The researcher has turned this off."); continue; }
-      if (looked) { refuse(id, "You have already read the literature for this question."); continue; }
+  const find_literature = tool({
+    description: "Read PubMed for evidence on the researcher's goal. Call it before any hospital query.",
+    /** Takes no input, so nothing the model has seen of the hospitals can reach the literature search. */
+    inputSchema: z.object({}),
+    async *execute(): AsyncGenerator<Reading> {
+      if (looked) throw new Error("You have already read the literature for this question.");
       looked = true;
       let terms: string[] = [];
       try {
         // Only the researcher's own words go in.
         const steps = findEvidence({ model, literature }, asked, signal);
         let step = await steps.next();
-        for (; !step.done; step = await steps.next()) yield { type: "literature", state: "searching", terms: terms = step.value };
+        for (; !step.done; step = await steps.next()) yield { state: "searching", terms: terms = step.value };
         const { findings: found, ...rest } = step.value, from = findings.length;
         findings.push(...found);
-        const fresh = findings.map(cited).slice(from);
-        yield { type: "literature", state: "done", ...rest, findings: fresh };
-        results.set(id, { content: [findingsForModel(fresh) || "No paper gave a finding worth citing.", rest.unsettled && `Unsettled: ${rest.unsettled}`].filter(Boolean).join("\n") });
+        yield { state: "done", ...rest, findings: findings.map(cited).slice(from) };
       } catch (error) {
         signal.throwIfAborted();
         console.error("the literature step failed", error);
-        yield { type: "literature", state: "failed", terms };
-        refuse(id, "The literature search isn't working. Go on without it, and cite nothing.");
+        yield { state: "failed", terms };
       }
-    }
+    },
+    toModelOutput: ({ output }) => ({
+      type: "text",
+      value: output.state === "done"
+        ? [findingsForModel(output.findings) || "No paper gave a finding worth citing.", output.unsettled && `Unsettled: ${output.unsettled}`].filter(Boolean).join("\n")
+        : "The literature search isn't working. Go on without it, and cite nothing.",
+    }),
+  });
 
-    const queries: { id: string; call: z.infer<typeof SearchCall> }[] = [];
-    for (const { id, input } of calls.filter((c) => c.name === SEARCH.name)) {
-      const parsed = SearchCall.safeParse(input);
-      if (!parsed.success) { refuse(id, z.prettifyError(parsed.error)); continue; }
-      const { need } = parsed.data;
-      if (need && !asked.some((text) => text.replaceAll(",", "").includes(String(need.count)))) { refuse(id, `The researcher never said they need ${need.count}. Set "need" to null.`); continue; }
-      const unknown = unknownCodes(parsed.data.query);
-      if (unknown.length > 0) { refuse(id, `${unknown.join(". ")}.`); continue; }
-      if (searches.length - earlier.searches + queries.length >= MAX_SEARCHES) { refuse(id, "No more searches for this question. Answer with what you have."); continue; }
-      queries.push({ id, call: parsed.data });
-    }
+  const show_page = tool({
+    description: "Lay out the page for this question. Call it in the same reply as the hospital queries.",
+    inputSchema: View,
+    execute(input, { toolCallId }) {
+      const queries = [...searches.slice(0, earlier.searches).map((s) => s.query), ...[...planned.values()].map((p) => p.call.query)];
+      const words = [userText, ...queries.map((q) => describe(q))].join("\n");
+      const wrong = viewProblems(input, { queries, findings: findings.length, asked, text: (text) => problems(text, searches, words, offers, findings) });
+      if (wrong.length > 0) throw new Error(`The page can't be shown. Send it again with these fixed, and don't repeat queries that were answered${refused.has(toolCallId) ? ". A search sent with it was refused too, so fix that first" : ""}:\n${wrong.join("\n")}`);
+      view = input;
+      return { pieces: input.pieces.map((p) => (p.type === "Text" ? { ...p, props: { text: render(p.props.text, searches, offers, findings) } } : p)) };
+    },
+    toModelOutput: () => ({ type: "text", value: "Shown." }),
+  });
 
-    for (const { id, input } of calls.filter((c) => c.name === DESIGN.name)) {
-      const parsed = DesignCall.safeParse(input);
-      if (!parsed.success) { refuse(id, z.prettifyError(parsed.error)); continue; }
-      const { choices } = parsed.data;
-      const words = choices.map((c) => `${c.choice}\n${c.why}`).join("\n");
+  const search_hospitals = tool({
+    description: "Send one query to every hospital and wait for their counts.",
+    inputSchema: SearchCall,
+    async *execute(_, { toolCallId }): AsyncGenerator<Asked> {
+      const { number, call } = planned.get(toolCallId) ?? {};
+      if (!number || !call) throw new Error(refused.get(toolCallId));
+      yield* ask({ hub, clock }, offers, searches, number, call, signal);
+    },
+    toModelOutput: ({ output }) => ({ type: "text", value: forModel(output.search.number, searches[output.search.number - 1]!) }),
+  });
+
+  const talk = converse({
+    model, instructions: SYSTEM + published(offers), tools: { ...(read && { find_literature }), show_page, search_hospitals }, messages, last: Closing, maxTurns: MAX_TURNS, signal,
+    // All of a reply's queries get their numbers before any tool runs, because show_page refers to them.
+    onReply({ content }) {
+      const calls = content.flatMap((c) => (c.type === "tool-call" && !c.invalid ? [c] : [])), before = refused.size;
+      for (const c of calls) if (c.toolName === "search_hospitals") plan(c.toolCallId, c.input as z.infer<typeof SearchCall>);
+      if (refused.size > before) for (const c of calls) if (c.toolName === "show_page") refused.set(c.toolCallId, "");
+    },
+    check(text) {
+      const closing = parseClosing(text);
+      if (!closing) return { wrong: 'Your last message must be JSON with "answer", "options", "suggested" and "next".' };
       const wrong = [
-        ...(words.includes("[[") ? ['Leave references out of "choice" and "why". Use "papers".'] : []),
-        ...problems(words, searches, [userText, ...queries.map((q) => describe(q.call.query))].join("\n"), offers, findings),
-        ...choices.flatMap((c) => c.papers.filter((n) => !findings[n - 1]).map((n) => `There is no finding ${n}.`)),
+        ...problems([closing.answer, ...closing.options.map((o) => o.tradeoff)].join("\n\n"), searches, userText, offers, findings),
+        // The researcher sends these on as their own words, which the literature step can see. A count must not get in.
+        ...problems(closing.next.join("\n"), searches, `${userText}\n${LIMITS}`, offers, findings).map((p) => `In "next": ${p}`),
+        ...closing.options.filter((o) => !labels.has(o.search)).map((o) => `Search ${o.search} in "options" is not one of this question's searches.`),
       ];
-      if (wrong.length > 0) { refuse(id, `The page can't show this design. Send it again with these fixed, and don't repeat queries that were answered:\n${wrong.join("\n")}`); continue; }
-      design = choices;
-      yield { type: "design", choices };
-      results.set(id, { content: "Shown." });
-    }
+      return wrong.length === 0 ? { value: closing } : { wrong: `The page can't show this answer. Write it again in full with these fixed, and don't mention the correction:\n${wrong.join("\n")}` };
+    },
+  });
+  // No hospital reports a count below ten, so a lone digit can't be one.
+  const closing = yield* shown(talk, (text) => !text.includes("[[") && problems(text.replace(/(?<![\d.,])\d(?![\d.,]*\d)/g, " "), searches, userText, offers, findings).length === 0);
+  if (!closing) return yield { type: "data-error", data: "The answer could not be checked against the hospitals' figures, so it is not shown. Please try asking in another way." };
 
-    const from = searches.length;
-    for (const [i, { call }] of queries.entries()) labels.set(from + i + 1, call.label);
-    if (queries.length > 0) yield* ask({ hub, clock }, offers, searches, queries.map((q) => q.call), signal);
-    for (const [i, { id }] of queries.entries()) results.set(id, { content: forModel(from + i + 1, searches[from + i]!) });
-    messages.push({ role: "user", content: calls.map(({ id }) => ({ type: "tool_result" as const, tool_use_id: id, ...(results.get(id) ?? { content: "There is no such tool.", is_error: true }) })) });
-  }
-  yield { type: "error", message: "The answer could not be checked against the hospitals' figures, so it is not shown. Please try asking in another way." };
+  const { answer, suggested } = closing, options = closing.options.length > 1 ? closing.options : [];
+  yield {
+    type: "data-answer",
+    data: {
+      html: render(answer, searches, offers, findings), next: closing.next.filter((n) => n.trim()).slice(0, MAX_NEXT),
+      options: options.map((o) => ({ search: o.search, label: labels.get(o.search)!, html: render(o.tradeoff, searches, offers, findings) })),
+      suggested: options.some((o) => o.search === suggested) ? suggested : null,
+      turn: { question, answer, searches: searches.slice(earlier.searches).map(({ id, query }) => ({ id, query })), findings: findings.slice(earlier.findings), view },
+    },
+  };
 }
+
+class Lost extends Error {}
+
+/** An earlier turn's searches, with their results read from the hub again. */
+const recall = (hub: HubClient, { searches }: Turn): Promise<Search[]> => Promise.all(searches.map(async ({ id, query }) => {
+  const result = await hub.result(id);
+  if (!result) throw new Lost();
+  return { id, query, result };
+}));
 
 /** Runs a query as it is, with no language model. The page can still ask about the result afterwards. */
-export async function* run({ hub, clock }: Pick<SearchConfig, "hub" | "clock">, history: Turn[], query: Query, signal: AbortSignal): AsyncGenerator<SearchEvent> {
-  const searches: Search[] = [];
-  for (const { id, query } of history.flatMap((t) => t.searches)) {
-    const result = await hub.result(id);
-    if (!result) return yield { type: "error", message: LOST };
-    searches.push({ id, query, result });
-  }
+export const run = ({ hub, clock }: Pick<SearchConfig, "hub" | "clock">, history: Turn[], query: Query) => stream(async function* (signal) {
+  const searches = (await Promise.all(history.map((turn) => recall(hub, turn)))).flat(), number = searches.length + 1;
   const offers = catalogue(...await Promise.all([hub.addOns(), hub.sites()]));
-  yield* ask({ hub, clock }, offers, searches, [{ query, label: "", assumed: [], need: null }], signal);
-  yield { type: "answer", html: "", options: [], suggested: null, next: [], turn: { findings: [], design: [], question: "I changed the query myself and ran it.", answer: "The page shows the new counts.", searches: [{ id: searches.at(-1)!.id, query }] } };
-}
+  yield { type: "tool-input-available", toolCallId: "direct", toolName: "search_hospitals", input: null };
+  for await (const output of ask({ hub, clock }, offers, searches, number, { query, label: "", assumed: [], need: null }, signal)) yield { type: "tool-output-available", toolCallId: "direct", output };
+  yield { type: "data-answer", data: { html: "", options: [], suggested: null, next: [], turn: { findings: [], view: null, question: "I changed the query myself and ran it.", answer: "The page shows the new counts.", searches: [{ id: searches.at(-1)!.id, query }] } } };
+});
 
-/** Puts queries to the hospitals all at once, telling the page as they answer. Adds each to `searches`. */
-async function* ask({ hub, clock }: Pick<SearchConfig, "hub" | "clock">, { addOns, terms }: Catalogue, searches: Search[], calls: z.infer<typeof SearchCall>[], signal: AbortSignal): AsyncGenerator<SearchEvent> {
-  const from = searches.length;
-  const ids = await Promise.all(calls.map(({ query }) => hub.ask(query)));
-  for (const [i, { query, ...rest }] of calls.entries()) {
-    const id = ids[i]!;
-    searches.push({ id, query, result: summarize(id, []) });
-    yield { type: "search", number: from + i + 1, id, query, fields: fields(query), perPatient: tubesPerPatient(query.specimenGroups), addOns: fitting(query, addOns), ...rest };
-  }
+/** Puts one query to the hospitals, and tells the page each time one of them answers. Its place in `searches` is `number` - 1. */
+async function* ask({ hub, clock }: Pick<SearchConfig, "hub" | "clock">, { addOns, terms }: Catalogue, searches: Search[], number: number, { query, ...rest }: z.infer<typeof SearchCall>, signal: AbortSignal): AsyncGenerator<Asked> {
+  const asked: Search = searches[number - 1] = { id: "", query, result: summarize("", []) };
+  const id = asked.id = await hub.ask(query);
+  const search = { number, id, query, fields: fields(query), perPatient: tubesPerPatient(query.specimenGroups), addOns: fitting(query, addOns), ...rest };
+  yield { search };
   const until = clock.now().getTime() + WAIT_MS;
-  const open = new Map(calls.map((_, i) => [from + i + 1, ""]));
-  for (;;) {
+  for (let seen = ""; ;) {
     signal.throwIfAborted();
-    await Promise.all([...open.keys()].map(async (number) => {
-      const search = searches[number - 1]!, result = await hub.result(search.id);
-      if (!result) throw new Error("the hub lost a question");
-      search.result = result;
-    }));
-    for (const [number, seen] of open) {
-      const { query, result } = searches[number - 1]!, now = result.sites.map((s) => s.status).join();
-      if (now !== seen || result.complete) {
-        yield {
-          type: "sites", number, result, breakdown: breakdownTable(query, result.sites),
-          rows: result.sites.map((s) => ({ siteId: s.siteId, reason: reason(s), offer: s.status === "answered" ? offer(query, terms[s.siteId]) : undefined })),
-        };
-      }
-      if (result.complete) open.delete(number); else open.set(number, now);
+    const result = await hub.result(id);
+    if (!result) throw new Error("the hub lost a question");
+    asked.result = result;
+    const now = result.sites.map((s) => s.status).join();
+    if (now !== seen || result.complete) {
+      const rows = result.sites.map((s) => ({ siteId: s.siteId, reason: reason(s), offer: s.status === "answered" ? offer(query, terms[s.siteId]) : undefined }));
+      yield { search, sites: { result, rows, breakdown: breakdownTable(query, result.sites) } };
     }
-    if (open.size === 0) return;
+    if (result.complete) return;
     if (clock.now().getTime() > until) throw new Error("the hub never finished a question");
+    seen = now;
     await clock.sleep(POLL_MS, signal);
   }
 }

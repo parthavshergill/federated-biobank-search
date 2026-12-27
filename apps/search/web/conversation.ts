@@ -1,28 +1,27 @@
+import { useChat } from "@ai-sdk/react";
 import type { Query } from "@fbs/contracts";
-import { useRef, useState } from "react";
-import type { SearchEvent, Turn } from "../src/agent.ts";
-
-type Of<T extends SearchEvent["type"]> = Extract<SearchEvent, { type: T }>;
+import { DefaultChatTransport } from "ai/ui";
+import type { View } from "../src/view.ts";
+import type { Answer, Asked as Sent, Reading, SearchMessage, Turn } from "../src/agent.ts";
 
 /** One query to the hospitals and what they said. */
-export interface Asked {
-  search: Of<"search">;
-  /** Missing until the first hospital has been heard from. */
-  sites?: Of<"sites">;
+export interface Asked extends Sent {
   /** What the researcher changed, if they and not the assistant sent it. */
   change?: string;
 }
 
 /** A question and everything that came back for it. */
 export interface Entry {
-  key: number;
+  key: string;
   title: string;
   /** Written by the researcher as a query, so there is no assistant to wait for. */
   direct: boolean;
-  literature?: Of<"literature">;
-  design?: Of<"design">;
+  /** The assistant's thoughts and tool calls, in the order they came. */
+  steps: SearchMessage["parts"];
+  literature?: Reading;
+  view?: View;
   asked: Asked[];
-  answer?: Of<"answer">;
+  answer?: Answer;
   error?: string;
   /** A change that is being asked now, or that failed. */
   changing?: { text: string; error?: string };
@@ -30,81 +29,70 @@ export interface Entry {
 
 const MAX_TURNS = 10, MAX_SEARCHES = 20;
 
-async function* read(body: object): AsyncGenerator<SearchEvent> {
-  const res = await fetch("/api/search", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  if (!res.ok || !res.body) {
-    const said = (await res.json().catch(() => ({}))) as { error?: string };
-    return yield { type: "error", message: said.error ?? "The search didn't start. Please try again." };
-  }
-  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-  for (let rest = ""; ;) {
-    const { done, value } = await reader.read();
-    if (done) return;
-    const lines = (rest + value).split("\n");
-    rest = lines.pop()!;
-    for (const line of lines) yield JSON.parse(line) as SearchEvent;
-  }
+/** What the server said when it refused a question, if that is why it failed. */
+function said(error: Error | undefined): string {
+  try { return (JSON.parse(error!.message) as { error: string }).error; } catch { return "We lost the connection. Please try again."; }
 }
 
-function add(entry: Entry, event: SearchEvent, change?: string): Entry {
-  switch (event.type) {
-    case "literature": return { ...entry, literature: event };
-    case "design": return { ...entry, design: event };
-    case "search": return { ...entry, asked: [...entry.asked, { search: event, ...(change && { change }) }] };
-    case "sites": return { ...entry, asked: entry.asked.map((a) => (a.search.number === event.number ? { ...a, sites: event } : a)) };
-    // A changed query brings no answer of its own, so the one there stays.
-    case "answer": return change ? entry : { ...entry, answer: event };
-    case "error": return change ? { ...entry, changing: { text: change, error: event.message } } : { ...entry, error: event.message };
+/** The page's entries. A changed query joins the question it came from. */
+function entriesOf(messages: SearchMessage[], busy: boolean, failure: Error | undefined): Entry[] {
+  const entries: Entry[] = [];
+  for (const [i, { id, role, parts, metadata }] of messages.entries()) {
+    if (role !== "user") continue;
+    const reply = messages[i + 1]?.role === "assistant" ? messages[i + 1]!.parts : [], last = i >= messages.length - 2;
+    const asked: Asked[] = [], got: Partial<Entry> = {};
+    for (const part of reply) {
+      if (part.type === "data-answer") got.answer = part.data;
+      if (part.type === "data-error") got.error = part.data;
+      if (!("output" in part) || !part.output) continue;
+      if (part.type === "tool-find_literature") got.literature = part.output;
+      if (part.type === "tool-show_page") got.view = part.output;
+      if (part.type === "tool-search_hospitals") asked.push(part.output);
+    }
+    if (!got.answer && !(busy && last)) got.error ??= said(last ? failure : undefined);
+    const { change, query } = metadata ?? {};
+    if (!change) {
+      entries.push({ key: id, title: parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join(""), direct: query !== undefined, steps: reply, asked, ...got });
+      continue;
+    }
+    const entry = entries.find((e) => e.key === change.of)!;
+    entry.asked.push(...asked.map((a) => ({ ...a, change: change.text })));
+    entry.changing = got.answer ? undefined : { text: change.text, error: got.error };
   }
+  return entries;
 }
+
+/** What the server needs to go on: every finished turn, with changed queries counted to the turn before them. */
+function historyOf(messages: SearchMessage[]): Turn[] {
+  const turns: Turn[] = [];
+  for (const [i, { parts }] of messages.entries()) {
+    const turn = parts.find((p) => p.type === "data-answer")?.data.turn, last = turns.at(-1);
+    if (!turn) continue;
+    if (messages[i - 1]?.metadata?.change && last && last.searches.length < MAX_SEARCHES) turns[turns.length - 1] = { ...last, searches: [...last.searches, ...turn.searches] };
+    else turns.push(turn);
+  }
+  return turns;
+}
+
+const transport = new DefaultChatTransport<SearchMessage>({
+  api: "/api/search",
+  prepareSendMessagesRequest({ messages }) {
+    const { parts, metadata } = messages.at(-1)!, history = historyOf(messages);
+    const question = parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("");
+    return { body: metadata?.query ? { query: metadata.query, history } : { question, literature: metadata?.literature, history } };
+  },
+});
 
 /** The conversation, and the ways to add to it. */
 export function useConversation() {
-  const [entries, setEntries] = useState<Entry[]>([]);
-  const [busy, setBusy] = useState(false);
-  const history = useRef<Turn[]>([]), keys = useRef(0), running = useRef(false);
-
-  async function follow(key: number, body: object, change?: string): Promise<boolean> {
-    if (running.current) return false;
-    running.current = true;
-    setBusy(true);
-    const update = (step: (entry: Entry) => Entry) => setEntries((all) => all.map((e) => (e.key === key ? step(e) : e)));
-    let turn: Turn | undefined, ended = false;
-    try {
-      for await (const event of read({ ...body, history: history.current })) {
-        update((entry) => add(entry, event, change));
-        if (event.type === "answer") turn = event.turn;
-        ended ||= event.type === "answer" || event.type === "error";
-      }
-    } catch (error) { console.error(error); }
-    if (!ended) update((entry) => add(entry, { type: "error", message: "We lost the connection. Please try again." }, change));
-    if (turn) {
-      // A changed query joins the question it came from, so the assistant can still refer to it.
-      const last = history.current.at(-1);
-      if (change && last && last.searches.length < MAX_SEARCHES) last.searches.push(...turn.searches);
-      else history.current.push(turn);
-      if (change) update(({ changing: _, ...entry }) => entry);
-    }
-    running.current = false;
-    setBusy(false);
-    return turn !== undefined;
-  }
-
-  const start = (title: string, body: object, direct: boolean) => {
-    const key = ++keys.current;
-    if (!running.current) setEntries((all) => [...all, { key, title, direct, asked: [] }]);
-    return follow(key, body);
-  };
+  const { messages, sendMessage, status, error } = useChat<SearchMessage>({ transport });
+  const busy = status === "submitted" || status === "streaming";
+  const send = (text: string, metadata: SearchMessage["metadata"]) => { if (!busy) void sendMessage({ text, metadata }); };
   return {
-    entries, busy, full: history.current.length >= MAX_TURNS,
-    ask: (question: string, literature: boolean) => start(question, { question, literature }, false),
-    run: (query: Query) => start("Your own query", { query }, true),
+    entries: entriesOf(messages, busy, error), busy, full: historyOf(messages).length >= MAX_TURNS,
+    ask: (question: string, literature: boolean) => send(question, { literature }),
+    run: (query: Query) => send("Your own query", { query }),
     /** Asks a changed query beside the ones already there, with no language model. */
-    change: (key: number, query: Query, text: string) => {
-      if (running.current) return;
-      setEntries((all) => all.map((e) => (e.key === key ? { ...e, changing: { text } } : e)));
-      return follow(key, { query }, text);
-    },
+    change: (of: string, query: Query, text: string) => send(text, { query, change: { of, text } }),
   };
 }
-export type Conversation = ReturnType<typeof useConversation>;

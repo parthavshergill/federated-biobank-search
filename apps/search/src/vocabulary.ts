@@ -12,7 +12,7 @@ export const SPECIMEN_TYPES = inDomain("Specimen");
 export const BODY_SITES = inDomain("Spec Anatomic Site");
 /** Whether the first specimen type is the second or a wider one. */
 export const covers = (wide: Code, type: Code): boolean =>
-  wide.code === type.code || (find(SPECIMEN_TYPES, type)?.parents ?? []).some((code) => covers(wide, { ...type, code }));
+  wide.code === type.code || (find([...SPECIMEN_TYPES, ...Object.values(EVENTS).flat(), ...BODY_SITES], type)?.parents ?? []).some((code) => covers(wide, { ...type, code }));
 export const specimenName = (code: string) => SPECIMEN_TYPES.find((t) => t.code === code)?.name ?? code;
 
 const find = (entries: Concept[], { system, code }: Code) => entries.find((e) => e.system === system && e.code === code);

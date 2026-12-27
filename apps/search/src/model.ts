@@ -1,28 +1,67 @@
-import Anthropic from "@anthropic-ai/sdk";
-import { transformJSONSchema } from "@anthropic-ai/sdk/lib/transform-json-schema";
+import { createAnthropic, type AnthropicLanguageModelOptions } from "@ai-sdk/anthropic";
+import { defaultSettingsMiddleware, isStepCount, Output, streamText, toUIMessageStream, wrapLanguageModel, type LanguageModel, type ModelMessage, type OnLanguageModelCallEndCallback, type ToolSet, type UIMessageChunk } from "ai";
+import type { z } from "zod";
 
-type Beta = Anthropic.Beta.Messages.BetaMessage;
-export type ModelRequest = Pick<Anthropic.Beta.Messages.MessageCreateParamsNonStreaming, "system" | "tools" | "messages"> & {
-  /** The shape of the last message, once it stops calling tools. */
-  format: Anthropic.Beta.Messages.BetaJSONOutputFormat;
-};
+/** Tests pass a stand-in. */
+export type Model = Exclude<LanguageModel, string>;
 
-/** One turn of the language model. Tests pass a function instead. */
-export type Model = (request: ModelRequest, signal: AbortSignal) => Promise<Beta>;
-
-export function claude(options: { apiKey: string; baseURL?: string }): Model {
-  const client = new Anthropic({ ...options, timeout: 90_000 });
-  return ({ format, ...request }, signal) => client.beta.messages.create({
+export function claude({ apiKey, baseURL }: { apiKey: string; baseURL?: string }): Model {
+  const anthropic = {
+    effort: "low",
+    // Without this the page would sit still while the model thinks.
+    thinking: { type: "adaptive", display: "summarized" },
+    cacheControl: { type: "ephemeral" },
+    // Safety filters sometimes decline ordinary biomedical questions. This retries on another model.
+    fallbacks: "default",
+    // The other way forces a tool call, which this model refuses.
+    structuredOutputMode: "outputFormat",
+  } satisfies AnthropicLanguageModelOptions;
+  return wrapLanguageModel({
     // Opus 5.6 needs 30-day retention. The governance principles promise zero
     // retention at model providers, which 5.5 allows once it is agreed with Anthropic.
-    model: "claude-opus-5-5",
-    max_tokens: 16_000,
-    // The API refuses limits such as a largest number, so they go into the descriptions. The caller checks them.
-    output_config: { effort: "low", format: { ...format, schema: transformJSONSchema(format.schema) } },
-    cache_control: { type: "ephemeral" },
-    // Safety filters sometimes decline ordinary biomedical questions. This retries on another model.
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    ...request,
-  }, { signal });
+    // For the same reason, never turn on the provider's `thread` option.
+    model: createAnthropic({ apiKey, ...(baseURL && { baseURL }) })("claude-opus-5-5"),
+    middleware: defaultSettingsMiddleware({ settings: { maxOutputTokens: 16_000, providerOptions: { anthropic } } }),
+  });
+}
+
+/** The provider's safety filters declined the question. */
+export class Declined extends Error {}
+
+export interface Talk<T> {
+  model: Model;
+  instructions: string;
+  tools: ToolSet;
+  messages: ModelMessage[];
+  /** The shape of the last message, once it stops calling tools. */
+  last: z.ZodType;
+  maxTurns: number;
+  signal: AbortSignal;
+  /** Called with each reply before any of its tools run. */
+  onReply?: OnLanguageModelCallEndCallback;
+  /** Reads the last message, or says what is wrong with it so that the model can write it again. */
+  check(text: string): { value: T } | { wrong: string };
+}
+
+/** Lets the model call tools until its last message passes the check. Returns nothing if it runs out of turns. */
+export async function* converse<T>({ model, instructions, tools, messages, last, maxTurns, signal, onReply, check }: Talk<T>): AsyncGenerator<UIMessageChunk, T | undefined> {
+  for (let left = maxTurns; left > 0;) {
+    const result = streamText({
+      model, instructions, tools, messages, output: Output.object({ schema: last }), stopWhen: isStepCount(left),
+      abortSignal: signal, timeout: { stepMs: 90_000 }, onLanguageModelCallEnd: onReply,
+      onError: () => {}, // It is thrown below.
+    });
+    let failure: unknown;
+    yield* toUIMessageStream({ stream: result.stream, tools, onError: (error) => { failure = error; return "failed"; } });
+    signal.throwIfAborted();
+    const [reason, steps] = await Promise.all([result.finishReason, result.steps]).catch((error: unknown) => { throw failure ?? error; });
+    if (reason === "content-filter") throw new Declined();
+    if (reason === "tool-calls") return undefined;
+    if (reason !== "stop") throw failure ?? new Error(`the model stopped early: ${reason}`);
+    const checked = check(await result.text);
+    if ("value" in checked) return checked.value;
+    messages = [...messages, ...await result.responseMessages, { role: "user", content: checked.wrong }];
+    left -= steps.length;
+  }
+  return undefined;
 }

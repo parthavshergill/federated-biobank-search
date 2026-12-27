@@ -1,133 +1,16 @@
 import type { Query } from "@fbs/contracts";
-import { useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import type { Asked, Entry } from "./conversation.ts";
+import { Path } from "./path.tsx";
+import { Compare, Pieces, triedIn, Written } from "./pieces.tsx";
 import { QueryEditor } from "./query.tsx";
 import { RequestCard } from "./request.tsx";
-import { Path } from "./path.tsx";
-import { about, amount, available, capital, countsPeople, number, total, usd, waiting, wantsSets, type Site, type Total } from "./words.ts";
-
-const nameOf = ({ change, search }: Asked, entry: Entry) => change ?? (search.label || entry.title);
-
-/** Built by the server, which escapes everything the model wrote. */
-const Written = ({ html, className }: { html: string; className?: string }) => <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
-
-function Step({ entry }: { entry: Entry }) {
-  const { literature, asked, answer, error, direct, changing } = entry;
-  if (error) return <p className="failed" role="alert">{error}</p>;
-  if (changing?.error) return <p className="failed" role="alert">{changing.error}</p>;
-  if (changing) return <p className="run">Asking the hospitals</p>;
-  if (answer) return null;
-  if (asked.length > 0) {
-    if (asked.every((a) => a.sites?.result.complete)) return direct ? null : <p className="run">Writing the answer</p>;
-    return <p className="run">Asking the hospitals. A sleeping hospital takes a few seconds to wake.</p>;
-  }
-  if (literature?.state === "searching") return <p className="run">Reading PubMed</p>;
-  return <p className="run">{direct ? "Asking the hospitals" : literature ? "Planning the study" : "Reading your question"}</p>;
-}
-
-/** What a hospital said, as one figure or a reason. */
-function Said({ asked, site }: { asked: Asked; site: Site }) {
-  if (waiting(site)) return <span className="run">Searching</span>;
-  const n = available(asked, site);
-  if (n === undefined) return <span className={site.status === "failed" || site.status === "no-reply" ? "failed" : "muted small"}>{asked.sites!.rows.find((r) => r.siteId === site.siteId)?.reason}</span>;
-  return <>{about(n)}</>;
-}
-
-/** Every search side by side, with a hospital on each row. Picking one shows its details below. */
-function Compare({ entry, chosen, onChoose }: { entry: Entry; chosen: Asked; onChoose(asked: Asked): void }) {
-  const { asked, answer } = entry;
-  const sites = asked.find((a) => a.sites)?.sites?.result.sites ?? [];
-  const tradeoffs = new Map(answer?.options.map((o) => [o.search, o.html]));
-  const fill = (a: Asked) => (a === chosen ? "chosen" : undefined);
-  // Bars compare specimens with specimens and patients with patients.
-  const most = (people: boolean) => Math.max(1, ...asked.filter((a) => countsPeople(a) === people).flatMap((a) => (a.sites?.result.sites ?? []).map((s) => available(a, s) ?? 0)));
-  return (
-    <div className="scroll">
-      <table className="compare" style={{ "--searches": asked.length } as CSSProperties}>
-        <thead><tr><td />{asked.map((a) => (
-          <th key={a.search.number} className={fill(a)} scope="col">
-            <label><input type="radio" name={`search-${entry.key}`} checked={a === chosen} onChange={() => onChoose(a)} /><span>{nameOf(a, entry)}</span></label>
-          </th>
-        ))}</tr></thead>
-        <tbody>
-          <tr className="unit"><td />{asked.map((a) => <td key={a.search.number} className={fill(a)}>{wantsSets(a) ? "Complete sets available" : countsPeople(a) ? "Patients" : "Specimens available"}</td>)}</tr>
-          {sites.map((site) => (
-            <tr key={site.siteId}>
-              <th scope="row">{site.name}</th>
-              {asked.map((a) => {
-                const found = a.sites?.result.sites.find((s) => s.siteId === site.siteId), n = found && available(a, found);
-                return <td key={a.search.number} className={fill(a)}>{found ? <Said asked={a} site={found} /> : <span className="run">Searching</span>}{n ? <i style={{ width: `${Math.max(1, n / most(countsPeople(a)) * 100)}%` }} /> : null}</td>;
-              })}
-            </tr>
-          ))}
-          <tr className="total"><th scope="row">Total</th>{asked.map((a) => {
-            const t = total(a, (s) => available(a, s));
-            return <td key={a.search.number} className={fill(a)}>{!a.sites?.result.complete ? "" : t.sites === 0 ? "No count" : amount(t, countsPeople(a))}</td>;
-          })}</tr>
-          {tradeoffs.size > 0 && <tr className="tradeoff"><td />{asked.map((a) => (
-            <td key={a.search.number} className={fill(a)}>{answer!.suggested === a.search.number && <strong>We suggest this one</strong>}<Written html={tradeoffs.get(a.search.number) ?? ""} /></td>
-          ))}</tr>}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-/** One search, a hospital on each row: what it can send first, then what that costs. */
-function Hospitals({ asked, target }: { asked: Asked; target: string }) {
-  const { search, sites } = asked;
-  if (!sites) return null;
-  const sets = wantsSets(asked), people = countsPeople(asked), { result, rows } = sites;
-  const columns = people ? 4 : 5, oneOfEach = search.perPatient === search.query.specimenGroups.length;
-  const supply = total(asked, (s) => available(asked, s)), patients = total(asked, (s) => (s.status === "answered" ? s.patients : undefined));
-  return (
-    <>
-      <div className="scroll">
-        <table className="hospitals">
-          <thead><tr>
-            <th scope="col">Hospital</th>
-            <th scope="col" className="num">{sets ? "Complete sets available" : people ? "Patients" : "Specimens available"}</th>
-            {!people && <th scope="col" className="num">Patients</th>}
-            <th scope="col" className="num">{sets ? "Price per set" : "Price each"}</th>
-            <th scope="col" className="num">Ships in</th>
-          </tr></thead>
-          <tbody>{result.sites.map((site) => {
-            const offer = rows.find((r) => r.siteId === site.siteId)?.offer;
-            return (
-              <tr key={site.siteId} id={`${target}-${site.siteId}`}>
-                <th scope="row">{site.name}</th>
-                {site.status !== "answered" ? <td colSpan={columns - 1}><Said asked={asked} site={site} /></td> : <>
-                  <td className="num lead"><Said asked={asked} site={site} /></td>
-                  {!people && <td className="num">{about(site.patients)}</td>}
-                  {offer
-                    ? <><td className="num">{sets ? (offer.perPatientUsd === null ? "Ask the hospital" : usd(offer.perPatientUsd)) : usd(offer.prices[0]!.priceUsd) + (offer.prices[0]!.per === "patient" ? " per patient" : "")}</td><td className="num">{offer.turnaroundDays} days</td></>
-                    : <td colSpan={2} className="muted">Ask the hospital</td>}
-                </>}
-              </tr>
-            );
-          })}</tbody>
-          {result.complete && supply.sites > 1 && <tfoot><tr id={`${target}-total`}>
-            <th scope="row">Total</th><td className="num">{amount(supply, people)}</td>
-            {!people && <td className="num">{amount(patients, true)}</td>}<td colSpan={2} />
-          </tr></tfoot>}
-        </table>
-      </div>
-      {result.total.sitesCounted > 0 && <p className="small muted note">
-        ≈ Hospitals add a little random noise to each count, then round it to the nearest 10. A change of 10 patients may be noise alone.
-        {sets && oneOfEach && " A complete set is one of each specimen from the same patient."}
-      </p>}
-      {search.need && result.complete && supply.sites > 0 && <Need asked={asked} have={search.need.of === "patients" ? patients : supply} upTo={people || search.need.of === "patients"} />}
-    </>
-  );
-}
-
-function Need({ asked, have, upTo }: { asked: Asked; have: Total; upTo: boolean }) {
-  const { count, of } = asked.search.need!;
-  return <p>{have.sum >= count ? `These hospitals can cover the ${number(count)} ${of} you need.` : `You need ${number(count)} ${of}, and these hospitals have ${amount(have, upTo)}.`}</p>;
-}
+import { Steps } from "./steps.tsx";
+import { within } from "../src/view.ts";
+import { capital } from "./words.ts";
 
 /** The query as its fields and values. Every optional one can be taken out without the assistant. */
-function Fields({ asked, busy, onChange }: { asked: Asked; busy: boolean; onChange(query: Query, text: string): void }) {
+function Fields({ asked, assumed, busy, onChange }: { asked: Asked; assumed: string[]; busy: boolean; onChange(query: Query, text: string): void }) {
   const act = (text: string, label: string, onClick: () => void) => <button type="button" className="link" aria-label={label} disabled={busy} onClick={onClick}>{text}</button>;
   return (
     <table className="receipt"><tbody>
@@ -137,65 +20,10 @@ function Fields({ asked, busy, onChange }: { asked: Asked; busy: boolean; onChan
           {without && act("Remove", `Remove ${without.path}`, () => onChange(without.query, `Without ${without.path}`))}
         </td></tr>
       ))}
-      {asked.search.assumed.map((text, i) => <tr key={text}><th scope="row">{i === 0 && "We assumed"}</th><td colSpan={2}>{capital(text)}</td></tr>)}
+      {assumed.map((text, i) => <tr key={text}><th scope="row">{i === 0 && "We assumed"}</th><td colSpan={2} className="assumed">{capital(text)}</td></tr>)}
     </tbody></table>
   );
 }
-
-function Breakdown({ table }: { table: NonNullable<NonNullable<Asked["sites"]>["breakdown"]> }) {
-  const { title, sites, groups, hidden } = table;
-  const most = Math.max(1, ...groups.flatMap((g) => g.patients.map((p) => p ?? 0)));
-  return (
-    <div className="scroll"><table className="groups">
-      <thead><tr><th scope="col">{title}</th>{sites.map((s) => <th key={s} scope="col">{s}</th>)}</tr></thead>
-      <tbody>
-        {groups.map((g) => <tr key={g.name}><th scope="row">{g.name}</th>{g.patients.map((p, i) => <td key={sites[i]}>{p === null ? <span className="muted">too-few</span> : <><i style={{ width: Math.max(1, p / most * 90) }} />{about(p)}</>}</td>)}</tr>)}
-        {hidden > 0 && <tr><td className="muted" colSpan={sites.length + 1}>{groups.length ? `${hidden} other ${hidden === 1 ? "group has" : "groups have"}` : "Every group has"} too few patients to show</td></tr>}
-      </tbody>
-    </table></div>
-  );
-}
-
-const Paper = ({ finding }: { finding: { name: string; url: string; paper: { title: string } } }) => <a href={finding.url} target="_blank" rel="noopener" title={finding.paper.title}>{finding.name}</a>;
-
-/** Several findings can come from one paper. */
-const unique = <F extends { url: string }>(findings: F[]) => findings.filter((f, i) => findings.findIndex((g) => g.url === f.url) === i);
-
-function Design({ entry, cited }: { entry: Entry; cited: ReturnType<typeof papersOf> }) {
-  if (!entry.design) return null;
-  return (
-    <table className="design">
-      <thead><tr><th scope="col" colSpan={2}>Study design</th><th scope="col">Why</th></tr></thead>
-      <tbody>{entry.design.choices.map(({ topic, choice, why, papers, asked }, i, all) => (
-        <tr key={choice}>
-          <th scope="row">{all[i - 1]?.topic !== topic && topic}</th>
-          <td>{choice}{!asked && <div className="muted small">Ask the hospital. We can't search on this.</div>}</td>
-          <td>{why}{unique(papers.flatMap((n) => cited.get(n) ?? [])).map((f, j) => <span key={f.number}>{j ? ", " : " "}<Paper finding={f} /></span>)}</td>
-        </tr>
-      ))}</tbody>
-    </table>
-  );
-}
-
-function Literature({ entry }: { entry: Entry }) {
-  const { literature } = entry;
-  if (!literature) return null;
-  const terms = <p className="small muted note">We searched PubMed for: {literature.terms.join("; ")}</p>;
-  if (!("findings" in literature)) return literature.state === "searching" ? terms : <p className="muted">PubMed didn't answer, so this answer cites no papers.</p>;
-  const { findings, unsettled } = literature;
-  return (
-    <div>
-      {findings.length > 0 && <table className="papers">
-        <thead><tr><th scope="col">What papers found</th><th scope="col">Quote from the abstract</th></tr></thead>
-        <tbody>{findings.map((f) => <tr key={f.number}><td>{f.claim} <Paper finding={f} /><span className="muted small">, {f.paper.journal}</span></td><td className="quote">“{f.quote}”</td></tr>)}</tbody>
-      </table>}
-      {unsettled && <p className="note">{unsettled}</p>}
-      {terms}
-    </div>
-  );
-}
-
-const papersOf = (entries: Entry[]) => new Map(entries.flatMap(({ literature: l }) => (l?.state === "done" ? l.findings : [])).map((f) => [f.number, f]));
 
 function Raw({ asked, busy, onRun }: { asked: Asked; busy: boolean; onRun(query: Query): void }): ReactNode {
   const [open, setOpen] = useState(false);
@@ -207,18 +35,39 @@ function Raw({ asked, busy, onRun }: { asked: Asked; busy: boolean; onRun(query:
   );
 }
 
+/** The searches a page names, in order. In a funnel the last one is where it leads. */
+const restsOn = ({ view }: Entry) => (view?.pieces ?? []).flatMap(({ type, props }) => {
+  const { search, searches = [] } = props as { search?: number; searches?: number[] };
+  return search ? [search] : type === "Funnel" ? searches.toReversed() : searches;
+});
+
 export function Result({ entry, entries, first, busy, full, onAsk, onChange }: {
   entry: Entry; entries: Entry[]; first: boolean; busy: boolean; full: boolean; onAsk(text: string): void; onChange(query: Query, text: string): void;
 }) {
-  const { asked, answer } = entry;
+  const { asked, answer, literature, direct, error, changing } = entry, failed = error ?? changing?.error;
+  // The assistant's searches stay in its steps until the answer is there, so that nothing moves once it is on the page.
+  const ready = direct || answer !== undefined || error !== undefined;
   const [picked, setPicked] = useState<number>();
-  // Until someone picks, show the newest change, then what the assistant suggests, then the first search.
-  const changed = asked.findLast((a) => a.change);
-  const chosen = asked.find((a) => a.search.number === picked) ?? changed ?? asked.find((a) => a.search.number === answer?.suggested) ?? asked[0];
+  // Until someone picks, the fields and the card are for the newest change, then what the assistant suggests, then the first search.
+  const changes = asked.filter((a) => a.change), planned = asked.filter((a) => !a.change);
+  const counted = (n: number) => planned.find((a) => a.search.number === n && a.sites?.result.total.sitesCounted);
+  const base = planned.find((a) => a.search.number === answer?.suggested) ?? restsOn(entry).map(counted).find(Boolean) ?? planned[0];
+  // The card can only be for a search with a count, so it says when that isn't the one the page leads to.
+  const leads = planned.find((a) => a.search.number === restsOn(entry)[0]), strictest = leads !== base && leads?.sites?.result.complete && !counted(leads.search.number) ? leads.search.label : undefined;
+  const chosen = asked.find((a) => a.search.number === picked) ?? changes.at(-1) ?? base;
   const done = asked.length > 0 && asked.every((a) => a.sites?.result.complete);
   const Title = first ? "h1" : "h2";
+  const change = (query: Query, text: string) => { setPicked(undefined); onChange(query, text); };
+  const page = {
+    entry, busy: busy || full, chosen: chosen?.search.number, onChoose: setPicked, onChange: change, onAsk,
+    searches: new Map(entries.flatMap((e) => e.asked).map((a) => [a.search.number, a])),
+    findings: new Map(entries.flatMap(({ literature: l }) => (l?.state === "done" ? l.findings : [])).map((f) => [f.number, f])),
+  };
 
-  /** A figure in the answer leads to the table row it came from. */
+  // A limit tried on the page shows its count there, so it needs no second table.
+  const elsewhere = changes.filter((a) => !triedIn(entry, page.searches, a));
+
+  /** A figure in the answer leads to the figure on the page. */
   const jump = (event: MouseEvent) => {
     const link = (event.target as HTMLElement).closest("a.cite");
     const [, n] = /^#s(\d+)-/.exec(link?.getAttribute("href") ?? "") ?? [];
@@ -228,21 +77,28 @@ export function Result({ entry, entries, first, busy, full, onAsk, onChange }: {
     <article>
       <div className="body" onClick={jump}>
         <Title>{entry.title}</Title>
-        <Step entry={entry} />
+        {!direct && <Steps entry={entry} />}
+        {failed && <p className="failed" role="alert">{failed}</p>}
         {answer?.html && <Written className="answer" html={answer.html} />}
-        {asked.length > 1 && chosen && <Compare entry={entry} chosen={chosen} onChoose={(a) => setPicked(a.search.number)} />}
+        {ready && <>
+        <Pieces page={page}>
+          {elsewhere.length > 0 && base && <Compare numbers={[base, ...elsewhere.slice(-4)].map((a) => a.search.number)} />}
+        </Pieces>
         {chosen && <section>
-          {asked.length > 1 && <h3>{nameOf(chosen, entry)}</h3>}
-          <Hospitals asked={chosen} target={`s${chosen.search.number}`} />
-          <Fields asked={chosen} busy={busy || full} onChange={(query, text) => { setPicked(undefined); onChange(query, text); }} />
-          {chosen.sites?.breakdown && <Breakdown table={chosen.sites.breakdown} />}
+          {asked.some((a) => a.sites?.result.total.sitesCounted) && <p className="small muted">≈ Hospitals add a little random noise to each count, then round it to the nearest 10. A change of 10 patients may be noise alone. We count only the specimens this search asks each patient for, so a hospital may hold more.</p>}
+          {asked.length > 1 && <h3>{chosen.change ?? chosen.search.label}</h3>}
+          <Fields asked={chosen} assumed={[...new Set([...planned.filter((a) => a !== chosen && within(chosen.search.query, a.search.query)), chosen].flatMap((a) => a.search.assumed))]} busy={busy || full} onChange={change} />
         </section>}
-        <Design entry={entry} cited={papersOf(entries)} />
-        <Literature entry={entry} />
-        {done && chosen && <Raw asked={chosen} busy={busy || full} onRun={(query) => { setPicked(undefined); onChange(query, "Your own query"); }} />}
+        {literature && (literature.state === "failed" || ("unsettled" in literature && literature.unsettled)) && <div className="small muted">
+          {"unsettled" in literature && literature.unsettled && <p>{literature.unsettled}</p>}
+          {literature.state === "failed" && <p>PubMed didn't answer, so this answer cites no papers.</p>}
+        </div>}
+        {done && chosen && <Raw asked={chosen} busy={busy || full} onRun={(query) => change(query, "Your own query")} />}
+        </>}
+        {changing && !changing.error && <p className="run">Asking the hospitals</p>}
         {answer && answer.next.length > 0 && <div className="next">{answer.next.map((text) => <button key={text} type="button" className="link" disabled={busy || full} onClick={() => onAsk(text)}>{text}</button>)}</div>}
       </div>
-      {done && chosen && (chosen.sites?.result.total.sitesCounted ?? 0) > 0 && <RequestCard key={chosen.search.number} asked={chosen} />}
+      {ready && done && chosen && (chosen.sites?.result.total.sitesCounted ?? 0) > 0 && <RequestCard key={chosen.search.number} asked={chosen} name={asked.length > 1 ? chosen.change ?? chosen.search.label : undefined} uncounted={chosen === base ? strictest : undefined} need={chosen.search.need ?? (chosen.change ? base?.search.need ?? null : null)} />}
     </article>
   );
 }

@@ -21,12 +21,14 @@ function Cost({ lines, total }: { lines: Line[]; total: number | null }) {
 }
 
 /** Asks for a number of patients from each hospital, starting from how many the researcher said they need. */
-export function RequestCard({ asked: { search, sites } }: { asked: Asked }) {
+export function RequestCard({ asked: { search, sites }, need, name, uncounted }: { asked: Asked; need: Asked["search"]["need"]; /** The search, when the page has several. */ name?: string | undefined; /** The search the page leads to, if no hospital counted it. */ uncounted?: string | undefined }) {
   const { result, rows } = sites!;
   const groups = search.query.specimenGroups, each = search.perPatient;
   const given = result.sites.filter((s): s is Answered => s.status === "answered").map((s) => ({ ...s, offer: rows.find((r) => r.siteId === s.siteId)?.offer }));
+  // Someone who needs tubes needs only as many patients as give them.
+  const wanted = need && Math.ceil(need.of === "specimens" && each ? need.count / each : need.count);
   const [people, setPeople] = useState<Record<string, string>>(() => {
-    let left = search.need?.count ?? 100;
+    let left = wanted ?? 100;
     return Object.fromEntries(given.map(({ siteId, patients }) => {
       const some = Math.min(left, patients);
       left -= some;
@@ -82,13 +84,16 @@ export function RequestCard({ asked: { search, sites } }: { asked: Asked }) {
   }
   return (
     <aside ref={card} aria-label="Specimen request">
-      {each === groups.length && <p>Each patient gives {each > 1 ? "one of each specimen" : "one specimen"}</p>}
+      {name && <h3>{name}</h3>}
+      {uncounted && <p className="small">No hospital gave a count for “{uncounted}”, so you can't request it here.</p>}
+      {each && <p>Each patient gives {each === 1 ? "one specimen" : each === groups.length ? "one of each specimen" : `${each} specimens`}</p>}
       <table>
         <thead><tr><th scope="col">Hospital</th><th scope="col" className="num">Patients</th></tr></thead>
         <tbody>{given.map((g) => (
-          <tr key={g.siteId}><td>{g.name}</td><td className="num"><input type="number" min={0} max={g.patients} step={10} aria-label={`Patients from ${g.name}`} value={people[g.siteId]} onChange={(e) => setPeople({ ...people, [g.siteId]: e.target.value })} /></td></tr>
+          <tr key={g.siteId}><td>{g.name}</td><td className="num"><input type="number" min={0} max={g.patients} step={10} aria-label={`Patients from ${g.name}`} value={people[g.siteId]} onChange={(e) => setPeople({ ...people, [g.siteId]: e.target.value })} />{Number(people[g.siteId]) > g.patients && <div className="small failed">Has ≈{number(g.patients)}</div>}</td></tr>
         ))}</tbody>
       </table>
+      {wanted && everyone < wanted && <p className="small">This requests {number(everyone)} of the {number(wanted)} patients you need.</p>}
       {offers.length > 0 && <table>
         <thead><tr><th scope="col">Add-ons</th></tr></thead>
         <tbody>{offers.map((a) => {

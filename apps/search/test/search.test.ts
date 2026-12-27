@@ -1,18 +1,22 @@
+import { needsPeople } from "../web/words.ts";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
+import { MockLanguageModelV4, simulateReadableStream } from "ai/test";
+import type { UIMessageChunk } from "ai";
 import { Query, summarize, type OfferedAddOn, type SiteManifest, type SiteResult } from "@fbs/contracts";
-import type { SearchEvent } from "../src/agent.ts";
+import type { Answer, Asked, Reading } from "../src/agent.ts";
 import { problems, reason, render, type Search } from "../src/answer.ts";
 import { createSearchApp, type SearchAppConfig } from "../src/app.ts";
 import type { HubClient } from "../src/hub-client.ts";
 import { pubmed, type Literature, type Paper } from "../src/literature.ts";
 import { memoryLimiter } from "../src/limiter.ts";
-import { claude, type Model, type ModelRequest } from "../src/model.ts";
+import { claude, type Model } from "../src/model.ts";
 import { breakdownTable, fitting, offer, type Catalogue } from "../src/offer.ts";
 import { memoryRequests, type SpecimenRequest } from "../src/requests.ts";
 import { describe, fields, unknownCodes } from "../src/vocabulary.ts";
+import { View, viewProblems } from "../src/view.ts";
 
 const plasma = { system: "SNOMED", code: "119361006" } as const;
 const query: Query = {
@@ -130,7 +134,7 @@ test("a hospital that gives no count shows its status and reasons as they came",
   assert.deepEqual([
     site({ status: "too-few" }), site({ status: "declined" }), site({ status: "declined", why: "intended-use" }),
     site({ status: "indeterminate", undetermined: [{ path: "sex", why: "not-recorded" }, { path: "has[0].codes", why: "not-recorded", code: semaglutide }], upTo: null }),
-  ], ["too-few", "declined", "declined: intended-use", "indeterminate: sex not-recorded, has[0].codes not-recorded Semaglutide RxNorm 1991302"]);
+  ], ["too-few", "declined", "declined: intended-use", "indeterminate: sex not-recorded, Semaglutide RxNorm 1991302 not-recorded"]);
 });
 
 test("prices, add-ons and breakdowns follow the query", () => {
@@ -189,20 +193,66 @@ test("a wrong unit is caught before the hospitals see it", () => {
   assert.deepEqual(wrong({ min: 1, unit: "%" }, "16112-5"), ["Estrogen receptor in tissue has no numeric value"]);
 });
 
+type Said = { thought?: string } & ({ last: unknown } | { calls: [name: string, input: unknown][] });
+/** A model that says what `next` returns, given what it was sent. */
+function standIn(next: (prompt: string, tools: string[]) => Said | undefined): Model {
+  let calls = 0;
+  return new MockLanguageModelV4({
+    doStream: async ({ prompt, tools }) => {
+      const said = next(JSON.stringify(prompt.filter((m) => m.role !== "system")), (tools ?? []).map((t) => t.name));
+      if (!said) throw new Error("nothing left to say");
+      const none = { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0, text: 0, reasoning: 0 };
+      return { stream: simulateReadableStream({ chunks: [
+        { type: "stream-start" as const, warnings: [] },
+        ...(said.thought ? [{ type: "reasoning-start" as const, id: "r" }, ...said.thought.split(/(?= )/).map((delta) => ({ type: "reasoning-delta" as const, id: "r", delta })), { type: "reasoning-end" as const, id: "r" }] : []),
+        ..."calls" in said
+          ? said.calls.map(([toolName, input]) => ({ type: "tool-call" as const, toolCallId: `t${++calls}`, toolName, input: JSON.stringify(input) }))
+          : [{ type: "text-start" as const, id: "x" }, { type: "text-delta" as const, id: "x", delta: JSON.stringify(said.last) }, { type: "text-end" as const, id: "x" }],
+        { type: "finish" as const, finishReason: { unified: "calls" in said ? "tool-calls" as const : "stop" as const, raw: undefined }, usage: { inputTokens: none, outputTokens: none } },
+      ] }) };
+    },
+  });
+}
+
 type Reply = { text: string } | { call: unknown };
 /** A model that says these things in turn, and keeps what it was sent. */
-function script(...replies: Reply[]): { model: Model; seen: ModelRequest["messages"][] } {
-  const seen: ModelRequest["messages"][] = [];
+function script(...replies: Reply[]): { model: Model; seen: string[] } {
+  const seen: string[] = [];
   return {
     seen,
-    model: async ({ messages }) => {
-      seen.push(structuredClone(messages));
-      const reply = replies.shift()!;
-      return ("text" in reply
-        ? { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ answer: reply.text, options: [], suggested: null, next: ["Only plasma"] }) }] }
-        : { stop_reason: "tool_use", content: [{ type: "tool_use", id: "t1", name: "search_hospitals", input: "sql" in (reply.call as object) ? reply.call : { query: reply.call, label: "Plasma", assumed: ["Plasma"], need: null } }] }) as never;
-    },
+    model: standIn((prompt) => {
+      seen.push(prompt);
+      const reply = replies.shift();
+      return reply && ("text" in reply
+        ? { last: { answer: reply.text, options: [], suggested: null, next: ["Only plasma"] } }
+        : { calls: [["search_hospitals", "sql" in (reply.call as object) ? reply.call : { query: reply.call, label: "Plasma", assumed: ["Plasma"], need: null }]] });
+    }),
   };
+}
+
+type Event = { type: "thought"; text: string } | { type: "view"; output: unknown } | ({ type: "literature" } & Reading) | ({ type: "search" } & Asked["search"]) | ({ type: "sites"; number: number } & NonNullable<Asked["sites"]>) | ({ type: "answer" } & Answer) | { type: "error"; message: string };
+const chunksOf = async (res: Response) => (await res.text()).split("\n").filter((l) => l.startsWith("data: {")).map((l) => JSON.parse(l.slice(6)) as UIMessageChunk);
+/** What the page learns, in order. */
+function eventsOf(chunks: UIMessageChunk[]): Event[] {
+  const names = new Map<string, string>(), thoughts = new Map<string, string>();
+  return chunks.flatMap((c): Event[] => {
+    switch (c.type) {
+      case "reasoning-delta": thoughts.set(c.id, (thoughts.get(c.id) ?? "") + c.delta); return [];
+      case "reasoning-end": return [{ type: "thought", text: thoughts.get(c.id) ?? "" }];
+      case "tool-input-available": names.set(c.toolCallId, c.toolName); assert.equal(c.input, null); return [];
+      case "tool-output-available": {
+        // The final result of a tool repeats its last update.
+        if (!c.preliminary && names.get(c.toolCallId) !== "show_page" && c.toolCallId !== "direct") return [];
+        if (names.get(c.toolCallId) === "show_page") return [{ type: "view", output: c.output }];
+        if (names.get(c.toolCallId) === "find_literature") return [{ type: "literature", ...c.output as Reading }];
+        const { search, sites } = c.output as Asked;
+        return [sites ? { type: "sites", number: search.number, ...sites } : { type: "search", ...search }];
+      }
+      case "data-answer": return [{ type: "answer", ...c.data as Answer }];
+      case "data-error": return [{ type: "error", message: c.data as string }];
+      default: return [];
+    }
+  });
 }
 
 function setup(model: Model | undefined, limits = { perVisitorPerMinute: 100, perDay: 100 }, literature: Literature = { search: async () => [] }) {
@@ -220,8 +270,7 @@ function setup(model: Model | undefined, limits = { perVisitorPerMinute: 100, pe
   const app = createSearchApp(config);
   const post = (question: string, history: unknown[] = [], more: object = {}) =>
     app.request("/api/search", { method: "POST", body: JSON.stringify({ question, history, ...more }) });
-  const events = async (...args: Parameters<typeof post>) =>
-    (await (await post(...args)).text()).trim().split("\n").map((line) => JSON.parse(line) as SearchEvent);
+  const events = async (...args: Parameters<typeof post>) => eventsOf(await chunksOf(await post(...args)));
   return { app, post, events, asked, clock };
 }
 
@@ -269,7 +318,7 @@ test("an invented figure is sent back once, and never shown if it stays", async 
 test("a query runs as it is without the model, and can be asked about afterwards", async () => {
   const { asked, app } = setup(undefined);
   const run = async (body: unknown) => app.request("/api/search", { method: "POST", body: JSON.stringify(body) });
-  const seen = (await (await run({ query, history: [] })).text()).trim().split("\n").map((line) => JSON.parse(line) as SearchEvent);
+  const seen = eventsOf(await chunksOf(await run({ query, history: [] })));
   assert.deepEqual(asked, [query]);
   assert.deepEqual(seen.map((e) => e.type), ["search", "sites", "sites", "answer"]);
   const last = seen.at(-1)!;
@@ -306,11 +355,11 @@ test("limits hold per visitor and per day, and errors keep their detail on the s
     assert.equal(await res.text(), `file ${file}`);
     assert.match(res.headers.get("content-security-policy")!, /script-src 'self'/);
   }
-  const old = { question: "q", answer: "a", searches: [{ id, query: { version: 1 } }], findings: [], design: [] };
+  const old = { question: "q", answer: "a", searches: [{ id, query: { version: 1 } }], findings: [], view: null };
   assert.match(await (await off.post("q", [old])).text(), /reload the page/);
 
   t.mock.method(console, "error", () => {});
-  const broken = await setup(async () => { throw new Error("key sk-123 rejected"); }).events("q");
+  const broken = await setup(standIn(() => { throw new Error("key sk-123 rejected"); })).events("q");
   assert.deepEqual(broken, [{ type: "error", message: "The search did not finish. Please try again." }]);
 });
 
@@ -321,33 +370,80 @@ const paper: Paper = {
 /** A model for the main conversation and one for the literature, told apart by their tools. Each says these things in turn. */
 function pair(main: unknown[], reading: unknown[]): { model: Model; seen: { main: string[]; reading: string[] } } {
   const seen = { main: [] as string[], reading: [] as string[] };
-  let calls = 0;
   return {
     seen,
-    model: async ({ messages, tools }) => {
-      const reader = tools!.some((t) => "name" in t && t.name === "search_literature");
-      seen[reader ? "reading" : "main"].push(JSON.stringify(messages));
+    model: standIn((prompt, tools) => {
+      const reader = tools.includes("search_literature");
+      seen[reader ? "reading" : "main"].push(prompt);
       const reply = (reader ? reading : main).shift();
-      return (Array.isArray(reply)
-        ? { stop_reason: "tool_use", content: reply.map(([name, input]: [string, unknown]) => ({ type: "tool_use", id: `t${++calls}`, name, input })) }
-        : { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(reply) }] }) as never;
-    },
+      return reply === undefined ? undefined : Array.isArray(reply) ? { calls: reply as [string, unknown][] } : { last: reply };
+    }),
   };
 }
 const good = { claim: "Plasma stays stable for 6 hours in EDTA tubes.", pmid: paper.pmid, quote: "plasma was stable for 6 hours - but not for 24 hours - in EDTA tubes" };
-const choice = { topic: "Handling", choice: "Plasma within 6 hours", why: "Cells break down in the tube.", papers: [1], asked: false };
+const choice = { topic: "Handling", choice: "Plasma within 6 hours", why: "Cells break down in the tube.", papers: [1], checkedBy: null };
 const call = (label: string) => ["search_hospitals", { query, label, assumed: [], need: null }];
 const closing = { answer: "About [[1.north.patients]] fit ([[paper.1]]).", options: [{ search: 1, tradeoff: "Stricter" }, { search: 2, tradeoff: "More patients" }], suggested: 1, next: [] };
 
+const page = { pieces: [
+  { id: "page", type: "Stack", props: {}, children: ["cost", "design", "more"] },
+  { id: "cost", type: "Funnel", props: { searches: [1, 2] }, children: [] },
+  { id: "design", type: "Design", props: { choices: [choice] }, children: [] },
+  { id: "more", type: "Button", props: { press: { name: "change", search: 1, path: "specimenGroups[0].timing", value: null } }, children: [] },
+] };
+
+test("a page is refused unless every piece stands on something real", () => {
+  const known = { queries: [query], findings: 1, asked: ["I need 1,500 patients"], text: () => [] };
+  const wrong = (...pieces: [type: string, props: object, children?: string[]][]) =>
+    viewProblems(View.parse({ pieces: pieces.map(([type, props, children = []], i) => ({ id: `p${i}`, type, props, children })) }), known);
+  assert.deepEqual(wrong(["Stack", {}, ["p1", "p2"]], ["Hospitals", { search: 1, columns: ["price"] }], ["Need", { search: 1, count: 1500, of: "patients" }]), []);
+  assert.match(wrong(["Hospitals", { search: 2, columns: [] }])[0]!, /no search 2/);
+  assert.match(wrong(["Need", { search: 1, count: 300, of: "patients" }])[0]!, /never said they need 300/);
+  assert.match(wrong(["Breakdown", { search: 1 }])[0]!, /no breakdown/);
+  assert.match(wrong(["Papers", { findings: [2] }])[0]!, /no finding 2/);
+  assert.match(wrong(["TryLimit", { search: 1, path: "specimenGroups[0].maxHoursToProcessing", values: [4, 5] }]).join(), /can't be 5/);
+  assert.match(wrong(["Button", { press: { name: "change", search: 1, path: "specimenGroups", value: null } }])[0]!, /can't be left out/);
+  assert.match(wrong(["Hospitals", { search: 1, columns: [] }, ["p1"]], ["Hospitals", { search: 1, columns: [] }])[0]!, /can't hold/);
+  assert.match(wrong(["Stack", {}, ["p1"]], ["Stack", {}, ["p1"]])[0]!, /./);
+  assert.match(wrong(["Stack", {}, ["gone"]])[0]!, /gone/);
+  assert.match(wrong(["Stack", {}], ["Hospitals", { search: 1, columns: [] }])[0]!, /Nothing holds p1/);
+  // A number counts only as an amount the researcher named.
+  for (const [said, count] of [["Is 0.5 mL enough?", 5], ["People over 50", 50], ["I need 1500 patients", 150], ["within 30 days", 30], ["65+ patients", 65], ["people aged 40 to 60", 60], ["over the age of 65", 65], ["type 2 diabetes patients", 2], ["at least 2 draws", 2], ["since 2020", 2020], ["need 5 mL", 5], ["stage 3 patients", 3], ["BMI over 30 patients", 30], ["HbA1c above 7 patients", 7], ["40 to 60 year old patients", 60], ["3 visits per patient", 3], ["2 tubes from each patient", 2]] as const) {
+    known.asked = [said];
+    assert.match(wrong(["Need", { search: 1, count, of: "patients" }])[0]!, /never said/, said);
+  }
+  for (const [said, count] of [["300 serum samples from people over 60", 300], ["We need over 200 patients", 200], ["Get me 40 pairs", 40], ["two hundred patients", 200], ["1.5k patients", 1500], ["n=80", 80], ["cheapest for 100 FFPE blocks", 100], ["we need 500", 500], ["40 cases and 80 controls", 80], ["up to 60 patients", 60], ["200 lupus patients", 200], ["CSF and plasma, 200 of each", 200], ["200-300 patients", 200], ["people over 65, 50 of them", 50], ["100 newly diagnosed lung cancer patients", 100]] as const) {
+    known.asked = [said];
+    assert.deepEqual(wrong(["Need", { search: 1, count, of: "patients" }]), [], said);
+  }
+  // Each step of a funnel keeps the limits before it.
+  const limit = (maxHoursToProcessing: 4 | 24) => ({ ...query, specimenGroups: [{ ...query.specimenGroups[0]!, maxHoursToProcessing }, query.specimenGroups[1]!] });
+  known.queries = [query, limit(24), limit(4)];
+  assert.deepEqual(wrong(["Funnel", { searches: [1, 2, 3] }]), []);
+  assert.match(wrong(["Funnel", { searches: [1, 3, 2] }])[0]!, /Search 2 doesn't keep every limit of search 3/);
+  // Two equal groups need two samples, so one group is looser.
+  known.queries = [query, { ...query, specimenGroups: [query.specimenGroups[0]!] }, { ...query, specimenGroups: [query.specimenGroups[0]!, query.specimenGroups[0]!] }];
+  assert.equal(wrong(["Funnel", { searches: [2, 3] }]).length, 0);
+  assert.equal(wrong(["Funnel", { searches: [3, 2] }]).length, 1);
+  known.queries = [query, limit(24), limit(4)];
+  const choice = { topic: "Handling", choice: "Fast", why: "It matters.", papers: [] };
+  assert.deepEqual(wrong(["Design", { choices: [{ ...choice, checkedBy: { search: 2, path: "specimenGroups[0].maxHoursToProcessing" } }] }]), []);
+  assert.match(wrong(["Design", { choices: [{ ...choice, checkedBy: { search: 1, path: "specimenGroups[0].maxHoursToProcessing" } }] }])[0]!, /doesn't check "Fast"/);
+  // An expression in place of a value never gets this far.
+  assert.equal(View.safeParse({ pieces: [{ id: "a", type: "Hospitals", props: { search: { $state: "/x" }, columns: [] }, children: [] }] }).success, false);
+});
+
 test("a goal brings findings, a design and compared searches, each shown as soon as it is known", async () => {
   const { model, seen } = pair(
-    [[["find_literature", {}]], [["explain_design", { choices: [choice] }], call("Strict"), call("Relaxed")], closing, { ...closing, answer: "Still ([[paper.1]]).", options: [] }],
+    [[["find_literature", {}]], [["show_page", page], call("Strict"), call("Relaxed")], closing, { ...closing, answer: "Still ([[paper.1]]).", options: [] }],
     [[["search_literature", { terms: "plasma EDTA delay" }], ["search_literature", { terms: "ctDNA timing" }]], { findings: [good], unsettled: "Longer delays." }],
   );
   const searched: string[] = [];
   const { events, asked } = setup(model, undefined, { search: async (terms) => { searched.push(terms); return [paper]; } });
   const seenByPage = await events("I'm developing a plasma test");
-  assert.deepEqual(seenByPage.map((e) => (e.type === "literature" ? e.state : e.type)), ["searching", "done", "design", "search", "search", "sites", "sites", "sites", "answer"]);
+  const order = seenByPage.map((e) => (e.type === "literature" ? e.state : e.type));
+  assert.deepEqual(order.filter((type) => type !== "view"), ["searching", "done", "search", "search", "sites", "sites", "sites", "answer"]);
+  assert.equal(order.length, 9);
   assert.deepEqual(searched, ["plasma EDTA delay", "ctDNA timing"]);
   assert.equal(asked.length, 2);
   const done = seenByPage[1]!, answer = seenByPage.at(-1)!;
@@ -360,7 +456,7 @@ test("a goal brings findings, a design and compared searches, each shown as soon
   const later = (await events("And now?", [answer.turn])).at(-1)!;
   assert.ok(later.type === "answer");
   assert.match(later.html, /van der Berg 2018/);
-  assert.match(seen.main.at(-1)!, /<findings>.*<design>.*<result>/);
+  assert.match(seen.main.at(-1)!, /<findings>.*<page>.*<result>/);
 });
 
 test("the literature step is given the researcher's words and nothing a hospital sent", async () => {
@@ -372,7 +468,7 @@ test("the literature step is given the researcher's words and nothing a hospital
   const first = (await events("Plasma please")).at(-1)!;
   assert.ok(first.type === "answer");
   await events("Which tube should I use?", [first.turn]);
-  assert.deepEqual(JSON.parse(seen.reading[0]!), [{ role: "user", content: "Plasma please\n\nWhich tube should I use?" }]);
+  assert.deepEqual((JSON.parse(seen.reading[0]!) as { role: string; content: unknown }[]).map(({ role, content }) => ({ role, content })), [{ role: "user", content: [{ type: "text", text: "Plasma please\n\nWhich tube should I use?" }] }]);
 });
 
 test("a finding whose quote or number isn't in the abstract is sent back once, then dropped", async () => {
@@ -399,8 +495,8 @@ test("literature can be turned off, and a search that fails doesn't stop the ans
   assert.deepEqual(seen.map((e) => (e.type === "literature" ? e.state : e.type)), ["searching", "failed", "answer"]);
 });
 
-test("a design can't cite a missing finding or type a number nobody gave", async () => {
-  const { model, seen } = pair([[["explain_design", { choices: [{ ...choice, choice: "Plasma within 6 hours" }] }]], { ...closing, answer: "Fine.", options: [] }], []);
+test("a page can't cite a missing finding or type a number nobody gave", async () => {
+  const { model, seen } = pair([[["show_page", { pieces: [{ id: "a", type: "Design", props: { choices: [{ ...choice, choice: "Plasma within 6 hours" }] }, children: [] }] }]], { ...closing, answer: "Fine.", options: [] }], []);
   assert.deepEqual((await setup(model).events("goal")).map((e) => e.type), ["answer"]);
   assert.match(seen.main.at(-1)!, /typed out: 6\b.*There is no finding 1/);
 });
@@ -435,21 +531,46 @@ test("papers come from PubMed, or from Europe PMC if PubMed is busy", async () =
   assert.match(urls.at(-1)!.searchParams.get("query")!, /^TITLE_ABS:\(plasma\)/);
 });
 
-test("Claude gets answer formats without the limits its API refuses", async (t) => {
-  const formats: string[] = [];
+test("Claude is asked as its API allows, and its thoughts come through", async (t) => {
+  const bodies: Record<string, unknown>[] = [];
   const server = createServer(async (req, res) => {
-    const body = JSON.parse(Buffer.concat(await req.toArray()).toString()) as { output_config: { format: unknown } };
-    formats.push(JSON.stringify(body.output_config.format));
+    bodies.push(JSON.parse(Buffer.concat(await req.toArray()).toString()) as Record<string, unknown>);
     // The first call wants papers, which starts the second conversation with a format of its own.
-    const content = formats.length === 1 ? [{ type: "tool_use", id: "t1", name: "find_literature", input: {} }] : [{ type: "text", text: "{}" }];
-    res.setHeader("content-type", "application/json");
-    res.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "m", content, stop_reason: formats.length === 1 ? "tool_use" : "end_turn", usage: { input_tokens: 1, output_tokens: 1 } }));
+    const first = bodies.length === 1, last = JSON.stringify(bodies.length === 2 ? { findings: [], unsettled: "" } : { answer: "Fine.", options: [], suggested: null, next: [] });
+    const blocks = first
+      ? [[{ type: "thinking", thinking: "", signature: "" }, { type: "thinking_delta", thinking: "Papers first." }, { type: "signature_delta", signature: "sig" }], [{ type: "tool_use", id: "t1", name: "find_literature", input: {} }, { type: "input_json_delta", partial_json: "{}" }]]
+      : [[{ type: "text", text: "" }, { type: "text_delta", text: last }]];
+    const events = [
+      { type: "message_start", message: { id: "m", type: "message", role: "assistant", model: "m", content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } } },
+      ...blocks.flatMap(([content_block, ...deltas], index) => [{ type: "content_block_start", index, content_block }, ...deltas.map((delta) => ({ type: "content_block_delta", index, delta })), { type: "content_block_stop", index }]),
+      { type: "message_delta", delta: { stop_reason: first ? "tool_use" : "end_turn" }, usage: { output_tokens: 1 } }, { type: "message_stop" },
+    ];
+    res.setHeader("content-type", "text/event-stream");
+    res.end(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""));
   });
   await new Promise<void>((done) => { server.listen(0, "127.0.0.1", done); });
   t.after(() => { server.close(); server.closeAllConnections(); });
-  t.mock.method(console, "error", () => {});
-  const { events } = setup(claude({ apiKey: "test", baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }));
-  await events("q");
-  assert.equal(new Set(formats).size, 2);
-  for (const format of formats) assert.doesNotMatch(format, /"(exclusiveMinimum|exclusiveMaximum|minimum|maximum|minLength|maxLength|maxItems|pattern)":/);
+  const { events } = setup(claude({ apiKey: "test", baseURL: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1` }));
+  assert.deepEqual((await events("q")).map((e) => (e.type === "thought" ? e.text : e.type)), ["Papers first.", "literature", "answer"]);
+  assert.equal(new Set(bodies.map((b) => JSON.stringify(b.output_config))).size, 2);
+  for (const body of bodies) {
+    assert.doesNotMatch(JSON.stringify(body.output_config), /"(exclusiveMinimum|exclusiveMaximum|minimum|maximum|minLength|maxLength|maxItems|pattern)":/);
+    assert.deepEqual([body.model, body.thinking, body.fallbacks, body.cache_control], ["claude-opus-5-5", { type: "adaptive", display: "summarized" }, "default", { type: "ephemeral" }]);
+    // A thread would keep the conversation at the provider, and a forced tool is refused.
+    assert.equal(body.thread, undefined);
+    assert.doesNotMatch(JSON.stringify(body.tool_choice ?? {}), /any|"tool"/);
+  }
+  // Its thinking goes back unchanged, or the API refuses the next call.
+  assert.match(JSON.stringify(bodies[2]!.messages), /"thinking":"Papers first\.","signature":"sig"/);
+});
+
+test("a thought is shown without the figures it names", async () => {
+  const thought = "North holds 1,770 of them. That is about nine hundred per year. South has too few. The two groups differ. See [[1.north.patients]].";
+  const model = standIn((prompt) => (prompt.includes("tool-result") ? { thought, last: { answer: "Fine.", options: [], suggested: null, next: [] } } : { thought: "Plasma first.\n\nThen tissue", calls: [["search_hospitals", { query, label: "Plasma", assumed: [], need: null }]] }));
+  const thoughts = (await setup(model).events("Plasma please")).flatMap((e) => (e.type === "thought" ? [e.text] : []));
+  assert.deepEqual(thoughts, ["Plasma first.\n\nThen tissue", "South has too few. The two groups differ. "]);
+});
+
+test("searches that need different numbers of tubes are compared in patients", () => {
+  assert.deepEqual([[1, 1], [2, 2], [1, 2], [1, null]].map(needsPeople), [false, false, true, true]);
 });

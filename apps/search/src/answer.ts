@@ -102,6 +102,8 @@ export function problems(markdown: string, searches: Search[], userText: string,
   if (loose.length > 0) {
     found.push(`These numbers are typed out: ${[...new Set(loose)].join(", ")}. Use a reference for a hospital's figure, take a study's figure only from a finding's quote, and leave out anything you worked out yourself.`);
   }
+  const said = /\b(?:hundreds?|thousands?|millions?|dozens?|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|percent|per cent|twice|half of|(?:two|three|four|five|ten) times)\b/i.exec(rest)?.[0];
+  if (said && !new RegExp(`\\b${said}\\b`, "i").test(userText)) found.push(`"${said}" is a figure in words. Use a reference.`);
   return found;
 }
 
@@ -109,7 +111,7 @@ export function problems(markdown: string, searches: Search[], userText: string,
 export function reason(site: SiteResult): string | undefined {
   if (site.status === "answered") return undefined;
   const why = site.status === "declined" && site.why ? [site.why]
-    : site.status === "indeterminate" ? site.undetermined.map((u) => [u.path, u.why, ...(u.code ? [codeText(u.code)] : [])].join(" ")) : [];
+    : site.status === "indeterminate" ? site.undetermined.map((u) => [u.code ? codeText(u.code) : u.path.replace(/^specimenGroups\[\d+\]\./, ""), u.why].join(" ")) : [];
   return [site.status, ...(why.length > 0 ? [why.join(", ")] : [])].join(": ");
 }
 
