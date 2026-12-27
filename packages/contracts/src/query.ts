@@ -1,23 +1,12 @@
 import { z } from "zod";
 import { Breakdown } from "./breakdown.ts";
-
-/** A standard medical code. Local hospital codes never appear in a question. */
-export const Code = z.strictObject({
-  system: z.enum(["SNOMED", "LOINC", "RxNorm"]),
-  code: z.string().regex(/^[0-9]{1,18}(-[0-9])?$/),
-});
-export type Code = z.infer<typeof Code>;
-
-const Codes = z.array(Code).min(1).max(20);
+import { Codes } from "./code.ts";
+import { oneOf, specimenFields } from "./specimen-fields.ts";
 
 /** The kinds of thing a record can say happened to a patient. Each is one OMOP table. */
 export const EventType = z.enum(["diagnosis", "treatment", "procedure", "measurement", "observation"]);
 export type EventType = z.infer<typeof EventType>;
 
-// Every limit in a question comes from a short list or goes in steps. With free numbers,
-// someone could ask for 0.0001 mL, 0.0002 mL and so on: the same specimens each time, but a
-// different question with new noise, which averages away.
-const oneOf = <const T extends readonly number[]>(...values: T) => z.literal(values);
 const LabValue = z.number().min(0.1).max(10_000)
   .refine((n) => Number(n.toPrecision(2)) === n, { message: "lab values go to two significant digits, such as 6.5 or 130" });
 
@@ -32,21 +21,35 @@ export type Use = z.infer<typeof Use>;
 const ValueRange = z.strictObject({ min: LabValue.optional(), max: LabValue.optional(), unit: z.string().min(1).max(30) })
   .refine((v) => v.min !== undefined || v.max !== undefined, { message: "needs min or max" });
 
-/** Something on record with any listed code, or a narrower one. */
-export const RecordedEvent = z.strictObject({
+const event = {
   type: EventType,
+  /** Any of these, or a narrower one. */
   codes: Codes,
   value: ValueRange.optional(),
   result: z.enum(["positive", "negative"]).optional(),
-}).refine((e) => e.type === "measurement" || (!e.value && !e.result), { message: "only a measurement has a value or a result" });
+};
+const measured = (e: { type: EventType; value?: unknown; result?: unknown }) => e.type === "measurement" || (e.value === undefined && e.result === undefined);
+const NOT_MEASURED = { message: "only a measurement has a value or a result" };
+
+/** Something on record about a patient, whenever it was. */
+export const RecordedEvent = z.strictObject(event).refine(measured, NOT_MEASURED);
 export type RecordedEvent = z.infer<typeof RecordedEvent>;
 
-/** Analyses that may already have been run on a specimen. */
-export const Analysis = z.enum(["whole-genome-sequencing", "whole-exome-sequencing", "genotyping-array", "targeted-sequencing", "dna-methylation", "rna-sequencing", "single-cell-rna-sequencing", "proteomics", "metabolomics"]);
-export type Analysis = z.infer<typeof Analysis>;
+/**
+ * When something was, relative to an event of the same patient. Nothing is before, after or around an event the patient
+ * doesn't have. The same day is neither before nor after, but it is around.
+ */
+export const Timing = z.strictObject({
+  when: z.enum(["before", "after", "around"]).describe("around means on either side, the same day included. It needs withinDays."),
+  event: RecordedEvent,
+  occurrence: z.enum(["last", "any"]).optional().describe("Which one, if there are several. The first if left out."),
+  withinDays: oneOf(7, 14, 30, 60, 90, 180, 365, 730, 1825).optional(),
+}).refine((t) => t.when !== "around" || t.withinDays !== undefined, { message: "around needs withinDays", path: ["withinDays"] });
+export type Timing = z.infer<typeof Timing>;
 
-// Steps of 5 years, plus 18 for adults. The store groups 90 and over.
-const Age = z.int().min(0).max(90).refine((n) => n % 5 === 0 || n === 18, { message: "ages go in steps of 5, or 18" });
+/** An event that can also be placed around another one. */
+export const TimedEvent = z.strictObject({ ...event, timing: Timing.optional() }).refine(measured, NOT_MEASURED);
+export type TimedEvent = z.infer<typeof TimedEvent>;
 
 /**
  * One specimen matches if everything given here is true of it and it is in stock: something is left of it, as of
@@ -55,23 +58,15 @@ const Age = z.int().min(0).max(90).refine((n) => n % 5 === 0 || n === 18, { mess
 export const SpecimenGroup = z.strictObject({
   /** Any of these, or a narrower type. */
   types: Codes,
-  /** Taken from any of these parts of the body. */
-  bodySites: Codes.optional(),
-  /** Relative to the indexEvent. Same-day collections are neither before nor after. */
-  timing: z.strictObject({ when: z.enum(["before", "after"]), withinDays: oneOf(7, 14, 30, 60, 90, 180, 365, 730, 1825).optional() }).optional(),
-  /** At collection. "from" is included, "under" is not. */
-  donorAge: z.strictObject({ from: Age.optional(), under: Age.optional() }).optional(),
-  minVolumeMl: oneOf(0.1, 0.25, 0.5, 1, 2, 5, 10).optional(),
-  maxFreezeThawCycles: oneOf(0, 1, 2, 3, 4, 5).optional(),
-  maxHoursToProcessing: oneOf(1, 2, 4, 8, 24, 48, 72).optional(),
+  ...specimenFields,
+  /** When it was collected. */
+  timing: Timing.optional(),
   /** All of a patient's specimens in this group together. Ones with no recorded volume add nothing. */
   minTotalVolumeMl: oneOf(0.5, 1, 2, 5, 10, 20).optional(),
   /** Separate specimens needed from each patient, such as two tubes for one assay. One if left out, or one per draw. */
   tubes: oneOf(2, 3, 4, 5, 6, 8, 10).optional(),
   /** On how many different days the patient's specimens in this group were collected, at least. One specimen from each is needed. */
   minDraws: oneOf(2, 3, 4, 5, 6).optional(),
-  /** All of these were already done on the specimen. */
-  analyses: z.array(Analysis).min(1).max(5).optional(),
 });
 export type SpecimenGroup = z.infer<typeof SpecimenGroup>;
 
@@ -92,7 +87,7 @@ export const tubesPerPatient = (groups: SpecimenGroup[]): number | null =>
  */
 export const Query = z
   .strictObject({
-    version: z.literal(4),
+    version: z.literal(5),
     /**
      * Only specimens that may be used for all of these count. There is no default, so nobody searches
      * without saying what for.
@@ -101,17 +96,23 @@ export const Query = z
       .refine((uses) => uses.includes("academic-research") !== uses.includes("commercial-research"), { message: "needs either academic-research or commercial-research, not both" }),
     sex: z.enum(["female", "male"]).optional(),
     /** Every one of these is on record. */
-    has: z.array(RecordedEvent).min(1).max(5).optional(),
-    /** None of these is on record, which doesn't prove it never happened. */
-    lacks: z.array(RecordedEvent).min(1).max(5).optional(),
-    /** The patient must have this. "before" and "after" refer to the first time. */
-    indexEvent: RecordedEvent.optional(),
+    has: z.array(TimedEvent).min(1).max(5).optional(),
+    /** At least one event of each list is on record. */
+    hasAnyOf: z.array(z.array(TimedEvent).min(2).max(5)).min(1).max(3).optional(),
+    /** None of these is on record, which doesn't prove it never happened. With a timing, none at that time. */
+    lacks: z.array(TimedEvent).min(1).max(5).optional(),
     specimenGroups: z.array(SpecimenGroup).min(1).max(4),
+    /**
+     * All the specimens a patient gives were collected on one day, such as tissue and blood from one visit. Total volume is
+     * then what that day's specimens add up to.
+     */
+    sameDay: z.literal(true).optional(),
     /** Also split the patients this way. It never changes who matches. */
     breakdown: Breakdown.optional(),
   })
-  .refine((q) => q.indexEvent !== undefined || q.specimenGroups.every((g) => !g.timing), {
-    message: "specimen timing needs an indexEvent",
-    path: ["indexEvent"],
-  });
+  .refine((q) => !q.sameDay || q.specimenGroups.every((g) => g.minDraws === undefined), { message: "several draws can't be on the same day", path: ["sameDay"] });
 export type Query = z.infer<typeof Query>;
+
+/** Every event a question names, those that others are placed around included. */
+export const eventsIn = ({ has = [], hasAnyOf = [], lacks = [], specimenGroups }: Query): RecordedEvent[] =>
+  [...[...has, ...hasAnyOf.flat(), ...lacks].flatMap(({ timing, ...e }) => [e, ...(timing ? [timing.event] : [])]), ...specimenGroups.flatMap((g) => (g.timing ? [g.timing.event] : []))];

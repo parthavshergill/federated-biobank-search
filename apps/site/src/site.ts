@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { BREAKDOWN_NEEDS, breakdownGroups, tubesFor, tubesPerPatient, type Code, type Query, type SiteAnswer, type SiteManifest, type SpecimenGroup } from "@fbs/contracts";
+import { BREAKDOWN_NEEDS, breakdownGroups, tubesFor, tubesPerPatient, type Code, type Query, type SiteAnswer, type SiteManifest, type SpecimenGroup, type TimedEvent, type Timing } from "@fbs/contracts";
 import { TemporaryError, type Answerer } from "./agent.ts";
 import { CODE_CHECK_SQL, coverage } from "./coverage.ts";
 import { release, releaseBreakdown } from "./gate.ts";
@@ -42,6 +42,42 @@ export function plainGroups(groups: SpecimenGroup[]): SpecimenGroup[] {
     } : group);
   }
   return [...merged.values()].map(plain);
+}
+
+/** After any of them is after the first, and before any is before the last. */
+function plainTiming<T extends { timing?: Timing }>({ timing, ...rest }: T): T {
+  if (!timing) return rest as T;
+  const { occurrence, ...kept } = timing, open = occurrence === "any" && timing.withinDays === undefined;
+  const which = open ? (timing.when === "before" ? "last" : undefined) : occurrence;
+  return { ...rest, timing: { ...kept, ...(which && { occurrence: which }) } } as T;
+}
+
+/** Events that differ only in their codes are one with the codes of all of them, where any one will do. */
+function joined(events: TimedEvent[]): TimedEvent[] {
+  const merged = new Map<string, TimedEvent>();
+  for (const { codes, ...rest } of events.map(plainTiming)) {
+    const key = canonical(rest);
+    merged.set(key, { ...rest, codes: [...(merged.get(key)?.codes ?? []), ...codes] });
+  }
+  return [...merged.values()];
+}
+
+/** The whole question in the one way that stands for all equal ones, as far as its form shows that they are equal. */
+export function plainQuery({ has = [], hasAnyOf = [], lacks, sameDay, ...query }: Query): Query {
+  const specimenGroups = plainGroups(query.specimenGroups.map(plainTiming));
+  const either = hasAnyOf.map(joined);
+  const must = [...has.map(plainTiming), ...either.flatMap((events) => (events.length === 1 ? events : []))];
+  // Whatever is placed around an event shows that the patient has it.
+  const shown = new Set([...must, ...specimenGroups].flatMap((x) => (x.timing ? [canonical(x.timing.event)] : [])));
+  const certain = new Set([...shown, ...must.map(canonical)]);
+  const kept = must.filter((event) => !shown.has(canonical(event)));
+  const open = either.filter((events) => events.length > 1 && !events.some((event) => certain.has(canonical(event))));
+  return {
+    ...query, specimenGroups,
+    ...(kept.length > 0 && { has: kept }), ...(open.length > 0 && { hasAnyOf: open }), ...(lacks && { lacks: joined(lacks) }),
+    // One specimen is always from one day.
+    ...(sameDay && tubesPerPatient(specimenGroups) !== 1 && { sameDay }),
+  };
 }
 
 /** Answers questions from one hospital's de-identified store. */
@@ -132,11 +168,7 @@ export class Site implements Answerer {
     // The counts are the same, noise included, whichever breakdown comes with them. Otherwise
     // asking once per breakdown would give several noisy versions of one count.
     const { breakdown: by, ...rest } = query;
-    const counted = {
-      ...rest,
-      intendedUse: query.intendedUse.filter((use) => !this.#pack.alwaysPermitted.includes(use)),
-      specimenGroups: plainGroups(query.specimenGroups),
-    };
+    const counted = { ...plainQuery(rest), intendedUse: query.intendedUse.filter((use) => !this.#pack.alwaysPermitted.includes(use)) };
     // Terms can leave out other types for another use, and that is another question.
     const store = notOffered.length > 0 ? `${this.#buildId} without ${canonical(notOffered)}` : this.#buildId;
     const question = `${store} ${normalize(counted)}`;

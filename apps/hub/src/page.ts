@@ -170,12 +170,12 @@ export const page = String.raw`<!doctype html>
 
   // ---- The question ----
   const plasma = { system: "SNOMED", code: "119361006" };
+  const metastasis = { type: "measurement", codes: [{ system: "SNOMED", code: "399409002" }] };
   const query = {
-    version: 4,
+    version: 5,
     intendedUse: ["academic-research"],
     has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
-    indexEvent: { type: "measurement", codes: [{ system: "SNOMED", code: "399409002" }] },
-    specimenGroups: [{ types: [plasma], timing: { when: "before" } }, { types: [plasma], timing: { when: "after" } }],
+    specimenGroups: ["before", "after"].map((when) => ({ types: [plasma], timing: { when, event: metastasis } })),
   };
   /** Indented, with each code on one line. */
   const pretty = (value) => JSON.stringify(value, null, 2).replace(/\{\s+("system": "\w+"),\s+("code": "[\d-]+")\s+\}/g, "{ $1, $2 }");
@@ -183,7 +183,7 @@ export const page = String.raw`<!doctype html>
 
   // ---- The steps of a site's work: name, x, y, width ----
   const STEPS = [
-    ["verify", 0, 0, 92], ["codes", 168, 0, 92], ["cohort", 0, 88, 152], ["index_event", 168, 88, 92],
+    ["verify", 0, 0, 92], ["codes", 168, 0, 92], ["cohort", 0, 88, 152], ["event_0", 168, 88, 92],
     ["group_0", 40, 160, 150], ["group_1", 220, 160, 176], ["matched", 40, 208, 150], ["matched_specimens", 220, 208, 176],
     ["audit", 40, 252, 150], ["release", 220, 252, 176],
   ];
@@ -192,7 +192,7 @@ export const page = String.raw`<!doctype html>
   const LINES = {
     codes: ["92 12 168 12", "276 12 260 12"],
     cohort: ["76 68 76 88"],
-    index_event: ["214 68 214 88"],
+    event_0: ["214 68 214 88"],
     group_0: ["76 112 76 160", "200 112 200 132 150 132 150 160", "284 68 284 142 172 142 172 160", "320 112 320 142 172 142 172 160"],
     group_1: ["100 112 100 122 232 122 232 160", "250 112 250 160", "284 68 284 160", "360 112 360 160"],
     matched: ["100 184 100 208", "240 184 240 200 160 200 160 208"],

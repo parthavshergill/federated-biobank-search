@@ -66,10 +66,10 @@ test("every group of a breakdown comes back, and small ones rarely show despite 
 test("the same question gets the same noise however it is written, and another hospital's differs", () => {
   const code = (c: string) => ({ system: "SNOMED" as const, code: c });
   const diagnosis = (...codes: string[]) => ({ type: "diagnosis" as const, codes: codes.map(code) });
-  const a: Query = { version: 4, intendedUse: ["academic-research"], has: [diagnosis("254837009", "363406005"), diagnosis("38341003")], specimenGroups: [{ types: [code("119361006")] }, { types: [code("119364003")] }] };
+  const a: Query = { version: 5, intendedUse: ["academic-research"], has: [diagnosis("254837009", "363406005"), diagnosis("38341003")], specimenGroups: [{ types: [code("119361006")] }, { types: [code("119364003")] }] };
   const b: Query = {
     specimenGroups: [a.specimenGroups[1]!, { bodySites: undefined, types: [code("119361006")] }, a.specimenGroups[1]!],
-    has: [diagnosis("38341003"), diagnosis("363406005", "254837009", "254837009")], version: 4, intendedUse: ["academic-research"],
+    has: [diagnosis("38341003"), diagnosis("363406005", "254837009", "254837009")], version: 5, intendedUse: ["academic-research"],
   };
   assert.equal(normalize(a), normalize(b));
   assert.notEqual(normalize(a), normalize({ ...a, lacks: a.has }));

@@ -22,7 +22,7 @@ const sitesDir = join(import.meta.dirname, "../../../sites");
 const plasma = { system: "SNOMED", code: "119361006" } as const;
 const question: QueryRequest = {
   requester: "test", purpose: "test",
-  query: { version: 4, intendedUse: ["academic-research"], has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }], specimenGroups: [{ types: [plasma] }], breakdown: "sex" },
+  query: { version: 5, intendedUse: ["academic-research"], has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }], specimenGroups: [{ types: [plasma] }], breakdown: "sex" },
 };
 
 test("every site pack builds, connects and answers through the real hub and agent, with no network or database", async (t) => {

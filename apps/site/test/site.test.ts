@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { Breakdown, breakdownGroups, type Code, type EventType, type Query, type RecordedEvent, type SiteAnswer, type SpecimenGroup, type Use } from "@fbs/contracts";
+import { Breakdown, breakdownGroups, type Code, type EventType, type Query, type RecordedEvent, type SiteAnswer, type SpecimenGroup, type Timing, type Use } from "@fbs/contracts";
 import { checkStore, createCanonicalSchema } from "../src/build.ts";
 import type { SitePack } from "../src/pack.ts";
 import { TemporaryError } from "../src/agent.ts";
@@ -19,10 +19,10 @@ const metastasis = event("measurement", snomed("399409002"));
 const a1c: Code = { system: "LOINC", code: "4548-4" };
 
 const beforeAndAfter: Query = {
-  version: 4, intendedUse: ["academic-research"], has: [breast], indexEvent: metastasis,
-  specimenGroups: [{ types: [plasma], timing: { when: "before" } }, { types: [plasma], timing: { when: "after" } }],
+  version: 5, intendedUse: ["academic-research"], has: [breast],
+  specimenGroups: [{ types: [plasma], timing: { when: "before", event: metastasis } }, { types: [plasma], timing: { when: "after", event: metastasis } }],
 };
-const ask = (group: Partial<SpecimenGroup>, rest: Partial<Query> = {}): Query => ({ version: 4, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma], ...group }], ...rest });
+const ask = (group: Partial<SpecimenGroup>, rest: Partial<Query> = {}): Query => ({ version: 5, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma], ...group }], ...rest });
 
 const pack: SitePack = {
   siteId: "test",
@@ -89,15 +89,15 @@ test("before and after needs both sides of the first event in the same patient",
   assert.deepEqual(await patients({ ...beforeAndAfter, has: [event("diagnosis", snomed("363346000"))] }), 2);
   // The same shape works for any event: here the first dose of a drug, on 2020-03-01.
   const drug = event("treatment", { system: "RxNorm", code: "224905" });
-  assert.deepEqual(await patients({ ...beforeAndAfter, indexEvent: drug }), 1);
+  assert.deepEqual(await patients(ask({}, { has: [breast], specimenGroups: (["before", "after"] as const).map((when) => ({ types: [plasma], timing: { when, event: drug } })) })), 1);
   // 306 days after and 60 days before.
-  const near = (when: "before" | "after", withinDays: 14 | 30 | 60 | 180 | 365) => patients(ask({ timing: { when, withinDays } }, { indexEvent: drug }));
+  const near = (when: "before" | "after", withinDays: 14 | 30 | 60 | 180 | 365) => patients(ask({ timing: { when, event: drug, withinDays } }));
   assert.deepEqual([await near("after", 180), await near("after", 365)], [0, 1]);
   assert.deepEqual([await near("before", 30), await near("before", 60)], [0, 1]);
   // An index event with a value is the first one that reaches it.
   const high: RecordedEvent = { ...event("measurement", a1c), value: { min: 6.5, unit: "%" } };
-  assert.equal(await patients(ask({ timing: { when: "after" } }, { indexEvent: high })), 0);
-  assert.equal(await patients(ask({ timing: { when: "after" } }, { indexEvent: event("measurement", a1c) })), 1);
+  assert.equal(await patients(ask({ timing: { when: "after", event: high } })), 0);
+  assert.equal(await patients(ask({ timing: { when: "after", event: event("measurement", a1c) } })), 1);
 });
 
 test("any mix of events, sex and none at all picks the right patients", async () => {
@@ -115,7 +115,46 @@ test("any mix of events, sex and none at all picks the right patients", async ()
   assert.equal(await who({ has: [er] }), 2);
   assert.equal(await who({ has: [{ ...event("measurement", a1c), value: { max: 6, unit: "%" } }] }), 2);
   assert.equal(await who({ has: [{ ...event("measurement", a1c), value: { min: 5.8, max: 7, unit: "%" } }] }), 1);
-  assert.equal(await who({ indexEvent: metastasis }), 3);
+  assert.equal(await who({ has: [metastasis] }), 3);
+});
+
+test("events can be alternatives, and can be placed around other events", async () => {
+  const { patients } = await openSite([1, 2, 3, 4, 5].map((n) => ({ id: n, person: n })));
+  const who = (rest: Partial<Query>) => patients(ask({}, rest));
+  const drug = event("treatment", { system: "RxNorm", code: "224905" }), surgery = event("procedure", snomed("172043006")), healthy = event("observation", snomed("102512003")), lab = event("measurement", a1c);
+  assert.equal(await who({ hasAnyOf: [[drug, surgery]] }), 2);
+  assert.equal(await who({ hasAnyOf: [[drug, surgery], [healthy, metastasis]] }), 2);
+  assert.equal(await who({ has: [breast], hasAnyOf: [[drug, healthy]] }), 1);
+  // Metastasis was on 2020-06-01 for 1, 2 and 3, and again on 2022-01-01 for 1. Person 1 took the drug on 2020-03-01 and 2021-03-01, 2 had surgery on 2020-03-01.
+  assert.equal(await who({ has: [{ ...metastasis, timing: { when: "after", event: drug } }] }), 1);
+  assert.equal(await who({ has: [{ ...surgery, timing: { when: "before", event: metastasis, withinDays: 90 } }] }), 0); // 92 days
+  assert.equal(await who({ has: [{ ...surgery, timing: { when: "around", event: metastasis, withinDays: 180 } }] }), 1);
+  assert.equal(await who({ hasAnyOf: [[{ ...drug, timing: { when: "before", event: metastasis } }, { ...surgery, timing: { when: "before", event: metastasis } }]] }), 2);
+  // None in that time, so whoever lacks the other event has none either.
+  assert.equal(await who({ lacks: [{ ...drug, timing: { when: "before", event: metastasis } }] }), 4);
+  assert.equal(await who({ has: [drug], lacks: [{ ...drug, timing: { when: "after", event: metastasis } }] }), 0);
+  assert.equal(await who({ has: [{ ...lab, value: { min: 6.5, unit: "%" }, timing: { when: "after", event: lab } }] }), 1);
+});
+
+test("a specimen can be placed around the first, the last or any of several events", async () => {
+  // The drug was given on 2020-03-01 and 2021-03-01.
+  const drug = event("treatment", { system: "RxNorm", code: "224905" });
+  const n = async (on: string, timing: Omit<Timing, "event">) => (await openSite([{ id: 1, person: 1, on }])).patients(ask({ timing: { ...timing, event: drug } }));
+  assert.deepEqual([await n("2020-06-01", { when: "after" }), await n("2020-06-01", { when: "after", occurrence: "last" }), await n("2021-06-01", { when: "after", occurrence: "last" })], [1, 0, 1]);
+  assert.deepEqual([await n("2021-02-20", { when: "before", withinDays: 14 }), await n("2021-02-20", { when: "before", occurrence: "any", withinDays: 14 })], [0, 1]);
+  assert.deepEqual([await n("2020-03-01", { when: "before" }), await n("2020-03-01", { when: "around", withinDays: 7 }), await n("2020-03-08", { when: "around", withinDays: 7 }), await n("2020-03-09", { when: "around", withinDays: 7 })], [0, 1, 1, 0]);
+});
+
+test("specimens can be asked for from one day", async () => {
+  const { patients } = await openSite([
+    { id: 1, person: 1, ml: 1 }, { id: 2, person: 1, type: tissue.code, on: "2020-01-01" },
+    { id: 3, person: 2, ml: 1 }, { id: 4, person: 2, type: tissue.code, on: "2020-01-02" }, { id: 5, person: 2, ml: 1, on: "2020-01-02" }, { id: 6, person: 2, ml: 1, on: "2020-01-02" },
+    { id: 7, person: 3, ml: 1 }, { id: 8, person: 3, type: tissue.code, on: "2020-01-02" },
+  ]);
+  const need = (sameDay: true | undefined, ...groups: Partial<SpecimenGroup>[]) => patients({ ...ask({}, { sameDay }), specimenGroups: groups.map((g) => ({ types: [plasma], ...g })) });
+  assert.deepEqual([await need(undefined, {}, { types: [tissue] }), await need(true, {}, { types: [tissue] })], [3, 2]);
+  assert.deepEqual([await need(undefined, { tubes: 2 }), await need(true, { tubes: 2 }), await need(true, { tubes: 3 })], [1, 1, 0]);
+  assert.deepEqual([await need(undefined, { minTotalVolumeMl: 5 }), await need(true, { minTotalVolumeMl: 2 }), await need(true, { minTotalVolumeMl: 1 })], [0, 1, 3]);
 });
 
 test("specimen filters leave out what wasn't recorded", async () => {
@@ -127,6 +166,7 @@ test("specimen filters leave out what wasn't recorded", async () => {
   ]);
   const n = (group: Partial<SpecimenGroup>) => patients(ask(group));
   assert.deepEqual([await n({}), await n({ donorAge: { from: 65 } }), await n({ donorAge: { under: 65 } })], [3, 1, 1]);
+  assert.deepEqual([await n({ collectionYear: { from: 2020, under: 2021 } }), await n({ collectionYear: { from: 2021 } }), await n({ collectionYear: { under: 2020 } })], [3, 0, 0]);
   assert.deepEqual([await n({ minVolumeMl: 0.5 }), await n({ maxFreezeThawCycles: 1 }), await n({ maxHoursToProcessing: 4 })], [2, 1, 1]);
   assert.deepEqual([await n({ analyses: ["proteomics"] }), await n({ analyses: ["proteomics", "rna-sequencing"] })], [2, 1]);
   assert.deepEqual([await n({ types: [tissue], bodySites: [snomed("76752008")] }), await n({ types: [tissue], bodySites: [snomed("71854001")] })], [1, 0]);
@@ -142,7 +182,7 @@ test("working in traced steps gives the same answer, twice in a row, and shows t
     let ms = 0;
     const trace = tracer(() => ms++);
     assert.deepEqual(await site.answer(query, trace.step), await site.answer(query));
-    assert.deepEqual(trace.steps.map((s) => s.name), ["codes", "cohort", "index_event", "group_0", "group_1", "matched", "matched_specimens", "release"]);
+    assert.deepEqual(trace.steps.map((s) => s.name), ["codes", "cohort", "event_0", "group_0", "group_1", "matched", "matched_specimens", "release"]);
     const cohort = trace.steps[1]!;
     assert.match(cohort.text, /'SNOMED', '254837009'/);
     assert.doesNotMatch(trace.steps.slice(1).map((s) => s.text).join(), /\$\d/);
@@ -234,7 +274,7 @@ test("a condition the site can't check is named, and the count is an upper limit
   // Not in an exclusion: that would leave out people who fit.
   assert.deepEqual(await said(organ, ask({}, { has: [lab], lacks: [ductal] })), [["lacks[0].codes not-recorded 408643008"], 60]);
   // Nothing can be placed around a wider event, which may have come earlier.
-  assert.deepEqual(await said(organ, ask({ timing: { when: "before" } }, { indexEvent: ductal })), [["indexEvent.codes not-recorded 408643008 254837009", "specimenGroups[0].timing not-recorded"], 100]);
+  assert.deepEqual(await said(organ, ask({ timing: { when: "before", event: ductal } })), [["specimenGroups[0].timing.event.codes not-recorded 408643008 254837009", "specimenGroups[0].timing not-recorded"], 100]);
 
   // If it can't tell who has the disease at all, any count would be about other people.
   const cancerOnly = { recordsOnly: { diagnosis: [snomed("363346000")] } };
@@ -242,7 +282,15 @@ test("a condition the site can't check is named, and the count is an upper limit
     assert.deepEqual(await said(settings, ask({}, { has: [event("diagnosis", snomed(code))] })), [[`has[0].codes not-recorded ${code}`], null]);
   }
   assert.deepEqual(await said(cancerOnly, ask({}, { has: [breast] })), ["answered", 100]);
-  assert.deepEqual(await said(without("measurement"), beforeAndAfter), [["indexEvent.type not-recorded", "specimenGroups[0].timing not-recorded", "specimenGroups[1].timing not-recorded"], null]);
+  // Around any of a wider event still holds. Around the first doesn't, and an exclusion needs the exact one.
+  assert.deepEqual(await said(organ, ask({ timing: { when: "after", event: ductal, occurrence: "any" } })), [["specimenGroups[0].timing.event.codes not-recorded 408643008 254837009"], 100]);
+  assert.deepEqual(await said(organ, ask({}, { has: [{ ...lab, timing: { when: "after", event: ductal } }] })), [["has[0].timing.event.codes not-recorded 408643008 254837009", "has[0].timing not-recorded"], 60]);
+  assert.deepEqual(await said(organ, ask({}, { has: [breast], lacks: [{ ...lab, timing: { when: "after", event: ductal } }] })), [["lacks[0].timing.event.codes not-recorded 408643008", "lacks[0] not-recorded"], 100]);
+  assert.deepEqual(await said(organ, ask({}, { hasAnyOf: [[ductal, smoker]] })), [["hasAnyOf[0][0].codes not-recorded 408643008 254837009"], 100]);
+  assert.deepEqual(await said(without("observation"), ask({}, { hasAnyOf: [[breast, smoker]] })), [["hasAnyOf[0][1].type not-recorded"], null]);
+  assert.deepEqual(await said(without("specimen-date"), ask({ timing: { when: "after", event: breast }, collectionYear: { from: 2020 } }, { sameDay: true })),
+    [["specimenGroups[0].collectionYear not-recorded", "specimenGroups[0].timing not-recorded", "sameDay not-recorded"], 100]);
+  assert.deepEqual(await said(without("measurement"), beforeAndAfter), [["specimenGroups[0].timing.event.type not-recorded", "specimenGroups[1].timing.event.type not-recorded"], null]);
   assert.deepEqual(await said(without("specimen-type"), ask({})), [["specimenGroups[0].types not-recorded"], null]);
   assert.deepEqual(await said({}, ask({ types: [snomed("999999999")] })), [["specimenGroups[0].types not-recorded 999999999"], null]);
 
@@ -351,6 +399,21 @@ test("the same question gets the same noise and one charge, however it is writte
   // Groups that the same tubes fit, whatever they add up to.
   assert.deepEqual(await same([{ minDraws: 3 }, {}], [{ minDraws: 3, tubes: 4 }], [{}, { minDraws: 2 }, { tubes: 2, minDraws: 3 }]), [0, 0, 2]);
   assert.deepEqual(await same([{ minVolumeMl: 0.5, tubes: 2 }, { minVolumeMl: 0.5, minTotalVolumeMl: 1 }], [{ minVolumeMl: 0.5, tubes: 3 }]), [0, 0]);
+  // Conditions that say the same in another way.
+  const smoker = event("observation", snomed("77176002")), either = event("diagnosis", ...breast.codes, snomed("38341003"));
+  const hypertension = event("diagnosis", snomed("38341003"));
+  const alike = async (...queries: Partial<Query>[]) => {
+    charges.length = 0;
+    for (const q of queries) await site.answer(ask({}, q));
+    const questions = charges.map((c) => c[0]!.question);
+    return questions.map((q) => questions.indexOf(q));
+  };
+  assert.deepEqual(await alike({ has: [either] }, { hasAnyOf: [[breast, hypertension]] }, { has: [either], hasAnyOf: [[either, smoker]] }, { hasAnyOf: [[breast, smoker, hypertension]] }, { hasAnyOf: [[smoker, either]] }), [0, 0, 0, 3, 3]);
+  assert.deepEqual(await alike({ lacks: [breast, hypertension] }, { lacks: [either] }), [0, 0]);
+  assert.deepEqual(await alike({ sameDay: true }, {}), [0, 0]);
+  const timed = (timing: Omit<Timing, "event">, rest: Partial<Query> = {}) => ({ specimenGroups: [{ types: [plasma], timing: { ...timing, event: smoker } }], ...rest });
+  assert.deepEqual(await alike(timed({ when: "after" }), timed({ when: "after", occurrence: "any" }), timed({ when: "after" }, { has: [smoker] }), timed({ when: "after", occurrence: "last" })), [0, 0, 0, 3]);
+  assert.deepEqual(await alike(timed({ when: "before", occurrence: "any" }), timed({ when: "before", occurrence: "last" }), timed({ when: "before" })), [0, 0, 2]);
   // How many tubes a total takes differs per patient, so there is no number, even where the total is idle.
   const total = await site.answer(ask({ types: [serum], minVolumeMl: 1, minTotalVolumeMl: 1 }));
   assert.ok(total.status === "answered" && total.specimens === null);

@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { Analysis, Code } from "./query.ts";
+import { Code } from "./code.ts";
+import { Analysis } from "./specimen-fields.ts";
 
 /**
  * Something that can be ordered with specimens at extra cost, such as having them
