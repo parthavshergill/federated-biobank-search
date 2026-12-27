@@ -25,7 +25,7 @@ INSERT INTO drug_exposure
 INSERT INTO procedure_occurrence
   SELECT row_number() OVER (), person_id, concept_for('SNOMED', snomed), performed_on
   FROM native('warehouse_procedure')
-  JOIN (VALUES ('50360', '70536003'), ('33533', '232717009'), ('19303', '69031006'), ('44140', '23968004')) t(cpt, snomed) USING (cpt);
+  JOIN (VALUES ('50360', '70536003'), ('33533', '232717009'), ('19303', '172043006'), ('44140', '23968004')) t(cpt, snomed) USING (cpt);
 
 -- Lab results are already in the store's units.
 INSERT INTO measurement

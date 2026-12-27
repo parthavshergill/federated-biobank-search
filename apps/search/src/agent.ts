@@ -1,4 +1,4 @@
-import { Query, type Clock, type QueryResult } from "@fbs/contracts";
+import { Query, type Clock, type Concept, type QueryResult } from "@fbs/contracts";
 import { z } from "zod";
 import { firstRow, problems, reason, render, resolve, type Search } from "./answer.ts";
 import { breakdownTable, catalogue, fitting, offer, type BreakdownTable, type Catalogue, type SiteOffer } from "./offer.ts";
@@ -51,8 +51,8 @@ const Closing = z.strictObject({
 });
 const MAX_NEXT = 3;
 
-const list = (entries: { system: string; code: string; name: string; unit?: string }[]) =>
-  entries.map((e) => `- ${e.system} ${e.code}: ${e.name}${e.unit ? `, in ${e.unit}` : ""}`).join("\n");
+const list = (entries: Concept[]) => entries.map((e) =>
+  `- ${e.system} ${e.code}: ${e.name}${e.unit ? `, in ${e.unit}` : ""}${e.parents ? `, under ${e.parents.map((p) => entries.find((w) => w.code === p)!.name).join(" and ")}` : ""}`).join("\n");
 
 const SYSTEM = `You help researchers find human specimens of any kind held in hospital biobanks. You turn their goal or question into queries for the hospitals. The page shows what came back, and you add a sentence or two.
 
@@ -72,11 +72,11 @@ The search_hospitals tool sends one query to every hospital. Everything in it mu
 - minVolumeMl, maxFreezeThawCycles, maxHoursToProcessing and analyses (already done on the specimen) filter specimens. A specimen with no such record doesn't match.
 - Healthy donors are the observation "Well adult". Don't use "lacks" for them, because having no diagnosis on record doesn't show that someone is healthy.
 
-Only these codes work:
+Only these codes work. A code covers every code listed under it:
 
 ${Object.entries(EVENTS).map(([type, entries]) => `Type "${type}"\n${list(entries)}`).join("\n\n")}
 
-Specimen types ("Specimen" covers all the others, "Blood specimen" covers whole blood, plasma and serum, and "Tissue specimen" covers fixed tissue)
+Specimen types
 ${list(SPECIMEN_TYPES)}
 
 Body sites, for tissue
@@ -111,7 +111,7 @@ Never type a figure. Write a reference and the page puts in the figure with its 
 - [[1.total.patients]], [[1.total.specimens]] and [[1.total.available]] for all hospitals together. When several hospitals gave a count, the patients total is shown as "up to ≈N", because one person can be in two hospitals, so write neither "up to" nor "about" before it: "[[1.total.patients]] patients have serum from before treatment." When only one did, cite that hospital instead of the total. When none did, there is no total: say that no hospital could give a count.
 The first part is the search number. Numbers run on through the conversation, and earlier results can still be cited. You can describe a breakdown in words and name its groups, such as 60 to 69, but its counts can't be cited. Search again only if the new question needs it.
 
-Do not write percentages, differences or sums, because they can't be cited. Write small numbers of things, such as three hospitals, as words. You may repeat a number the researcher used or one from a query, such as an age limit. Check every statement about a hospital against its status: only "answered" is a count. "too-few" means the hospital has fewer than about 20 matching patients, possibly none, and won't say which. "cannot-answer" means the hospital doesn't record something the query needs, which says nothing about how many it has. Its "missing" list names what. "code" there means the codes in "codes", which it either doesn't record or records in another unit. "declined" with "intended-use" means the hospital doesn't offer these specimen types for that use, whoever the patients are. Hospitals add a little random noise to every count and round it to the nearest 10, so counts are approximate. The page writes ≈ before each one, so don't write "about" before a reference, and don't read anything into small differences. A hospital also counts only so many specimens per patient, so specimen counts for broad questions can be low.
+Do not write percentages, differences or sums, because they can't be cited. Write small numbers of things, such as three hospitals, as words. You may repeat a number the researcher used or one from a query, such as an age limit. Check every statement about a hospital against its status: only "answered" is a count. "too-few" means the hospital has fewer than about 20 matching patients, possibly none, and won't say which. "cannot-answer" means the hospital doesn't record something the query needs, which says nothing about how many it has. Its "missing" list names what. "code" there means the codes in "codes", which it either doesn't record or records in another unit. Some hospitals record only a wider code, so put the same search with that one in "next". "declined" with "intended-use" means the hospital doesn't offer these specimen types for that use, whoever the patients are. Hospitals add a little random noise to every count and round it to the nearest 10, so counts are approximate. The page writes ≈ before each one, so don't write "about" before a reference, and don't read anything into small differences. A hospital also counts only so many specimens per patient, so specimen counts for broad questions can be low.
 
 Write everything the researcher reads, which is "label", "assumed", "answer" and "next", in plain words and the active voice, with a person or hospital as the subject: "Two hospitals have plasma from before treatment", not "Plasma from before treatment was found at two hospitals". Avoid stacked nouns, inverted clauses, colons and dashes.
 

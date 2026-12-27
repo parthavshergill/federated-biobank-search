@@ -1,13 +1,12 @@
 import { z } from "zod";
+import { VOCABULARY } from "./vocabulary.ts";
 
 /** The ways a hospital can split its patient count, one per question. */
 export const Breakdown = z.enum(["specimen-type", "collection-year", "donor-age", "sex"]);
 export type Breakdown = z.infer<typeof Breakdown>;
 
-const SPECIMEN_TYPE_CODES = [
-  "119297000", "119361006", "119364003", "258580003", "258587000", "258566005", "119376003", "441652008",
-  "122575003", "258450006", "119339001", "119332005", "258500001",
-];
+// "Specimen" itself, the only one with nothing wider, would say nothing.
+const SPECIMEN_TYPE_CODES = VOCABULARY.filter((c) => c.domain === "Specimen" && c.parents).map((c) => c.code);
 const YEARS = 15;
 
 /**

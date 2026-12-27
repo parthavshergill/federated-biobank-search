@@ -1,94 +1,25 @@
-import { Query, type Code, type EventType, type Use } from "@fbs/contracts";
+import { DOMAINS, EventType, Query, VOCABULARY, type Code, type Concept, type Use } from "@fbs/contracts";
 
-type System = Code["system"];
-interface Entry { system: System; code: string; name: string; /** What a measurement's numbers are in. */ unit?: string }
-const list = (system: System, codes: Record<string, string>): Entry[] => Object.entries(codes).map(([code, name]) => ({ system, code, name }));
+const inDomain = (domain: string) => VOCABULARY.filter((c) => c.domain === domain);
 
 /**
  * The codes a question may use. The model picks from these lists and can't bring
  * its own, because a wrong code that happens to exist would quietly count the
- * wrong patients. A test keeps them equal to the sites' vocabulary. With a full
- * vocabulary this becomes a lookup tool instead.
+ * wrong patients. With a full vocabulary this becomes a lookup tool instead.
  */
-export const EVENTS: Record<EventType, Entry[]> = {
-  diagnosis: list("SNOMED", {
-    "363346000": "Malignant neoplastic disease",
-    "254837009": "Malignant neoplasm of breast",
-    "254637007": "Non-small cell lung cancer",
-    "363406005": "Malignant tumor of colon",
-    "38341003": "Hypertensive disorder",
-    "408643008": "Infiltrating duct carcinoma of breast",
-    "399068003": "Malignant neoplasm of prostate",
-    "73211009": "Diabetes mellitus",
-    "46635009": "Type 1 diabetes mellitus",
-    "44054006": "Type 2 diabetes mellitus",
-    "49601007": "Disorder of cardiovascular system",
-    "84114007": "Heart failure",
-    "709044004": "Chronic kidney disease",
-    "118940003": "Disorder of nervous system",
-    "26929004": "Alzheimer's disease",
-    "49049000": "Parkinson's disease",
-    "24700007": "Multiple sclerosis",
-    "85828009": "Autoimmune disease",
-    "69896004": "Rheumatoid arthritis",
-    "55464009": "Systemic lupus erythematosus",
-    "24526004": "Inflammatory bowel disease",
-    "34000006": "Crohn's disease",
-    "64766004": "Ulcerative colitis",
-    "50043002": "Disorder of respiratory system",
-    "195967001": "Asthma",
-    "13645005": "Chronic obstructive pulmonary disease",
-    "840539006": "COVID-19",
-  }),
-  treatment: list("RxNorm", {
-    "6809": "Metformin", "1991302": "Semaglutide", "83367": "Atorvastatin", "327361": "Adalimumab", "6851": "Methotrexate",
-    "135447": "Donepezil", "6375": "Levodopa", "224905": "Trastuzumab", "1547545": "Pembrolizumab",
-  }),
-  procedure: list("SNOMED", {
-    "70536003": "Transplant of kidney", "232717009": "Coronary artery bypass graft",
-    "69031006": "Excision of breast tissue", "23968004": "Excision of colon",
-  }),
-  measurement: [
-    { system: "SNOMED", code: "399409002", name: "Distant metastasis present" },
-    { system: "LOINC", code: "4548-4", name: "Hemoglobin A1c in blood", unit: "%" },
-    { system: "LOINC", code: "1988-5", name: "C reactive protein in serum or plasma", unit: "mg/L" },
-    { system: "LOINC", code: "2857-1", name: "Prostate specific antigen in serum or plasma", unit: "ng/mL" },
-    { system: "LOINC", code: "13457-7", name: "LDL cholesterol in serum or plasma", unit: "mg/dL" },
-    { system: "LOINC", code: "98979-8", name: "Glomerular filtration rate, estimated from creatinine", unit: "mL/min/{1.73_m2}" },
-    { system: "LOINC", code: "16112-5", name: "Estrogen receptor in tissue" },
-  ],
-  observation: list("SNOMED", { "102512003": "Well adult", "77176002": "Smoker" }),
-};
-export const SPECIMEN_TYPES = list("SNOMED", {
-  "123038009": "Specimen",
-  "119297000": "Blood specimen",
-  "119361006": "Plasma specimen",
-  "119364003": "Serum specimen",
-  "119376003": "Tissue specimen",
-  "258566005": "DNA specimen",
-  "258580003": "Whole blood specimen",
-  "258587000": "Buffy coat",
-  "441652008": "Formalin-fixed paraffin-embedded tissue specimen",
-  "122575003": "Urine specimen",
-  "258450006": "Cerebrospinal fluid specimen",
-  "119339001": "Stool specimen",
-  "119332005": "Synovial fluid specimen",
-  "258500001": "Nasopharyngeal swab",
-});
-/** The specimen types that others belong to, apart from "Specimen", which every one does. */
-const WIDER: Record<string, string[]> = { "119297000": ["119361006", "119364003", "258580003"], "119376003": ["441652008"] };
-export const covers = (wide: Code, type: Code) => wide.code === type.code || wide.code === "123038009" || (WIDER[wide.code]?.includes(type.code) ?? false);
+export const EVENTS = Object.fromEntries(EventType.options.map((type) => [type, inDomain(DOMAINS[type])])) as Record<EventType, Concept[]>;
+export const SPECIMEN_TYPES = inDomain("Specimen");
+export const BODY_SITES = inDomain("Spec Anatomic Site");
+/** Whether the first specimen type is the second or a wider one. */
+export const covers = (wide: Code, type: Code): boolean =>
+  wide.code === type.code || (find(SPECIMEN_TYPES, type)?.parents ?? []).some((code) => covers(wide, { ...type, code }));
 export const specimenName = (code: string) => SPECIMEN_TYPES.find((t) => t.code === code)?.name ?? code;
-export const BODY_SITES = list("SNOMED", {
-  "76752008": "Breast structure", "39607008": "Lung structure", "71854001": "Colon structure",
-  "41216001": "Prostate", "64033007": "Kidney structure", "80891009": "Heart structure",
-});
 
-const find = (entries: Entry[], { system, code }: Code) => entries.find((e) => e.system === system && e.code === code);
+const find = (entries: Concept[], { system, code }: Code) => entries.find((e) => e.system === system && e.code === code);
 
 /** What in a query is not on the lists, in words the model can act on. */
 export function unknownCodes(query: Query): string[] {
-  const unknown = (codes: Code[] | undefined, entries: Entry[], as: string) =>
+  const unknown = (codes: Code[] | undefined, entries: Concept[], as: string) =>
     (codes ?? []).filter((c) => !find(entries, c)).map((c) => `${c.system} ${c.code} is not a listed ${as}`);
   const events = [...(query.has ?? []), ...(query.lacks ?? []), ...(query.indexEvent ? [query.indexEvent] : [])];
   return [
@@ -102,7 +33,7 @@ export function unknownCodes(query: Query): string[] {
 }
 
 /** A code's official name, if it is listed. */
-const codeName = (code: Code) => find([...Object.values(EVENTS).flat(), ...SPECIMEN_TYPES, ...BODY_SITES], code)?.name;
+const codeName = (code: Code) => find(VOCABULARY, code)?.name;
 export const codeText = (code: Code) => [codeName(code), code.system, code.code].filter(Boolean).join(" ");
 
 /** One field of a query as it is, such as specimenGroups[0].timing.withinDays with 90. */

@@ -37,11 +37,11 @@ cheap way to ask one thing many times. Many different overlapping questions are 
 the first, count the same or nearly the same people with new noise. Only a budget stops those.
 
 **Vocabulary is a small stand-in.** Concept ids are local (2 billion and up).
-Loading an Athena export replaces `vocabulary.sql`. Questions carry codes, not ids.
+Loading an Athena export replaces `vocabulary.sql`. One data file, `vocabulary.json`, feeds the hospitals, search and the breakdown groups. Questions carry codes, not ids.
 *Never cut the vocabulary down to what patients have.* A site says which codes it doesn't know, with no noise, so
 a trimmed one would say exactly which diagnoses nobody there has, and so which ones somebody does. Load whole
 vocabularies, and use `recordsOnly` for what a hospital doesn't record, decided from what it collects and not from
-its rows. The build fails if a mapping changes the vocabulary, but it can't tell whether `vocabulary.sql` itself was trimmed.
+its rows. The build fails if a mapping changes the vocabulary, but it can't tell whether the list itself was trimmed.
 
 **Mapping is SQL.** Hospital data teams can read and review it.
 

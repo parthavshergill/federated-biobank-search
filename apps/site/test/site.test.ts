@@ -29,6 +29,7 @@ const pack: SitePack = {
   name: "Test",
   capabilities: ["diagnosis", "treatment", "procedure", "measurement", "observation", "sex", "donor-age", "specimen-type", "specimen-date", "body-site", "volume", "freeze-thaw-cycles", "hours-to-processing", "analyses"],
   recordsOnly: {},
+  doesNotRecord: {},
   alwaysPermitted: [],
   addOns: [],
   terms: [],
@@ -53,7 +54,7 @@ async function openSite(tubes: Tube[], overrides: Partial<SitePack> = {}) {
       SELECT i, p, concept_for('LOINC', '4548-4'), d::DATE, v, NULL FROM (VALUES (5, 1, '2019-01-01', 5.5), (6, 1, '2021-01-01', 8.0), (7, 2, '2021-01-01', 6.0)) t(i, p, d, v);
     INSERT INTO measurement VALUES (8, 1, concept_for('LOINC', '16112-5'), '2019-01-01', NULL, 45884084), (9, 2, concept_for('LOINC', '16112-5'), '2019-01-01', NULL, 45878583);
     INSERT INTO drug_exposure VALUES (1, 1, concept_for('RxNorm', '224905'), '2021-03-01'), (2, 1, concept_for('RxNorm', '224905'), '2020-03-01');
-    INSERT INTO procedure_occurrence VALUES (1, 2, concept_for('SNOMED', '69031006'), '2020-03-01');
+    INSERT INTO procedure_occurrence VALUES (1, 2, concept_for('SNOMED', '172043006'), '2020-03-01');
     INSERT INTO observation VALUES (1, 5, concept_for('SNOMED', '102512003'), '2020-01-01')`);
   const or = (value: string | number | undefined) => value ?? "NULL";
   for (const t of tubes) {
@@ -108,7 +109,7 @@ test("any mix of events, sex and none at all picks the right patients", async ()
   assert.equal(await who({ sex: "female" }), 3);
   assert.equal(await who({ sex: "male" }), 1); // unknown is neither
   assert.equal(await who({ has: [event("observation", snomed("102512003"))] }), 1);
-  assert.equal(await who({ has: [breast], lacks: [event("procedure", snomed("69031006"))] }), 2);
+  assert.equal(await who({ has: [breast], lacks: [event("procedure", snomed("172043006"))] }), 2);
   assert.equal(await who({ lacks: [breast, metastasis] }), 1);
   assert.equal(await who({ has: [breast, metastasis], sex: "female" }), 2);
   assert.equal(await who({ has: [{ ...er, result: "positive" }] }), 1);
@@ -181,6 +182,13 @@ test("a site that records only some diagnoses won't speak for the others", async
   assert.deepEqual(await site.answer(ask({}, { has: [event("diagnosis", breast.codes[0]!, diabetes)], lacks: [event("diagnosis", diabetes), event("treatment", unknown)] })),
     { status: "cannot-answer", missing: ["code"], codes: [diabetes, unknown].map((c) => ({ ...c, why: "not-recorded" })) });
   assert.equal(await status({ has: [metastasis] }), "too-few"); // other kinds are unaffected
+});
+
+test("a site that codes only the organ won't speak for the cell type", async () => {
+  const { site } = await openSite([], { doesNotRecord: { diagnosis: [snomed("254637007")] } });
+  const answer = (code: string) => site.answer(ask({}, { has: [event("diagnosis", snomed(code))] }));
+  assert.deepEqual(await answer("254637007"), { status: "cannot-answer", missing: ["code"], codes: [{ ...snomed("254637007"), why: "not-recorded" }] });
+  assert.equal((await answer("363358000")).status, "too-few");
 });
 
 test("only specimens that may be used for all of the intended use count", async () => {

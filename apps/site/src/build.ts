@@ -1,7 +1,7 @@
 import { readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { Analysis, Use } from "@fbs/contracts";
+import { Analysis, Use, VOCABULARY } from "@fbs/contracts";
 import { loadPack } from "./pack.ts";
 
 const schemaDir = join(import.meta.dirname, "../schema");
@@ -77,7 +77,12 @@ const runFile = async (db: DuckDBConnection, name: string) => {
 
 export async function createCanonicalSchema(db: DuckDBConnection): Promise<void> {
   await runFile(db, "canonical.sql");
+  await db.run(`CREATE TEMP TABLE vocabulary AS SELECT position, unnest(entry) FROM (
+    SELECT unnest(range(1, len(list) + 1)) AS position, unnest(list) AS entry FROM (
+      SELECT from_json($1::JSON, '[{"domain":"VARCHAR","system":"VARCHAR","code":"VARCHAR","name":"VARCHAR","unit":"VARCHAR","parents":["VARCHAR"],"icd10cm":["VARCHAR"]}]') AS list))`,
+  [JSON.stringify(VOCABULARY)]);
   await runFile(db, "vocabulary.sql");
+  await db.run("DROP TABLE vocabulary");
 }
 
 export async function checkStore(db: DuckDBConnection, extra: Record<string, string> = {}): Promise<void> {
