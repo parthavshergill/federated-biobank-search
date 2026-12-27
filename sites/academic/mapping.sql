@@ -46,7 +46,7 @@ CREATE TEMP TABLE participants AS
   SELECT sp.*, p.person_id
   FROM native('lims_participant') sp JOIN native('warehouse_person') p ON p.mrn = CAST(replace(sp.mrn, 'MRN-', '') AS BIGINT);
 CREATE TEMP TABLE linked AS
-  SELECT s.*, person_id, consent, row_number() OVER (ORDER BY s.label) AS specimen_id
+  SELECT s.*, person_id, consent, consent_form, allows_industry, allows_genetics, allows_ai, row_number() OVER (ORDER BY s.label) AS specimen_id
   FROM native('lims_specimen') s JOIN participants USING (participant);
 
 INSERT INTO observation
@@ -74,6 +74,11 @@ INSERT INTO specimen_analysis
   JOIN (VALUES ('WGS 30x', 'whole-genome-sequencing'), ('SNP Array', 'genotyping-array'), ('RNA-Seq', 'rna-sequencing'), ('Olink', 'proteomics')) t(assay, analysis) USING (assay)
   JOIN linked USING (label);
 
--- Consent is per participant. This system keeps no reason beyond the status.
+-- Consent is per participant. What a form didn't ask isn't permitted.
 INSERT INTO specimen_consent
-  SELECT specimen_id, 'biobank consent', DATE '2026-12-01', consent = 'Active' FROM linked;
+  SELECT specimen_id, 'biobank consent form ' || consent_form, DATE '2026-12-01' FROM linked;
+INSERT INTO specimen_permitted_use
+  SELECT specimen_id, 'academic-research' FROM linked WHERE consent = 'Active'
+  UNION ALL SELECT specimen_id, 'commercial-research' FROM linked WHERE consent = 'Active' AND allows_industry = 'Yes'
+  UNION ALL SELECT specimen_id, 'genetic-research' FROM linked WHERE consent = 'Active' AND allows_genetics = 'Yes'
+  UNION ALL SELECT specimen_id, 'ai-training' FROM linked WHERE consent = 'Active' AND allows_ai = 'Yes';

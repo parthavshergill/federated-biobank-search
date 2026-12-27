@@ -1,3 +1,5 @@
+import { Use } from "@fbs/contracts";
+
 // Look and type sizes follow the shared style for all of our screens.
 const css = `
   :root { --serif: "STIX Two Text", "Times New Roman", serif; --sans: "Libre Franklin", Arial, sans-serif; --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
@@ -82,7 +84,8 @@ const css = `
 
 /** A starting point for people who write their own. */
 const starter = {
-  version: 2,
+  version: 3,
+  intendedUse: ["academic-research"],
   has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
   specimenGroups: [{ types: [{ system: "SNOMED", code: "119361006" }] }],
   breakdown: "donor-age",
@@ -118,6 +121,8 @@ const script = `
       make("td", {}, without && make("button", { type: "button", className: "link", ariaLabel: "Remove: " + text, onclick: () => ask({ query: without }, "Removed: " + text) }, "Remove")));
     const rows = (label, list) => list.map((c, i) => row(i ? "" : label, c));
     return table("profile", undefined, [
+      make("tr", {}, make("th", { scope: "row" }, "Intended use"), make("td", {}, profile.use.text), make("td", {}, make("button", { type: "button", className: "link",
+        ariaLabel: "Switch between academic and commercial research", onclick: () => ask({ query: profile.use.other }, "Changed the intended use") }, "Switch"))),
       ...rows("Patients", profile.patients.length ? profile.patients : [{ text: "Anyone" }]),
       ...profile.specimens.flatMap((group, i) => rows(profile.specimens.length > 1 ? "Specimen " + (i + 1) : "Specimens", group)),
       ...rows("We assumed", assumed.map((text) => ({ text: capital(text) }))),
@@ -132,7 +137,7 @@ const script = `
       if (s.status !== "answered") tr.append(...cells("td", { t: waiting(s) ? "Searching" : reason, c: waiting(s) ? "run" : s.status === "failed" || s.status === "no-reply" ? "failed" : "muted", span: 6 }));
       else tr.append(...cells("td", { t: n(s.patients), c: "num" }, { t: n(s.specimens), c: "num" }, { t: s.availableSpecimens === null ? "Too few" : n(s.availableSpecimens), c: "num" },
         ...(offer ? [{ t: [...new Set(offer.prices.map((p) => usd(p.priceUsd) + (p.per === "patient" ? " per patient" : "")))].join(", "), c: "num" }, { t: offer.turnaroundDays + " days", c: "num" },
-          offer.permittedUses.length === 3 ? "Any kind" : capital(offer.permittedUses.map((u) => u.replace("-research", "")).join(", ")) || "Ask the hospital"] : [{ t: "Ask the hospital", c: "muted", span: 3 }])));
+          offer.permittedUses.length === ${Use.options.length} ? "Any kind" : capital(offer.permittedUses.map((u) => u.replace("-research", "")).join(", ")) || "Ask the hospital"] : [{ t: "Ask the hospital", c: "muted", span: 3 }])));
       return tr;
     });
     const { total } = result, open = result.sites.flatMap((s) => s.status === "answered" ? [s.availableSpecimens] : []);

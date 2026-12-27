@@ -62,4 +62,10 @@ INSERT INTO specimen_analysis SELECT specimen_id, 'whole-exome-sequencing' FROM 
 
 -- Vials collected for a single study can't be offered to anyone else.
 INSERT INTO specimen_consent
-  SELECT specimen_id, 'study consent: ' || lower(consent_scope), DATE '2026-12-01', consent_scope = 'Broad research' FROM vials;
+  SELECT specimen_id, 'study consent: ' || lower(consent_scope), DATE '2026-12-01' FROM vials;
+INSERT INTO specimen_permitted_use
+  SELECT specimen_id, permitted_use FROM vials JOIN (VALUES
+    ('Non-profit research', 'academic-research'), ('Non-profit research', 'genetic-research'),
+    ('Broad research', 'academic-research'), ('Broad research', 'commercial-research'), ('Broad research', 'genetic-research'),
+    ('Broad research and AI', 'academic-research'), ('Broad research and AI', 'commercial-research'), ('Broad research and AI', 'genetic-research'), ('Broad research and AI', 'ai-training')
+  ) u(consent_scope, permitted_use) USING (consent_scope);

@@ -44,8 +44,11 @@ export const SiteAnswer = z.discriminatedUnion("status", [
      */
     codes: z.array(z.strictObject({ ...Code.shape, why: z.enum(["not-recorded", "other-unit"]) })).min(1).max(400).optional(),
   }),
-  /** The hospital won't answer, such as when its privacy budget is spent. */
-  z.strictObject({ status: z.literal("declined") }),
+  /**
+   * The hospital won't answer, such as when its privacy budget is spent. "intended-use" means its
+   * published terms don't offer these specimen types for that use, which says nothing about patients.
+   */
+  z.strictObject({ status: z.literal("declined"), why: z.literal("intended-use").optional() }),
   z.strictObject({ status: z.literal("failed") }),
 ]);
 export type SiteAnswer = z.infer<typeof SiteAnswer>;

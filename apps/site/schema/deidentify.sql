@@ -8,7 +8,7 @@ CREATE MACRO random_id() AS
 CREATE TEMP TABLE permitted AS
   SELECT s.specimen_id, s.specimen_source_id, p.person_id, p.person_source_value
   FROM specimen s JOIN person p USING (person_id)
-  SEMI JOIN (SELECT specimen_id FROM specimen_consent WHERE is_permitted) USING (specimen_id);
+  SEMI JOIN specimen_permitted_use USING (specimen_id);
 
 -- Ids and offsets carry over between builds. People and specimens that lost
 -- consent are forgotten.
@@ -76,3 +76,7 @@ INSERT INTO store.specimen_consent
   SELECT ns.specimen_id, c.basis, c.checked_on
   FROM specimen_consent c JOIN new_specimen ns ON ns.old_id = c.specimen_id
   ORDER BY 1;
+INSERT INTO store.specimen_permitted_use
+  SELECT ns.specimen_id, u.permitted_use
+  FROM specimen_permitted_use u JOIN new_specimen ns ON ns.old_id = u.specimen_id
+  ORDER BY ALL;

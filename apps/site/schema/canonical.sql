@@ -104,9 +104,17 @@ CREATE TABLE specimen_analysis (
   analysis     VARCHAR NOT NULL
 );
 
--- Why each specimen may be used, and when that was last checked.
+-- Why each specimen may be used, such as the consent form and its version, and when
+-- that was last checked.
 CREATE TABLE specimen_consent (
   specimen_id  BIGINT NOT NULL,
   basis        VARCHAR NOT NULL,
   checked_on   DATE NOT NULL
+);
+
+-- What each specimen may be used for, by the name in a question. A use that isn't
+-- here isn't permitted.
+CREATE TABLE specimen_permitted_use (
+  specimen_id    BIGINT NOT NULL,
+  permitted_use  VARCHAR NOT NULL
 );

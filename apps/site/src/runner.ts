@@ -33,20 +33,24 @@ const EVENTS: Record<EventType, { table: string; concept: string; date: string; 
   observation: { table: "observation", concept: "observation_concept_id", date: "observation_date", domain: "Observation" },
 };
 
-/**
- * Turns a question into parameterised SQL over the store. One patient adds at
- * most maxPerPatient to each specimen count, because the noise that hides a
- * patient has to be as large as the most they can add.
- */
-function compile(query: Query, maxPerPatient: number): Compiled {
+export interface Rules {
+  /** One patient adds at most this many to each specimen count, because the noise that hides them has to be as large. */
+  maxPerPatient: number;
+  /** Specimen types the hospital doesn't offer for the intended use. */
+  notOffered: Code[];
+}
+
+/** Turns a question into parameterised SQL over the store. */
+function compile(query: Query, { maxPerPatient, notOffered }: Rules): Compiled {
   const params: Param[] = [];
   const bind = (value: Param) => `$${params.push(value)}`;
 
+  const codeList = (codes: Code[]) => codes.map((c) => `(${bind(c.system)}, ${bind(c.code)})`).join(", ");
   // Concepts for the given codes and everything narrower.
   const conceptsFor = (codes: Code[]) => `
     SELECT a.descendant_concept_id FROM concept_ancestor a
     JOIN concept c ON c.concept_id = a.ancestor_concept_id
-    WHERE (c.vocabulary_id, c.concept_code) IN (${codes.map((c) => `(${bind(c.system)}, ${bind(c.code)})`).join(", ")})`;
+    WHERE (c.vocabulary_id, c.concept_code) IN (${codeList(codes)})`;
 
   const eventRows = ({ type, codes, value, result }: RecordedEvent) => {
     const { table, concept } = EVENTS[type];
@@ -92,6 +96,10 @@ function compile(query: Query, maxPerPatient: number): Compiled {
     if (group.maxFreezeThawCycles !== undefined) tests.push(`inv.freeze_thaw_cycles <= ${bind(group.maxFreezeThawCycles)}`);
     if (group.maxHoursToProcessing !== undefined) tests.push(`inv.hours_to_processing <= ${bind(group.maxHoursToProcessing)}`);
     for (const analysis of analyses ?? []) tests.push(`s.specimen_id IN (SELECT specimen_id FROM specimen_analysis WHERE analysis = ${bind(analysis)})`);
+    for (const use of query.intendedUse) tests.push(`s.specimen_id IN (SELECT specimen_id FROM specimen_permitted_use WHERE permitted_use = ${bind(use)})`);
+    // Exactly these types, not narrower ones, as in the published terms.
+    if (notOffered.length > 0) tests.push(`s.specimen_concept_id NOT IN (
+          SELECT concept_id FROM concept WHERE (vocabulary_id, concept_code) IN (${codeList(notOffered)}))`);
     // A tube that was split is history; only its aliquots can still be requested.
     tests.push(`s.specimen_id NOT IN (
           SELECT parent_specimen_id FROM specimen_inventory WHERE parent_specimen_id IS NOT NULL)`);
@@ -154,14 +162,14 @@ const groupCounts = async (db: DuckDBConnection, sql: string, params: Param[]) =
   new Map((await db.runAndReadAll(sql, params)).getRows() as [string, number][]);
 
 /** Exact patients per group. For the release gate only. */
-export async function runBreakdown(db: DuckDBConnection, query: Query, by: Breakdown, dataAsOf: string): Promise<Map<string, number>> {
-  const { parts, params } = compile(query, 1);
+export async function runBreakdown(db: DuckDBConnection, query: Query, notOffered: Code[], by: Breakdown, dataAsOf: string): Promise<Map<string, number>> {
+  const { parts, params } = compile(query, { maxPerPatient: 1, notOffered });
   return groupCounts(db, `WITH ${parts.map((p) => `${p.name} AS (${p.sql})`).join(",\n")} ${breakdownSql(by, dataAsOf)}`, params);
 }
 
 /** The whole question as one statement. */
-export async function runQuery(db: DuckDBConnection, query: Query, maxPerPatient: number): Promise<RawCounts> {
-  const { parts, count, params } = compile(query, maxPerPatient);
+export async function runQuery(db: DuckDBConnection, query: Query, rules: Rules): Promise<RawCounts> {
+  const { parts, count, params } = compile(query, rules);
   return counts(db, `WITH ${parts.map((p) => `${p.name} AS (${p.sql})`).join(",\n")} ${count}`, params);
 }
 
@@ -169,8 +177,8 @@ export async function runQuery(db: DuckDBConnection, query: Query, maxPerPatient
  * The same SQL, but each named subquery runs alone into a temporary table so that
  * it can be timed. A little slower, and only for tracing.
  */
-export async function runQueryInSteps(db: DuckDBConnection, query: Query, maxPerPatient: number, step: Step): Promise<RawCounts> {
-  const { parts, count, params } = compile(query, maxPerPatient);
+export async function runQueryInSteps(db: DuckDBConnection, query: Query, rules: Rules, step: Step): Promise<RawCounts> {
+  const { parts, count, params } = compile(query, rules);
   const last = parts.pop()!;
   const save = ({ name, sql }: Compiled["parts"][number]) => {
     const own: Param[] = [];
@@ -231,4 +239,28 @@ export async function unansweredCodes(db: DuckDBConnection, query: Query, record
     for (const code of bodySites ?? []) if (!(await check("Spec Anatomic Site", code))) add(code, "not-recorded");
   }
   return [...found.values()];
+}
+
+/** The specimen types whose published terms leave out part of the intended use. */
+export const typesNotOffered = ({ intendedUse }: Query, terms: SitePack["terms"]): Code[] =>
+  terms.filter((t) => !intendedUse.every((use) => t.permittedUses.includes(use))).flatMap((t) => t.specimenTypes);
+
+/**
+ * True if some specimen group asks only for types the hospital offers, but not for this use. Decided by
+ * the published terms and the vocabulary, never by patients.
+ */
+export async function refusesUse(db: DuckDBConnection, query: Query, terms: SitePack["terms"]): Promise<boolean> {
+  const key = ({ system, code }: Code) => `${system}:${code}`;
+  const refused = new Set(typesNotOffered(query, terms).map(key));
+  if (refused.size === 0) return false;
+  for (const { types } of query.specimenGroups) {
+    const asked = (await db.runAndReadAll(`
+      SELECT DISTINCT c.vocabulary_id || ':' || c.concept_code FROM concept_ancestor a
+      JOIN concept c ON c.concept_id = a.descendant_concept_id JOIN concept p ON p.concept_id = a.ancestor_concept_id
+      WHERE list_contains(string_split($1, ' '), p.vocabulary_id || ':' || p.concept_code)`, [types.map(key).join(" ")])).getRows().flat() as string[];
+    const priced = new Set(terms.flatMap((t) => t.specimenTypes.map(key)));
+    const offered = asked.filter((type) => priced.has(type));
+    if (offered.length > 0 && offered.every((type) => refused.has(type))) return true;
+  }
+  return false;
 }

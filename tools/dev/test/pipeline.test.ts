@@ -37,7 +37,7 @@ test("the pipeline removes identity and withdrawn consent, and a running site fo
   // Nothing in the store matches the source: not the ids, the labels or the dates.
   const [barcode, patient] = inventory.find((line) => line.endsWith(",N"))!.split(",") as [string, string];
   const columns = (await rows(paths.storePath, "SELECT DISTINCT column_name FROM information_schema.columns")).flat();
-  assert.deepEqual(columns.filter((c) => /source_(value|id)|permitted|days_back|birth/.test(String(c))), []);
+  assert.deepEqual(columns.filter((c) => /source_(value|id)|days_back|birth/.test(String(c))), []);
   const bytes = (await readFile(paths.storePath)).toString("latin1");
   assert.ok(!bytes.includes(barcode) && !bytes.includes(patient));
   assert.deepEqual(await rows(paths.storePath, "SELECT count(*)::INT FROM person WHERE person_id <= 3000"), [[0]]);
@@ -49,7 +49,7 @@ test("the pipeline removes identity and withdrawn consent, and a running site fo
   assert.deepEqual(await rows(paths.linkPath, "SELECT min(days_back) >= 1 AND max(days_back) <= 365 AND count(DISTINCT days_back) > 100 FROM person"), [[true]]);
 
   const query: Query = {
-    version: 2, has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "38341003" }] }],
+    version: 3, intendedUse: ["academic-research"], has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "38341003" }] }],
     specimenGroups: [{ types: [{ system: "SNOMED", code: "119361006" }] }],
   };
   const site = await Site.followFile(paths.storePath, await loadPack(packDir), { noise: () => 0.5, ledger: noLedger });

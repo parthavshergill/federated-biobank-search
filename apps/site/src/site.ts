@@ -5,7 +5,7 @@ import { TemporaryError, type Answerer } from "./agent.ts";
 import { COUNTS_PER_ANSWER, release, releaseBreakdown } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
 import { normalize, type Ledger, type Noise } from "./privacy.ts";
-import { breakdownSql, CODE_CHECK_SQL, runBreakdown, runQuery, runQueryInSteps, unansweredCodes } from "./runner.ts";
+import { breakdownSql, CODE_CHECK_SQL, refusesUse, runBreakdown, runQuery, runQueryInSteps, typesNotOffered, unansweredCodes } from "./runner.ts";
 import { untraced, type Step } from "./tracer.ts";
 
 /** DuckDB problems that can pass: a busy machine, or a store file being replaced. */
@@ -90,6 +90,8 @@ export class Site implements Answerer {
     const trace = step ?? untraced;
     const codes = await trace("codes", "sql", CODE_CHECK_SQL, () => unansweredCodes(this.#db, query, this.#pack.recordsOnly));
     if (codes.length > 0) return { status: "cannot-answer", missing: ["code"], codes };
+    if (await refusesUse(this.#db, query, this.#pack.terms)) return { status: "declined", why: "intended-use" };
+    const notOffered = typesNotOffered(query, this.#pack.terms);
     const rules = this.#pack.release;
     const { epsilon, minCount, maxSpecimensPerPatient } = rules;
     // The counts are the same, noise included, whichever breakdown comes with them. Otherwise
@@ -101,9 +103,9 @@ export class Site implements Answerer {
     const charges = [{ question, epsilon: COUNTS_PER_ANSWER * epsilon }, ...(splits ? [{ question: split, epsilon }] : [])];
     if (!(await this.#privacy.ledger.spend(charges))) return { status: "declined" };
     const raw = step
-      ? await runQueryInSteps(this.#db, counted, maxSpecimensPerPatient, step)
-      : await runQuery(this.#db, counted, maxSpecimensPerPatient);
-    const groups = splits && await trace("breakdown", "sql", breakdownSql(by, this.#dataAsOf).trim(), () => runBreakdown(this.#db, counted, by, this.#dataAsOf));
+      ? await runQueryInSteps(this.#db, counted, { maxPerPatient: maxSpecimensPerPatient, notOffered }, step)
+      : await runQuery(this.#db, counted, { maxPerPatient: maxSpecimensPerPatient, notOffered });
+    const groups = splits && await trace("breakdown", "sql", breakdownSql(by, this.#dataAsOf).trim(), () => runBreakdown(this.#db, counted, notOffered, by, this.#dataAsOf));
     return trace("release", "code", `release(raw, { epsilon: ${epsilon}, minCount: ${minCount}, maxSpecimensPerPatient: ${maxSpecimensPerPatient} }, noise, question, dataAsOf)`, () => {
       const answer = release(raw, rules, this.#privacy.noise, question, this.#dataAsOf);
       if (!by || answer.status !== "answered") return answer;

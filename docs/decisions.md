@@ -50,6 +50,21 @@ Questions can only reach that store. One shift per patient keeps the time betwee
 exact, so "before" and "after" still work. The key back to the hospital's ids is a separate file
 that the question-answering process never reads. Keeping it means ids stay the same after a refresh.
 
+**Every question names its intended use, with no default.** Consent isn't yes or no: a patient may allow academic
+research but not companies, or research but not training AI. So the store lists each specimen's permitted uses, and
+the runner counts only specimens that allow everything the question names. It works per specimen, because consent can
+differ by study or form.
+
+- *What nobody asked the patient about isn't permitted.* An old consent form without a question on AI is a no.
+- *Uses are rows, not columns or ranked tiers.* Consent forms ask about them separately, and a patient can allow AI but not
+  companies. A new use is one more name in `Use`.
+- *Hospital policy counts too.* The published `terms` say which uses a hospital offers per specimen type. If they
+  rule out every type a group asks for, the hospital declines and says why. That comes from public settings, so it reveals nothing.
+  Patients' own choices show up only in the noisy counts.
+- *The cost is privacy.* Up to eight versions of one question differ only in use, and where most patients allow everything
+  they count nearly the same people. A budget covers this like any other set of overlapping questions; the demo hospitals have none.
+- *It is what the researcher says.* Nothing checks it yet. That needs a login and an approval step.
+
 **Counts are differentially private.** A minimum count alone fails: asking two overlapping questions
 and subtracting gave us 21 of 29 hidden counts. Now each count gets two-sided geometric noise, sized so
 that one patient's presence hardly changes the odds of any answer, and is then rounded. Hiding small groups

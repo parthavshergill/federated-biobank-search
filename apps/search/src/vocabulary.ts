@@ -1,4 +1,5 @@
 import type { Analysis, Code, EventType, Query, RecordedEvent, SpecimenGroup } from "@fbs/contracts";
+import { Use } from "@fbs/contracts";
 
 type System = Code["system"];
 interface Entry { system: System; code: string; name: string; /** What a measurement's numbers are in. */ unit?: string }
@@ -109,6 +110,11 @@ const ANALYSES: Record<Analysis, string> = {
   "genotyping-array": "genotyping", "rna-sequencing": "RNA sequencing", proteomics: "proteomics",
 };
 
+const USES: Record<Use, string> = {
+  "academic-research": "academic research", "commercial-research": "commercial research", "genetic-research": "genetic research", "ai-training": "AI training",
+};
+export const usesText = (uses: Use[]) => new Intl.ListFormat("en").format(Use.options.filter((u) => uses.includes(u)).map((u) => USES[u]));
+
 /** Everyday names for the page, where the official one is hard to read. */
 const PLAIN: Record<string, string> = {
   "363346000": "cancer", "254837009": "breast cancer", "254637007": "non-small cell lung cancer", "363406005": "colon cancer",
@@ -131,7 +137,7 @@ const METASTASIS = "399409002";
 
 /** One condition of a query in words. `without` is the query that asks for everything else, if that can be asked. */
 export interface Condition { text: string; without?: Query }
-export interface Profile { patients: Condition[]; /** Per specimen group, the type first. */ specimens: Condition[][] }
+export interface Profile { use: { text: string; /** The same query for the other kind of researcher. */ other: Query }; patients: Condition[]; /** Per specimen group, the type first. */ specimens: Condition[][] }
 
 const names = (codes: Code[], entries: Entry[]) => codes.map((c) => { const e = find(entries, c); return e ? plain(e) : c.code; }).join(" or ");
 
@@ -199,12 +205,14 @@ export function profile(query: Query): Profile {
       ...optional.flatMap(([field, text]) => (text ? [{ text, without: less(field) }] : [])),
     ];
   });
-  return { patients, specimens };
+  const [from, to] = query.intendedUse.includes("commercial-research") ? ["commercial-research", "academic-research"] as const : ["academic-research", "commercial-research"] as const;
+  const use = { text: capital(usesText(query.intendedUse)), other: { ...query, intendedUse: query.intendedUse.map((u) => (u === from ? to : u)) } };
+  return { use, patients, specimens };
 }
 
 /** The same on one line. */
 export function describe(query: Query): string {
-  const { patients, specimens } = profile(query);
+  const { use, patients, specimens } = profile(query);
   const all = (conditions: Condition[], by: string) => conditions.map((c) => c.text).join(by);
-  return `Patients: ${all(patients, "; ") || "anyone"}. Specimens: ${specimens.map((g) => all(g, ", ")).join("; and ")}`;
+  return `Intended use: ${use.text}. Patients: ${all(patients, "; ") || "anyone"}. Specimens: ${specimens.map((g) => all(g, ", ")).join("; and ")}`;
 }

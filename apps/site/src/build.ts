@@ -1,7 +1,7 @@
 import { readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { Analysis } from "@fbs/contracts";
+import { Analysis, Use } from "@fbs/contracts";
 
 const schemaDir = join(import.meta.dirname, "../schema");
 
@@ -26,6 +26,9 @@ const checks: Record<string, string> = {
   "analyses belong to a specimen": "SELECT count(*) FROM specimen_analysis ANTI JOIN specimen USING (specimen_id)",
   "analyses are ones a question can ask for":
     `SELECT count(*) FROM specimen_analysis WHERE analysis NOT IN (${Analysis.options.map((a) => `'${a}'`).join(", ")})`,
+  "specimens have a consent row": "SELECT count(*) FROM specimen ANTI JOIN specimen_consent USING (specimen_id)",
+  "permitted uses are ones a question can name":
+    `SELECT count(*) FROM specimen_permitted_use WHERE permitted_use NOT IN (${Use.options.map((u) => `'${u}'`).join(", ")})`,
   // A concept of the wrong kind would never match a question.
   "concepts are in the vocabulary": `
     SELECT count(*) FROM (
@@ -50,12 +53,17 @@ const identifiedChecks: Record<string, string> = {
   "people have a source id": "SELECT count(*) - count(DISTINCT person_source_value) FROM person",
   "specimens have a source id": "SELECT count(*) - count(DISTINCT specimen_source_id) FROM specimen",
   "specimens have one consent row":
-    "SELECT count(*) FROM (SELECT specimen_id FROM specimen LEFT JOIN specimen_consent USING (specimen_id) GROUP BY 1 HAVING count(is_permitted) != 1)",
+    "SELECT count(*) FROM (SELECT specimen_id FROM specimen LEFT JOIN specimen_consent c USING (specimen_id) GROUP BY 1 HAVING count(c.basis) != 1)",
   // Otherwise a split tube whose aliquots were withheld would count as one that can still be requested.
   "aliquots have their parent's consent": `
     SELECT count(*) FROM specimen_inventory i
-    JOIN specimen_consent c USING (specimen_id) JOIN specimen_consent p ON p.specimen_id = i.parent_specimen_id
-    WHERE p.is_permitted AND NOT c.is_permitted`,
+    JOIN specimen_permitted_use p ON p.specimen_id = i.parent_specimen_id
+    ANTI JOIN specimen_permitted_use c ON c.specimen_id = i.specimen_id AND c.permitted_use = p.permitted_use`,
+};
+
+/** What must hold once the rest is left out. */
+const storeChecks: Record<string, string> = {
+  "specimens may be used for something": "SELECT count(*) FROM specimen ANTI JOIN specimen_permitted_use USING (specimen_id)",
 };
 
 const runFile = async (db: DuckDBConnection, name: string) => {
@@ -93,7 +101,7 @@ export interface BuildPaths {
 export interface BuildSummary {
   dataAsOf: string;
   specimens: number;
-  /** Left out because research use isn't permitted. */
+  /** Left out because no use is permitted. */
   withheld: number;
 }
 
@@ -126,11 +134,11 @@ export async function buildStore({ packDir, nativeDir, storePath, linkPath }: Bu
     await db.run("USE memory");
     await runFile(db, "deidentify.sql");
     await db.run("USE store");
-    await checkStore(db);
+    await checkStore(db, storeChecks);
     summary = (await db.runAndReadAll(`
       SELECT (SELECT source_release_date::VARCHAR FROM cdm_source) AS "dataAsOf",
              (SELECT count(*)::INT FROM specimen) AS specimens,
-             (SELECT count(*)::INT FROM memory.specimen_consent WHERE NOT is_permitted) AS withheld`)).getRowObjectsJS()[0] as unknown as BuildSummary;
+             (SELECT count(*)::INT FROM memory.specimen ANTI JOIN memory.specimen_permitted_use USING (specimen_id)) AS withheld`)).getRowObjectsJS()[0] as unknown as BuildSummary;
     await db.run("USE memory; DETACH store; DETACH link");
   } finally {
     db.closeSync();

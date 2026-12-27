@@ -1,7 +1,7 @@
 import { eventsIn, type OfferedAddOn, type Query, type QueryResult, type SiteResult, type Terms } from "@fbs/contracts";
 import { Marked } from "marked";
 import type { Catalogue } from "./offer.ts";
-import { codeName, describe, eventName } from "./vocabulary.ts";
+import { codeName, describe, eventName, usesText } from "./vocabulary.ts";
 
 /** One question put to the hospitals. Its place in the conversation, from 1, is its number. */
 export interface Search {
@@ -114,6 +114,7 @@ export function reason(site: SiteResult, query: Query): string | undefined {
       ...(units.length > 0 ? [`${absent.length > 0 ? "records" : "Records"} ${list(units, "conjunction")} in another unit`] : []),
     ].join(", and ");
   }
+  if (site.status === "declined" && site.why) return `Doesn't offer these specimens for ${usesText(query.intendedUse)}`;
   const words = STATUS_WORDS[site.status];
   return words[0]!.toUpperCase() + words.slice(1);
 }

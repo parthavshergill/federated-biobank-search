@@ -21,6 +21,13 @@ const oneOf = <const T extends readonly number[]>(...values: T) => z.literal(val
 const LabValue = z.number().min(0.1).max(10_000)
   .refine((n) => Number(n.toPrecision(2)) === n, { message: "lab values go to two significant digits, such as 6.5 or 130" });
 
+/**
+ * What specimens may be used for. A patient agrees to some of these, a hospital publishes which it
+ * offers for each specimen type, and a question names the ones it needs.
+ */
+export const Use = z.enum(["academic-research", "commercial-research", "genetic-research", "ai-training"]);
+export type Use = z.infer<typeof Use>;
+
 /** At least min and at most max, in the unit the measurement is stored in. */
 const ValueRange = z.strictObject({ min: LabValue.optional(), max: LabValue.optional(), unit: z.string().min(1).max(30) })
   .refine((v) => v.min !== undefined || v.max !== undefined, { message: "needs min or max" });
@@ -68,7 +75,13 @@ export type SpecimenGroup = z.infer<typeof SpecimenGroup>;
  */
 export const Query = z
   .strictObject({
-    version: z.literal(2),
+    version: z.literal(3),
+    /**
+     * Only specimens that may be used for all of these count. There is no default, so nobody searches
+     * without saying what for.
+     */
+    intendedUse: z.array(Use).min(1).max(4)
+      .refine((uses) => uses.includes("academic-research") !== uses.includes("commercial-research"), { message: "needs either academic-research or commercial-research, not both" }),
     sex: z.enum(["female", "male"]).optional(),
     /** Every one of these is on record. */
     has: z.array(RecordedEvent).min(1).max(5).optional(),

@@ -13,7 +13,7 @@ import { describe, profile, unknownCodes } from "../src/vocabulary.ts";
 
 const plasma = { system: "SNOMED", code: "119361006" } as const;
 const query: Query = {
-  version: 2, has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
+  version: 3, intendedUse: ["academic-research"], has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
   indexEvent: { type: "measurement", codes: [{ system: "SNOMED", code: "399409002" }] },
   specimenGroups: [{ types: [plasma], timing: { when: "before" } }, { types: [plasma], timing: { when: "after" } }],
 };
@@ -71,10 +71,10 @@ test("a price comes from its seller, never from the model", () => {
 });
 
 test("a query is described in words, every field of it", () => {
-  assert.equal(describe({ version: 2, specimenGroups: [{ types: [plasma] }] }), "Patients: anyone. Specimens: Plasma");
+  assert.equal(describe({ version: 3, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma] }] }), "Intended use: Academic research. Patients: anyone. Specimens: Plasma");
   const a1c = { system: "LOINC", code: "4548-4" } as const;
   assert.equal(describe({
-    version: 2, sex: "female",
+    version: 3, intendedUse: ["academic-research"], sex: "female",
     has: [{ type: "measurement", codes: [a1c], value: { min: 6.5, max: 9, unit: "%" } }, { type: "measurement", codes: [{ system: "LOINC", code: "16112-5" }], result: "negative" }],
     lacks: [{ type: "observation", codes: [{ system: "SNOMED", code: "77176002" }] }],
     indexEvent: { type: "treatment", codes: [{ system: "RxNorm", code: "1991302" }, { system: "RxNorm", code: "6809" }] },
@@ -82,7 +82,7 @@ test("a query is described in words, every field of it", () => {
       types: [plasma], bodySites: [{ system: "SNOMED", code: "71854001" }], timing: { when: "after", withinDays: 365 }, donorAge: { from: 18, under: 65 },
       minVolumeMl: 0.5, maxFreezeThawCycles: 1, maxHoursToProcessing: 4, analyses: ["proteomics", "rna-sequencing"],
     }],
-  }), "Patients: Is female; Has HbA1c of 6.5 to 9%; Tested negative for estrogen receptor; Has no record of being a smoker. "
+  }), "Intended use: Academic research. Patients: Is female; Has HbA1c of 6.5 to 9%; Tested negative for estrogen receptor; Has no record of being a smoker. "
     + "Specimens: Plasma, Comes from colon, Collected within 365 days after the first semaglutide or metformin dose, Donor was 18 or older and under 65, "
     + "Holds at least 0.5 mL, Thawed at most once, Processed within 4 hours, Already has proteomics and RNA sequencing");
   assert.match(describe({ ...query, specimenGroups: [{ types: [plasma] }] }), /Has breast cancer; Has distant metastasis\. Specimens/);
@@ -97,18 +97,27 @@ test("a hospital that can't answer says what it lacks, by name when it gives the
   assert.equal(site({ missing: ["analyses", "code"], codes: [semaglutide, a1c] }), "Doesn't record past analyses or semaglutide, and records HbA1c in another unit");
 });
 
+test("the intended use shows in words, can be switched, and explains a refusal", () => {
+  const { use } = profile({ ...query, intendedUse: ["ai-training", "commercial-research"] });
+  assert.equal(use.text, "Commercial research and AI training");
+  assert.deepEqual(use.other.intendedUse, ["ai-training", "academic-research"]);
+  assert.ok(Query.safeParse(use.other).success);
+  const declined = (rest: object) => reason({ siteId: "s", name: "S", status: "declined", ...rest } as SiteResult, use.other);
+  assert.deepEqual([declined({ why: "intended-use" }), declined({})], ["Doesn't offer these specimens for academic research and AI training", "Declined"]);
+});
+
 test("prices, add-ons and breakdowns follow the query", () => {
   const block = { system: "SNOMED", code: "441652008" } as const;
-  const both: Query = { version: 2, specimenGroups: [{ types: [plasma] }, { types: [block] }] };
+  const both: Query = { version: 3, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma] }, { types: [block] }] };
   assert.deepEqual(offer(both, terms), {
     prices: [{ priceUsd: 85, per: "specimen" }, { priceUsd: 260, per: "specimen" }], perPatientUsd: 345, turnaroundDays: 35, permittedUses: ["academic-research"],
   });
   // Either type would do, and they cost different amounts.
-  assert.equal(offer({ version: 2, specimenGroups: [{ types: [plasma, block] }] }, terms), undefined);
+  assert.equal(offer({ version: 3, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma, block] }] }, terms), undefined);
   assert.equal(offer(both), undefined);
   const forBlood = { ...addOns[0]!, analysis: "proteomics" as const, specimenTypes: [{ system: "SNOMED" as const, code: "119297000" }] };
   assert.deepEqual(fitting(both, [forBlood]).map((a) => a.perPatient), [1]);
-  assert.deepEqual(fitting({ version: 2, specimenGroups: [{ types: [plasma], analyses: ["proteomics"] }] }, [forBlood]), []);
+  assert.deepEqual(fitting({ version: 3, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma], analyses: ["proteomics"] }] }, [forBlood]), []);
 
   const answered = { ...sites[0]!, name: "North", breakdown: [{ value: "0-9", patients: null }, { value: "10-19", patients: 40 }, { value: "90+", patients: null }] } as SiteResult;
   assert.deepEqual(breakdownTable({ ...both, breakdown: "donor-age" }, [answered, sites[1]!]), {
@@ -139,7 +148,7 @@ test("a request is saved with a reference and a cost worked out here, and nothin
 
 test("a wrong unit is caught before the hospitals see it", () => {
   const wrong = (value: { min: number; unit: string }, code: string) =>
-    unknownCodes({ version: 2, has: [{ type: "measurement", codes: [{ system: "LOINC", code }], value }], specimenGroups: [{ types: [plasma] }] });
+    unknownCodes({ version: 3, intendedUse: ["academic-research"], has: [{ type: "measurement", codes: [{ system: "LOINC", code }], value }], specimenGroups: [{ types: [plasma] }] });
   assert.deepEqual(wrong({ min: 6.5, unit: "%" }, "4548-4"), []);
   assert.deepEqual(wrong({ min: 48, unit: "mmol/mol" }, "4548-4"), ["Hemoglobin A1c in blood is measured in %"]);
   assert.deepEqual(wrong({ min: 1, unit: "%" }, "16112-5"), ["Estrogen receptor in tissue has no numeric value"]);
@@ -243,7 +252,7 @@ test("each condition can be taken away, leaving a query that can still be asked"
   assert.equal(patients[0]!.without!.sex, undefined);
   assert.deepEqual(specimens[0]![1]!.without!.specimenGroups[0], { types: [plasma], minVolumeMl: 1 });
   // The last specimen group has to stay.
-  assert.equal(profile({ version: 2, specimenGroups: [{ types: [plasma] }] }).specimens[0]![0]!.without, undefined);
+  assert.equal(profile({ version: 3, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma] }] }).specimens[0]![0]!.without, undefined);
 });
 
 test("one question gets at most four searches", async () => {

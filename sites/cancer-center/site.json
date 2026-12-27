@@ -17,8 +17,8 @@
     { "id": "pathology-review", "name": "Pathology review", "description": "A pathologist confirms the diagnosis and estimates tumor content.", "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }], "priceUsd": 60, "per": "specimen", "turnaroundDays": 10 }
   ],
   "terms": [
-    { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }], "priceUsd": 120, "per": "specimen", "turnaroundDays": 28, "permittedUses": ["academic-research", "commercial-research", "genetic-research"] },
-    { "specimenTypes": [{ "system": "SNOMED", "code": "441652008" }], "priceUsd": 340, "per": "specimen", "turnaroundDays": 42, "permittedUses": ["academic-research", "commercial-research", "genetic-research"] }
+    { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }], "priceUsd": 120, "per": "specimen", "turnaroundDays": 28, "permittedUses": ["academic-research", "commercial-research", "genetic-research", "ai-training"] },
+    { "specimenTypes": [{ "system": "SNOMED", "code": "441652008" }], "priceUsd": 340, "per": "specimen", "turnaroundDays": 42, "permittedUses": ["academic-research", "commercial-research", "genetic-research", "ai-training"] }
   ],
   "synthetic": true,
   "release": { "epsilon": 0.5, "minCount": 20, "maxSpecimensPerPatient": 6, "budget": null }
