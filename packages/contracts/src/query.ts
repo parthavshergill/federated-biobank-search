@@ -99,12 +99,12 @@ export const Query = z
     has: z.array(TimedEvent).min(1).max(5).optional(),
     /** At least one event of each list is on record. */
     hasAnyOf: z.array(z.array(TimedEvent).min(2).max(5)).min(1).max(3).optional(),
-    /** None of these is on record, which doesn't prove it never happened. With a timing, none at that time. */
+    /** None of these is on record, which doesn't prove it never happened. With a timing, none at that time, so someone who never had the event it refers to counts too. */
     lacks: z.array(TimedEvent).min(1).max(5).optional(),
     specimenGroups: z.array(SpecimenGroup).min(1).max(4),
     /**
-     * All the specimens a patient gives were collected on one day, such as tissue and blood from one visit. Total volume is
-     * then what that day's specimens add up to.
+     * All the specimens a patient gives were collected on one day, such as tissue and blood from one visit. minTotalVolumeMl is
+     * then what the group's specimens from that one day add up to.
      */
     sameDay: z.literal(true).optional(),
     /** Also split the patients this way. It never changes who matches. */
