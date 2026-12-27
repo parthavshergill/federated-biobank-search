@@ -6,6 +6,7 @@
     "specimen-type", "specimen-date", "body-site", "volume", "freeze-thaw-cycles", "tube-type", "preservation", "tissue-status", "analyses"
   ],
   "doesNotRecord": {
+    "observation": [{ "system": "SNOMED", "code": "228448000" }],
     "diagnosis": [{ "system": "SNOMED", "code": "254637007" }, { "system": "SNOMED", "code": "254632001" }, { "system": "SNOMED", "code": "408643008" }, { "system": "SNOMED", "code": "702391001" }, { "system": "SNOMED", "code": "716659002" }, { "system": "SNOMED", "code": "307576001" }, { "system": "SNOMED", "code": "393563007" }, { "system": "SNOMED", "code": "432328008" }, { "system": "SNOMED", "code": "706970001" }, { "system": "SNOMED", "code": "254626006" }, { "system": "SNOMED", "code": "723301009" }, { "system": "SNOMED", "code": "1259384008" }, { "system": "SNOMED", "code": "255032005" }, { "system": "SNOMED", "code": "255029007" }, { "system": "SNOMED", "code": "302849000" }, { "system": "SNOMED", "code": "307608006" }, { "system": "SNOMED", "code": "443333004" }, { "system": "SNOMED", "code": "302847003" }, { "system": "SNOMED", "code": "443719001" }, { "system": "SNOMED", "code": "254829001" }, { "system": "SNOMED", "code": "147101000119108" }, { "system": "SNOMED", "code": "443936004" }, { "system": "SNOMED", "code": "278054005" }, { "system": "SNOMED", "code": "134209002" }, { "system": "SNOMED", "code": "716318002" }, { "system": "SNOMED", "code": "409089005" }]
   },
   "collectingSince": 2012,

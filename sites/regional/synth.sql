@@ -18,7 +18,7 @@ CREATE TABLE fhir_condition AS
          -- 1% of records were entered in error and never removed.
          {'coding': [{'code': CASE WHEN rnd(i, 'err') < 0.01 THEN 'entered-in-error' ELSE 'confirmed' END}]} AS "verificationStatus",
          on_date::VARCHAR AS "onsetDateTime"
-  FROM (FROM condition UNION ALL SELECT i, '77386006', 'Z34.90', (dx_date - days(rnd(i, 'pregnant') * 60))::DATE FROM p WHERE diagnosis IN ('pregnancy', 'preeclampsia', 'preterm-labor', 'gestational-diabetes', 'miscarriage', 'gestational-hypertension', 'fetal-growth-restriction', 'ectopic-pregnancy', 'twin-pregnancy', 'stillbirth', 'placenta-previa', 'placental-abruption', 'postpartum-hemorrhage', 'ruptured-membranes', 'chorioamnionitis', 'hyperemesis', 'hellp')
+  FROM (FROM condition UNION ALL SELECT i, '77386006', 'Z34.90', (dx_date - days(rnd(i, 'pregnant') * 60))::DATE FROM p WHERE diagnosis IN ('pregnancy', 'preeclampsia', 'preterm-labor', 'gestational-diabetes', 'miscarriage', 'gestational-hypertension', 'fetal-growth-restriction', 'ectopic-pregnancy', 'twin-pregnancy', 'stillbirth', 'placenta-previa', 'placental-abruption', 'postpartum-hemorrhage', 'ruptured-membranes', 'chorioamnionitis', 'hyperemesis', 'hellp', 'eclampsia', 'polyhydramnios')
         UNION ALL SELECT i, '94392001', 'C77.3', (dx_date + days(10))::DATE FROM p WHERE spreads AND rnd(i, 'node') < 0.3)
   UNION ALL
   SELECT 'Condition', patient(i), snomed(CASE site WHEN 'bone' THEN '94222008' WHEN 'liver' THEN '94381002' WHEN 'lung' THEN '94391008' ELSE '94225005' END),
@@ -63,7 +63,10 @@ CREATE TABLE fhir_observation AS
                ('27161-9', 'pg/mL'), ('33938-2', 'pg/mL'), ('33822-8', 'pg/mL'), ('33823-6', 'pg/mL'), ('1903-4', 'mg/dL'), ('1823-4', 'mg/L'), ('9622-2', 'ng/mL'), ('5631-7', 'ug/dL'), ('5724-0', 'ug/L'), ('77307-7', 'ug/dL'),
                ('97605-0', 'pg/mL'), ('77194-9', '{ratio}'), ('8664-5', '{PackYears}'), ('20563-3', '%'), ('3051-0', 'pg/mL'), ('13967-5', 'nmol/L'), ('1968-7', 'mg/dL'), ('14338-8', 'mg/dL'), ('2692-2', 'mosm/kg'), ('33037-3', 'mmol/L'),
                ('6873-4', 'mmol/L'), ('2744-1', '[pH]'), ('2963-7', 'ng/mL'), ('10365-5', 'ng/mL'), ('26465-5', '/uL'), ('2342-4', 'mg/dL'), ('3298-7', 'ug/mL'), ('3968-5', 'ug/mL'), ('3432-2', 'ug/mL'), ('6948-4', 'ug/mL'), ('6833-8', 'k[IU]/L'),
-               ('6098-8', 'k[IU]/L'), ('6096-2', 'k[IU]/L'), ('6265-3', 'k[IU]/L'), ('6085-5', 'k[IU]/L'), ('15283-5', 'k[IU]/L')) u(loinc, unit) USING (loinc)
+               ('6098-8', 'k[IU]/L'), ('6096-2', 'k[IU]/L'), ('6265-3', 'k[IU]/L'), ('6085-5', 'k[IU]/L'), ('15283-5', 'k[IU]/L'),
+               ('789-8', '10*6/uL'), ('13945-1', '/[HPF]'), ('5821-4', '/[HPF]'), ('2161-8', 'mg/dL'), ('2336-6', 'g/dL'), ('27811-9', '%'), ('2639-3', 'ng/mL'), ('74103-3', 'ng/mL'), ('15069-8', 'umol/L'), ('25907-7', 'ug/g'),
+               ('2668-2', 'ug/(24.h)'), ('38494-1', 'pg/mL'), ('2756-5', '[pH]'), ('2889-4', 'mg/(24.h)'), ('9279-1', '/min'), ('72514-3', '{score}'), ('8280-0', 'cm'), ('2703-7', 'mm[Hg]'), ('2019-8', 'mm[Hg]'), ('28542-9', 'fL'),
+               ('74117-3', 'ug/mL'), ('14836-1', 'umol/L')) u(loinc, unit) USING (loinc)
   UNION ALL -- smoking status, asked of four in five
   SELECT 'Observation', patient(i), coding('http://loinc.org', '72166-2'), dx_date::VARCHAR, NULL, snomed(CASE WHEN is_smoker THEN '77176002' WHEN rnd(i, 'smoked') < 0.2 THEN '8517006' ELSE '266919005' END)
   FROM p WHERE rnd(i, 'social') < 0.8 AND dx_date - birth_date > 15 * 365
@@ -81,8 +84,9 @@ INSERT INTO draw
 CREATE TABLE item AS
   SELECT i, d, n, material, drawn FROM draw, (VALUES (1, 'EDTA-PL', 1.0), (2, 'DNA', 0.7), (4, 'SERUM', 0.35), (5, 'EDTA-WB', 0.1)) m(n, material, share) WHERE rnd(i, 'kept' || d || n) < share
   UNION ALL
-  SELECT i, 1, 3, CASE material WHEN 'swab' THEN 'NPSWAB' ELSE 'URINE' END, (dx_date + days(rnd(i, 'extra') * CASE WHEN a.diagnosis IS NULL THEN 30 ELSE 5 END))::DATE
-  FROM p JOIN disease_material USING (diagnosis) LEFT JOIN disease_acute a USING (diagnosis) WHERE material IN ('swab', 'urine') AND rnd(i, 'collects') < 0.6;
+  SELECT i, row_number() OVER (PARTITION BY i ORDER BY h.dx_date, h.diagnosis, material) AS d, 3, CASE material WHEN 'swab' THEN 'NPSWAB' ELSE 'URINE' END, (h.dx_date + days(rnd(i, 'extra' || h.diagnosis) * CASE WHEN a.diagnosis IS NULL THEN 30 ELSE 5 END))::DATE AS taken_on
+  FROM has_disease h JOIN disease_material USING (diagnosis) LEFT JOIN disease_acute a USING (diagnosis) LEFT JOIN death USING (i)
+  WHERE material IN ('swab', 'urine') AND (a.diagnosis IS NOT NULL OR (i, h.diagnosis) IN (SELECT (i, diagnosis) FROM p)) AND rnd(i, 'collects' || h.diagnosis) < 0.6 AND taken_on BETWEEN DATE '2012-06-01' AND coalesce(died_on, today()) - 1 QUALIFY d < 10;
 CREATE TABLE inventory AS
   SELECT 'RN' || lpad(i::VARCHAR, 7, '0') || d || n AS barcode, replace(patient(i).reference, 'Patient/', '') AS patient_ref, material,
          strftime(drawn, '%m/%d/%Y') AS collected,

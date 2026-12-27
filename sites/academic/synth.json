@@ -123,6 +123,8 @@
     "twin-pregnancy": 0.3, "stillbirth": 0.22, "cannabis-use-disorder": 0.35, "placenta-previa": 0.22,
     "placental-abruption": 0.22, "postpartum-hemorrhage": 0.22, "ruptured-membranes": 0.22, "chorioamnionitis": 0.22,
     "hyperemesis": 0.22, "hellp": 0.22, "undescended-testis": 0.15, "cleft-palate": 0.15, "croup": 0.15,
-    "spina-bifida": 0.12
+    "spina-bifida": 0.12, "polyhydramnios": 0.2, "eclampsia": 0.2, "rotavirus": 0.12, "rheumatic-fever": 0.15,
+    "testicular-torsion": 0.12, "fifth-disease": 0.1, "scarlet-fever": 0.1, "intussusception": 0.1,
+    "precocious-puberty": 0.12, "short-stature": 0.15, "roseola": 0.1
   }
 }
