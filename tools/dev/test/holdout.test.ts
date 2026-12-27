@@ -117,6 +117,23 @@ test("available now means the same person still has every specimen", async () =>
   assert.equal(patients, (await truth(`contents = 'PL' AND ${has("CHF")} AND ${stocked("PL")} AND ${stocked("SE")}`))[0]);
 });
 
+/** People whose tubes that pass a condition also pass a test together. */
+const together = (tubes: string, test: string) => `${tubes} AND person IN (SELECT person FROM tube t WHERE ${tubes} GROUP BY person HAVING ${test})`;
+
+test("a total volume per person can be met by several small tubes", async () => {
+  // Every plasma vial here holds 0.25 mL, so no single one comes close.
+  await assert.rejects(truth("contents = 'PL' AND ml >= 0.5"));
+  assert.deepEqual(await counts(ask({}, { types: [plasma], minTotalVolumeMl: 5 })), await truth(together("contents = 'PL'", "sum(ml) >= 5")));
+  const stocked = `contents = 'PL' AND in_stock = 1 AND thaws <= 1 AND ${has("DIABETES NOS")}`;
+  assert.deepEqual(await counts(ask({ has: [diabetes] }, { types: [plasma], availableNow: true, maxFreezeThawCycles: 1, minTotalVolumeMl: 1 })), await truth(together(stocked, "sum(ml) >= 1")));
+});
+
+test("separate draws are counted by day, not by tube", async () => {
+  assert.deepEqual(await counts(ask({}, { types: [plasma], minDraws: 3 })), await truth(together("contents = 'PL'", "count(DISTINCT drawn) >= 3")));
+  const after = "contents = 'PL' AND drawn > (SELECT min(on_date) FROM fact f WHERE f.person = t.person AND local_code = 'METFORMIN HCL')";
+  assert.deepEqual(await counts(ask({ indexEvent: metformin }, { types: [plasma], timing: { when: "after" }, minDraws: 4 })), await truth(together(after, "count(DISTINCT drawn) >= 4")));
+});
+
 test("a code or detail the hospital doesn't record is named, not counted as nobody", async () => {
   assert.deepEqual(await site.answer(ask({ has: [dx("24700007")] })), { status: "cannot-answer", missing: ["code"], codes: [{ ...snomed("24700007"), why: "not-recorded" }] });
   assert.deepEqual(await site.answer(ask({}, { types: [plasma], maxHoursToProcessing: 4 })), { status: "cannot-answer", missing: ["hours-to-processing"] });
@@ -166,9 +183,7 @@ test("two different specimen groups need two specimens", { todo: "one tube can f
   assert.equal(patients, (await truth("contents = 'CSF' AND person IN (SELECT person FROM tube WHERE contents = 'CSF' GROUP BY 1 HAVING count(*) >= 2)"))[0]);
 });
 
-// The question format can't say these yet. Write each test when it can.
-test.todo("a total volume per person can be met by several small tubes");
-test.todo("a number of separate draws can be asked for");
+// The question format can't say this yet. Write the test when it can.
 test.todo("specimens can be limited by collection date");
 
 test("it stays out of every deployment", async () => {
