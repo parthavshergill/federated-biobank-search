@@ -1,12 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { AddOns, Capability, Code, EventType, SMALLEST_COUNT, TermsList, Use } from "@fbs/contracts";
+import { AddOns, Capability, Code, EventType, LISTED_VALUES, SMALLEST_COUNT, TermsList, Use, type ListedField } from "@fbs/contracts";
 import { z } from "zod";
 import { rarelyShowsTen } from "./privacy.ts";
 
 /**
- * site.json: the per-hospital settings that sit beside mapping.sql in a site pack. After changing doesNotRecord, alwaysPermitted
- * or collectingSince, build the store again: only the build checks that they are true of the data, and the running site trusts them.
+ * site.json: the per-hospital settings that sit beside mapping.sql in a site pack. After changing doesNotRecord, alwaysPermitted,
+ * collectingSince or recordsValues, build the store again: only the build checks that they are true of the data, and the running site trusts them.
  */
 const SitePack = z.strictObject({
   siteId: z.string().regex(/^[a-z][a-z0-9-]{1,30}$/),
@@ -29,6 +29,11 @@ const SitePack = z.strictObject({
    * from before that gets the same noise as one with no limit. Without it, each such year is another look at one count.
    */
   collectingSince: z.int().min(1900).max(2100).optional(),
+  /**
+   * For a property with a fixed list of values, the ones that the hospital's records use at all. The build checks it. Naming another one
+   * in a question adds no specimens, so it gets the same noise. Without it, each such value is another look at one count.
+   */
+  recordsValues: z.partialRecord(z.enum(Object.keys(LISTED_VALUES) as [ListedField]), z.array(z.string()).min(1)).default({}),
   /** What the hospital offers with its specimens at extra cost. Published as it stands. */
   addOns: AddOns.default([]),
   /** Prices, shipping time and permitted uses. Published as it stands. */

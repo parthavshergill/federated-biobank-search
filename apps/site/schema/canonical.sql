@@ -95,7 +95,11 @@ CREATE TABLE specimen_inventory (
   donor_age            INTEGER,           -- full years at collection. 90 means 90 or over
   volume_ml            DOUBLE,
   freeze_thaw_cycles   INTEGER,
-  hours_to_processing  DOUBLE
+  hours_to_processing  DOUBLE,
+  -- By their names in a question.
+  tube_type            VARCHAR,
+  preservation         VARCHAR,
+  tissue_status        VARCHAR
 );
 
 -- Extension: analyses already done on a specimen, by their name in a question.

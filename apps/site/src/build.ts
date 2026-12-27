@@ -1,10 +1,14 @@
 import { readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { Analysis, Use, VOCABULARY } from "@fbs/contracts";
+import { Analysis, LISTED_VALUES, Use, VOCABULARY, type ListedField } from "@fbs/contracts";
 import { loadPack } from "./pack.ts";
+import { COLUMNS } from "./runner.ts";
 
 const schemaDir = join(import.meta.dirname, "../schema");
+
+const valueChecks = (allowed: Partial<Record<ListedField, readonly string[]>>, what: string) => Object.fromEntries(Object.entries(allowed).map(([field, values]) => [
+  `${field} ${what}`, `SELECT count(*) FROM specimen_inventory inv WHERE ${COLUMNS[field as ListedField]} NOT IN (${values.map((v) => `'${v.replaceAll("'", "''")}'`).join(", ")})`]));
 
 /** Each query counts rows that would make answers wrong. All must be zero. */
 const checks: Record<string, string> = {
@@ -27,6 +31,7 @@ const checks: Record<string, string> = {
   "analyses belong to a specimen": "SELECT count(*) FROM specimen_analysis ANTI JOIN specimen USING (specimen_id)",
   "analyses are ones a question can ask for":
     `SELECT count(*) FROM specimen_analysis WHERE analysis NOT IN (${Analysis.options.map((a) => `'${a}'`).join(", ")})`,
+  ...valueChecks(LISTED_VALUES, "can be asked for"),
   "specimens have a consent row": "SELECT count(*) FROM specimen ANTI JOIN specimen_consent USING (specimen_id)",
   "permitted uses are ones a question can name":
     `SELECT count(*) FROM specimen_permitted_use WHERE permitted_use NOT IN (${Use.options.map((u) => `'${u}'`).join(", ")})`,
@@ -135,7 +140,7 @@ export interface BuildSummary {
  * running site worker picks up the new store by itself.
  */
 export async function buildStore({ packDir, nativeDir, storePath, linkPath, vocabularyDir }: BuildPaths): Promise<BuildSummary> {
-  const { alwaysPermitted, collectingSince, doesNotRecord } = await loadPack(packDir);
+  const { alwaysPermitted, collectingSince, doesNotRecord, recordsValues } = await loadPack(packDir);
   const draft = `${storePath}.draft`;
   await rm(draft, { force: true });
   // Identified rows stay in memory: with no temp directory DuckDB can't spill them to disk.
@@ -150,7 +155,7 @@ export async function buildStore({ packDir, nativeDir, storePath, linkPath, voca
     await db.run(await readFile(join(packDir, "mapping.sql"), "utf8"));
     // A site says which codes it doesn't know. If the vocabulary followed its patients, that would say what they have.
     if (await vocabularyPrint(db) !== vocabulary) throw new Error("mapping.sql must not change the vocabulary");
-    await checkStore(db, { ...identifiedChecks,
+    await checkStore(db, { ...identifiedChecks, ...valueChecks(recordsValues, "are in recordsValues"),
       ...(collectingSince && { [`specimens are from ${collectingSince} or later`]: `SELECT count(*) FROM specimen WHERE year(specimen_date) < ${collectingSince}` }),
       ...Object.fromEntries(Object.values(doesNotRecord).flat().map(({ system, code }) => [`${system} ${code} is not recorded`, `
       SELECT count(*) FROM (

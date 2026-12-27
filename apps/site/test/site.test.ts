@@ -27,9 +27,10 @@ const ask = (group: Partial<SpecimenGroup>, rest: Partial<Query> = {}): Query =>
 const pack: SitePack = {
   siteId: "test",
   name: "Test",
-  capabilities: ["diagnosis", "treatment", "procedure", "measurement", "observation", "sex", "donor-age", "specimen-type", "specimen-date", "body-site", "volume", "freeze-thaw-cycles", "hours-to-processing", "analyses"],
+  capabilities: ["diagnosis", "treatment", "procedure", "measurement", "observation", "sex", "donor-age", "specimen-type", "specimen-date", "body-site", "volume", "freeze-thaw-cycles", "hours-to-processing", "tube-type", "preservation", "tissue-status", "analyses"],
   recordsOnly: {},
   doesNotRecord: {},
+  recordsValues: {},
   alwaysPermitted: [],
   addOns: [],
   terms: [],
@@ -37,7 +38,7 @@ const pack: SitePack = {
   release: { epsilon: 0.5, minCount: 20, budget: null },
 };
 
-interface Tube { id: number; person: number; type?: string; on?: string; available?: boolean; parent?: number; site?: string; age?: number; ml?: number; thaws?: number; hours?: number; analyses?: string[]; uses?: Use[] }
+interface Tube { id: number; person: number; type?: string; on?: string; available?: boolean; parent?: number; site?: string; age?: number; ml?: number; thaws?: number; hours?: number; tube?: string; kept?: string; status?: string; analyses?: string[]; uses?: Use[] }
 
 /** People 1 to 5. 1, 2 and 4 have breast cancer, 3 lung cancer, 5 is a healthy donor. */
 async function openSite(tubes: Tube[], overrides: Partial<SitePack> = {}) {
@@ -56,11 +57,11 @@ async function openSite(tubes: Tube[], overrides: Partial<SitePack> = {}) {
     INSERT INTO drug_exposure VALUES (1, 1, concept_for('RxNorm', '224905'), '2021-03-01'), (2, 1, concept_for('RxNorm', '224905'), '2020-03-01');
     INSERT INTO procedure_occurrence VALUES (1, 2, concept_for('SNOMED', '172043006'), '2020-03-01');
     INSERT INTO observation VALUES (1, 5, concept_for('SNOMED', '102512003'), '2020-01-01')`);
-  const or = (value: string | number | undefined) => value ?? "NULL";
+  const or = (value: string | number | undefined) => value ?? "NULL", text = (value?: string) => (value ? `'${value}'` : "NULL");
   for (const t of tubes) {
     await db.run(`
       INSERT INTO specimen SELECT ${t.id}, ${t.person}, concept_for('SNOMED', '${t.type ?? plasma.code}'), '${t.on ?? "2020-01-01"}', concept_for('SNOMED', '${t.site ?? ""}');
-      INSERT INTO specimen_inventory VALUES (${t.id}, ${or(t.parent)}, ${t.available ?? true}, ${or(t.age)}, ${or(t.ml)}, ${or(t.thaws)}, ${or(t.hours)})`);
+      INSERT INTO specimen_inventory VALUES (${t.id}, ${or(t.parent)}, ${t.available ?? true}, ${or(t.age)}, ${or(t.ml)}, ${or(t.thaws)}, ${or(t.hours)}, ${text(t.tube)}, ${text(t.kept)}, ${text(t.status)})`);
     for (const a of t.analyses ?? []) await db.run(`INSERT INTO specimen_analysis VALUES (${t.id}, '${a}')`);
     await db.run(`INSERT INTO specimen_consent VALUES (${t.id}, 'test', '2026-12-01')`);
     for (const use of t.uses ?? ["academic-research"]) await db.run(`INSERT INTO specimen_permitted_use VALUES (${t.id}, '${use}')`);
@@ -159,15 +160,17 @@ test("specimens can be asked for from one day", async () => {
 
 test("specimen filters leave out what wasn't recorded", async () => {
   const { patients } = await openSite([
-    { id: 1, person: 1, age: 64, ml: 1, thaws: 0, hours: 2, analyses: ["proteomics", "rna-sequencing"] },
-    { id: 2, person: 2, age: 65, ml: 0.5, thaws: 2, hours: 8, analyses: ["proteomics"] },
+    { id: 1, person: 1, age: 64, ml: 1, thaws: 0, hours: 2, tube: "edta", kept: "frozen", analyses: ["proteomics", "rna-sequencing"] },
+    { id: 2, person: 2, age: 65, ml: 0.5, thaws: 2, hours: 8, tube: "cfdna-stabilizer", kept: "frozen", analyses: ["proteomics"] },
     { id: 3, person: 3 },
-    { id: 4, person: 4, type: "441652008", site: "76752008", age: 90 },
+    { id: 4, person: 4, type: "441652008", site: "76752008", age: 90, kept: "formalin-fixed", status: "tumor" },
   ]);
   const n = (group: Partial<SpecimenGroup>) => patients(ask(group));
   assert.deepEqual([await n({}), await n({ donorAge: { from: 65 } }), await n({ donorAge: { under: 65 } })], [3, 1, 1]);
   assert.deepEqual([await n({ collectionYear: { from: 2020, under: 2021 } }), await n({ collectionYear: { from: 2021 } }), await n({ collectionYear: { under: 2020 } })], [3, 0, 0]);
   assert.deepEqual([await n({ minVolumeMl: 0.5 }), await n({ maxFreezeThawCycles: 1 }), await n({ maxHoursToProcessing: 4 })], [2, 1, 1]);
+  assert.deepEqual([await n({ tubeTypes: ["edta"] }), await n({ tubeTypes: ["edta", "cfdna-stabilizer", "heparin"] }), await n({ tubeTypes: ["heparin"] })], [1, 2, 0]);
+  assert.deepEqual([await n({ preservations: ["frozen"] }), await n({ types: [tissue], tissueStatuses: ["tumor"], preservations: ["formalin-fixed"] }), await n({ types: [tissue], tissueStatuses: ["normal"] })], [2, 1, 0]);
   assert.deepEqual([await n({ analyses: ["proteomics"] }), await n({ analyses: ["proteomics", "rna-sequencing"] })], [2, 1]);
   assert.deepEqual([await n({ types: [tissue], bodySites: [snomed("76752008")] }), await n({ types: [tissue], bodySites: [snomed("71854001")] })], [1, 0]);
 });
@@ -242,7 +245,7 @@ test("a condition the site can't check is named, and the count is an upper limit
     INSERT INTO observation SELECT i, i, concept_for('SNOMED', '77176002'), DATE '2019-01-01' FROM range(100, 140) r(i);
     INSERT INTO measurement SELECT i, i, concept_for('LOINC', '4548-4'), DATE '2019-06-01', 7.0, NULL FROM range(100, 160) r(i);
     INSERT INTO specimen SELECT i, i, concept_for('SNOMED', '119361006'), DATE '2020-01-01', NULL FROM range(100, 200) r(i);
-    INSERT INTO specimen_inventory SELECT specimen_id, NULL, true, NULL, NULL, NULL, NULL FROM specimen;
+    INSERT INTO specimen_inventory SELECT specimen_id, NULL, true, NULL, NULL, NULL, NULL, NULL, NULL, NULL FROM specimen;
     INSERT INTO specimen_permitted_use SELECT specimen_id, 'academic-research' FROM specimen`);
   const charges: Charge[][] = [];
   const open = (settings: Partial<SitePack>) => Site.open(db, { ...pack, ...settings }, { noise: () => 0.5, ledger: { spend: async (c) => { charges.push(c); return true; } } });
@@ -371,12 +374,12 @@ test("the same question gets the same noise and one charge, however it is writte
   await db.run(`
     INSERT INTO person SELECT i, 8532 FROM range(100, 300) r(i);
     INSERT INTO specimen SELECT i * 10 + k, i, concept_for('SNOMED', CASE k WHEN 0 THEN '119361006' ELSE '119364003' END), DATE '2020-01-01', NULL FROM range(100, 300) r(i), range(0, 3) s(k);
-    INSERT INTO specimen_inventory SELECT specimen_id, NULL, true, NULL, NULL, NULL, NULL FROM specimen;
+    INSERT INTO specimen_inventory SELECT specimen_id, NULL, true, NULL, NULL, NULL, NULL, NULL, NULL, NULL FROM specimen;
     INSERT INTO specimen_permitted_use SELECT specimen_id, 'academic-research' FROM specimen`);
   await db.run("UPDATE specimen_inventory SET volume_ml = 1");
   await db.run("UPDATE cdm_source SET build_id = '00000000-0000-0000-0000-000000000001'");
   const charges: Charge[][] = [];
-  const site = await Site.open(db, { ...pack, alwaysPermitted: ["genetic-research"], collectingSince: 2012 }, { noise: keyedNoise("s"), ledger: { spend: async (c) => { charges.push(c); return true; } } });
+  const site = await Site.open(db, { ...pack, alwaysPermitted: ["genetic-research"], collectingSince: 2012, recordsValues: { tubeTypes: ["edta", "cfdna-stabilizer"] } }, { noise: keyedNoise("s"), ledger: { spend: async (c) => { charges.push(c); return true; } } });
   /** Each question in turn, by the first one that it shares its noise with. */
   const same = async (...groups: Partial<SpecimenGroup>[][]) => {
     charges.length = 0;
@@ -422,6 +425,9 @@ test("the same question gets the same noise and one charge, however it is writte
   const timed = (timing: Omit<Timing, "event">, rest: Partial<Query> = {}) => ({ specimenGroups: [{ types: [plasma], timing: { ...timing, event: smoker } }], ...rest });
   assert.deepEqual(await alike(timed({ when: "after" }), timed({ when: "after", occurrence: "any" }), timed({ when: "after" }, { has: [smoker] }), timed({ when: "after", occurrence: "last" })), [0, 0, 0, 3]);
   assert.deepEqual(await alike(timed({ when: "before", occurrence: "any" }), timed({ when: "before", occurrence: "last" }), timed({ when: "before" })), [0, 0, 2]);
+  // Values the hospital's records never use add nobody, and any of those alone finds the same nobody.
+  const tube = (...tubeTypes: NonNullable<SpecimenGroup["tubeTypes"]>) => ({ specimenGroups: [{ types: [plasma], tubeTypes }] });
+  assert.deepEqual(await alike(tube("edta"), tube("edta", "heparin"), tube("citrate", "edta"), tube("edta", "cfdna-stabilizer"), tube("heparin"), tube("citrate", "no-additive")), [0, 0, 0, 3, 4, 4]);
   // How many tubes a total takes differs per patient, so there is no number, even where the total is idle.
   const total = await site.answer(ask({ types: [serum], minVolumeMl: 1, minTotalVolumeMl: 1 }));
   assert.ok(total.status === "answered" && total.specimens === null);
@@ -484,7 +490,7 @@ test("a breakdown never changes the main counts, and is charged on its own", asy
   await db.run(`
     INSERT INTO person SELECT i, 8532 FROM range(100, 200) r(i);
     INSERT INTO specimen SELECT i, i, concept_for('SNOMED', '119361006'), DATE '2020-01-01', NULL FROM range(100, 200) r(i);
-    INSERT INTO specimen_inventory SELECT i, NULL, true, 50, NULL, NULL, NULL FROM range(100, 200) r(i);
+    INSERT INTO specimen_inventory SELECT i, NULL, true, 50, NULL, NULL, NULL, NULL, NULL, NULL FROM range(100, 200) r(i);
     INSERT INTO specimen_permitted_use SELECT i, 'academic-research' FROM range(100, 200) r(i)`);
   const charges: Charge[][] = [];
   const open = (capabilities = pack.capabilities, open = true) =>

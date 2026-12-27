@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { BREAKDOWN_NEEDS, breakdownGroups, tubesFor, tubesPerPatient, type Code, type Query, type SiteAnswer, type SiteManifest, type SpecimenGroup, type TimedEvent, type Timing } from "@fbs/contracts";
+import { BREAKDOWN_NEEDS, breakdownGroups, tubesFor, tubesPerPatient, type Code, type ListedField, type Query, type SiteAnswer, type SiteManifest, type SpecimenGroup, type TimedEvent, type Timing } from "@fbs/contracts";
 import { TemporaryError, type Answerer } from "./agent.ts";
 import { CODE_CHECK_SQL, coverage } from "./coverage.ts";
 import { release, releaseBreakdown } from "./gate.ts";
@@ -68,20 +68,26 @@ function anyOf(events: TimedEvent[]): TimedEvent[] {
   return [...merged.values()];
 }
 
-/** The years a hospital's store can hold, from what it publishes and never from its patients. */
-export interface Years { first?: number | undefined; last: number }
+/** What a hospital's store can hold at all, from what it publishes or declares and never from its patients. */
+export interface Extent { firstYear?: number | undefined; lastYear: number; values?: SitePack["recordsValues"] }
 
-/** Without a limit on the collection year that every specimen meets. */
-function plainYears({ collectionYear, ...group }: SpecimenGroup, { first, last }: Years): SpecimenGroup {
-  if (!collectionYear) return group;
-  const { from, under } = collectionYear;
-  const kept = { ...(from !== undefined && (first === undefined || from > first) && { from }), ...(under !== undefined && under <= last && { under }) };
-  return { ...group, ...(Object.keys(kept).length > 0 && { collectionYear: kept }) };
+/** Without a limit on the collection year that every specimen meets, or values that no specimen has. */
+function plainFields({ collectionYear, ...group }: SpecimenGroup, { firstYear, lastYear, values = {} }: Extent): SpecimenGroup {
+  const { from, under } = collectionYear ?? {};
+  const years = { ...(from !== undefined && (firstYear === undefined || from > firstYear) && { from }), ...(under !== undefined && under <= lastYear && { under }) };
+  const listed = Object.entries(values).flatMap(([field, used]) => {
+    const asked = group[field as ListedField] as string[] | undefined;
+    if (!asked) return [];
+    const kept = asked.filter((value) => used.includes(value));
+    // None of them: any other value that isn't used finds the same nobody.
+    return [[field, kept.length > 0 ? kept : ["none"]]];
+  });
+  return { ...group, ...(Object.keys(years).length > 0 && { collectionYear: years }), ...Object.fromEntries(listed) };
 }
 
 /** The whole question in the one way that stands for all equal ones, as far as its form shows that they are equal. */
-export function plainQuery({ has = [], hasAnyOf = [], lacks, sameDay, ...query }: Query, years: Years): Query {
-  const specimenGroups = plainGroups(query.specimenGroups.map((group) => plainYears(plainTiming(group), years)));
+export function plainQuery({ has = [], hasAnyOf = [], lacks, sameDay, ...query }: Query, extent: Extent): Query {
+  const specimenGroups = plainGroups(query.specimenGroups.map((group) => plainFields(plainTiming(group), extent)));
   const either = hasAnyOf.map(anyOf);
   const must = [...new Map([...has.map(plainTiming), ...either.flatMap((events) => (events.length === 1 ? events : []))].map((e) => [canonical(e), e])).values()];
   // Whatever is placed around an event shows that the patient has it.
@@ -151,9 +157,9 @@ export class Site implements Answerer {
   }
 
   /** Dates are shifted back by up to a year. */
-  get #years(): Years {
-    const since = this.#pack.collectingSince;
-    return { first: since && since - 1, last: Number(this.#dataAsOf.slice(0, 4)) };
+  get #extent(): Extent {
+    const { collectingSince: since, recordsValues: values } = this.#pack;
+    return { firstYear: since && since - 1, lastYear: Number(this.#dataAsOf.slice(0, 4)), values };
   }
 
   get manifest(): SiteManifest {
@@ -190,7 +196,7 @@ export class Site implements Answerer {
     // The counts are the same, noise included, whichever breakdown comes with them. Otherwise
     // asking once per breakdown would give several noisy versions of one count.
     const { breakdown: by, ...rest } = query;
-    const counted = { ...plainQuery(rest, this.#years), intendedUse: query.intendedUse.filter((use) => !this.#pack.alwaysPermitted.includes(use)) };
+    const counted = { ...plainQuery(rest, this.#extent), intendedUse: query.intendedUse.filter((use) => !this.#pack.alwaysPermitted.includes(use)) };
     // Terms can leave out other types for another use, and that is another question.
     const store = notOffered.length > 0 ? `${this.#buildId} without ${canonical(notOffered)}` : this.#buildId;
     const question = `${store} ${normalize(counted)}`;

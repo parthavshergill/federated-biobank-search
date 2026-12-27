@@ -42,6 +42,9 @@ INSERT INTO measurement
   SELECT id, person_id, concept_for('SNOMED', '399409002'),
          CASE WHEN mets_at_dx = '1' THEN day(date_dx) ELSE day(date_distant_recurrence) END, NULL, NULL
   FROM tumors WHERE mets_at_dx = '1' OR length(date_distant_recurrence) = 8;
+INSERT INTO measurement
+  SELECT -1000000000 - id, person_id, concept_for('SNOMED', code), day(date_dx), NULL, NULL
+  FROM tumors JOIN (VALUES ('1', '13104003'), ('2', '60333009'), ('3', '50283003'), ('4', '2640006')) t(stage_group, code) USING (stage_group);
 -- Tumor marker summaries: 1 positive, 0 negative, 9 unknown.
 INSERT INTO measurement
   SELECT -row_number() OVER (ORDER BY id, loinc), person_id, concept_for('LOINC', loinc), day(date_dx), NULL,
@@ -49,7 +52,7 @@ INSERT INTO measurement
   FROM (SELECT id, person_id, date_dx, unnest(['16112-5', '16113-3', '85319-2']) AS loinc, unnest([er_summary, pr_summary, her2_summary]) AS summary FROM tumors)
   WHERE summary IN ('0', '1');
 
--- UDF_101 holds the MRN at this site, UDF_102 the hours from collection to freezer.
+-- UDF_101 holds the MRN at this site, UDF_102 the hours from collection to freezer, UDF_103 the tube and UDF_104 tumor or normal.
 CREATE TEMP TABLE vials AS
   SELECT v.*, p.person_id, s.consent_scope, row_number() OVER (ORDER BY vial_id) AS specimen_id
   FROM native('bsi_vial') v JOIN people p ON p.mrn = v."UDF_101" JOIN native('bsi_study') s USING (study_id);
@@ -57,12 +60,15 @@ INSERT INTO specimen (specimen_id, person_id, specimen_concept_id, specimen_date
   SELECT specimen_id, person_id, concept_for('SNOMED', t.code), strptime(date_drawn, '%d-%b-%Y')::DATE, concept_for('SNOMED', o.code), vial_id
   FROM vials
   LEFT JOIN (VALUES ('Whole Blood', '258580003'), ('Plasma', '119361006'), ('Serum', '119364003'), ('Buffy Coat', '258587000'),
-                    ('Bone Marrow', '119359002'), ('FFPE Block', '441652008')) t(material_type, code) USING (material_type)
+                    ('Bone Marrow', '119359002'), ('FFPE Block', '441652008'), ('Frozen Tissue', '119376003')) t(material_type, code) USING (material_type)
   LEFT JOIN (VALUES ('breast', '76752008'), ('lung', '39607008'), ('colon', '71854001'), ('prostate', '41216001'),
                     ('pancreas', '15776009'), ('ovary', '15497006'), ('skin', '39937001'), ('brain', '12738006')) o(anatomic_site, code) USING (anatomic_site);
 
-INSERT INTO specimen_inventory (specimen_id, parent_specimen_id, is_available, volume_ml, freeze_thaw_cycles, hours_to_processing)
-  SELECT v.specimen_id, parent.specimen_id, v.vial_status = 'In', v.volume::DOUBLE, v.thaws::INTEGER, v."UDF_102"::DOUBLE
+INSERT INTO specimen_inventory (specimen_id, parent_specimen_id, is_available, volume_ml, freeze_thaw_cycles, hours_to_processing, tube_type, preservation, tissue_status)
+  SELECT v.specimen_id, parent.specimen_id, v.vial_status = 'In', v.volume::DOUBLE, v.thaws::INTEGER, v."UDF_102"::DOUBLE,
+         CASE v."UDF_103" WHEN 'EDTA' THEN 'edta' WHEN 'STRECK' THEN 'cfdna-stabilizer' WHEN 'ACD' THEN 'acid-citrate-dextrose' WHEN 'SST' THEN 'serum-separator' WHEN 'HEP' THEN 'heparin' END,
+         CASE WHEN v.material_type = 'FFPE Block' THEN 'formalin-fixed' ELSE 'frozen' END,
+         CASE v."UDF_104" WHEN 'T' THEN 'tumor' WHEN 'N' THEN 'normal-adjacent' END
   FROM vials v LEFT JOIN vials parent ON parent.vial_id = v.parent_id;
 
 INSERT INTO specimen_analysis

@@ -28,8 +28,15 @@ or "HbA1c within 30 days of the sample". Repeating the event is wordier, but eve
 A timing can't be placed around another timing.
 
 **One list of specimen properties.** `SPECIMEN_FIELDS` says, for each, its allowed values, how they compare and what a hospital must
-record. The question format, the check for "indeterminate", the SQL and the text the language model reads follow from it. So a new property is an entry there, a column in
+record. The question format, the check for "indeterminate", the SQL, the check of a mapping's values and the text the language model reads follow from it. So a new property is an entry there, a column in
 the store with its mapping, and the column's name in the runner.
+
+**Values of a property are our own short names.** Tube type, preservation and tissue status come from lists in code, and each mapping translates the hospital's own labels.
+`recordsValues` in `site.json` says which of them a hospital uses at all, and the build checks it. A question can name any of them, and one that the hospital never uses changes nothing,
+not even the noise. Otherwise every unused name would be another free look at one count.
+
+**A stage is a code, like any other finding.** SNOMED has one per clinical stage and per stage of kidney disease, so staging needs no field of its own. A cancer's stage
+is the one at diagnosis: it stays the same when the cancer spreads later, which is on record as distant metastasis.
 
 **Same day means a collection day.** `sameDay` finds tissue and blood from one visit. The store has dates and no visits, so two visits on one day count as one.
 

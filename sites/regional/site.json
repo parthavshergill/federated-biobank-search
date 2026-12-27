@@ -3,7 +3,7 @@
   "name": "Medium regional network",
   "capabilities": [
     "diagnosis", "treatment", "procedure", "measurement", "sex", "donor-age", "specimen-type",
-    "specimen-date"
+    "specimen-date", "tube-type"
   ],
   "recordsOnly": {
     "measurement": [{ "system": "SNOMED", "code": "399409002" }, { "system": "LOINC", "code": "4548-4" }, { "system": "LOINC", "code": "13457-7" }, { "system": "LOINC", "code": "98979-8" }, { "system": "LOINC", "code": "1988-5" },
@@ -11,6 +11,7 @@
   },
   "alwaysPermitted": ["genetic-research"],
   "collectingSince": 2012,
+  "recordsValues": { "tubeTypes": ["edta"] },
   "addOns": [
     { "id": "follow-up-1-year", "name": "One year of follow-up records", "description": "De-identified diagnoses, treatments and lab results, refreshed once.", "priceUsd": 90, "per": "patient", "turnaroundDays": 21 }
   ],

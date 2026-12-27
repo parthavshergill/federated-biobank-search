@@ -3,24 +3,28 @@
   "name": "Medium cancer center",
   "capabilities": [
     "diagnosis", "treatment", "procedure", "measurement", "observation", "sex", "donor-age",
-    "specimen-type", "specimen-date", "body-site", "volume", "freeze-thaw-cycles", "hours-to-processing", "analyses"
+    "specimen-type", "specimen-date", "body-site", "volume", "freeze-thaw-cycles", "hours-to-processing",
+    "tube-type", "preservation", "tissue-status", "analyses"
   ],
   "recordsOnly": {
     "diagnosis": [{ "system": "SNOMED", "code": "363346000" }],
     "treatment": [{ "system": "RxNorm", "code": "224905" }, { "system": "RxNorm", "code": "1547545" }, { "system": "RxNorm", "code": "10324" }, { "system": "RxNorm", "code": "56946" },
       { "system": "RxNorm", "code": "40048" }, { "system": "RxNorm", "code": "1721560" }, { "system": "RxNorm", "code": "1597582" }],
     "procedure": [{ "system": "SNOMED", "code": "172043006" }, { "system": "SNOMED", "code": "23968004" }, { "system": "SNOMED", "code": "173171007" }, { "system": "SNOMED", "code": "234336002" }],
-    "measurement": [{ "system": "SNOMED", "code": "399409002" }, { "system": "LOINC", "code": "16112-5" }, { "system": "LOINC", "code": "16113-3" }, { "system": "LOINC", "code": "85319-2" }],
+    "measurement": [{ "system": "SNOMED", "code": "399409002" }, { "system": "SNOMED", "code": "13104003" }, { "system": "SNOMED", "code": "60333009" }, { "system": "SNOMED", "code": "50283003" }, { "system": "SNOMED", "code": "2640006" },
+      { "system": "LOINC", "code": "16112-5" }, { "system": "LOINC", "code": "16113-3" }, { "system": "LOINC", "code": "85319-2" }],
     "observation": [{ "system": "SNOMED", "code": "102512003" }]
   },
   "alwaysPermitted": ["genetic-research"],
   "collectingSince": 2012,
+  "recordsValues": { "tubeTypes": ["edta", "cfdna-stabilizer", "acid-citrate-dextrose", "serum-separator", "heparin"], "preservations": ["frozen", "formalin-fixed"], "tissueStatuses": ["tumor", "normal-adjacent"] },
   "addOns": [
     { "id": "wes", "name": "Whole exome sequencing", "description": "Tumor exome at 200x, with variant calls.", "analysis": "whole-exome-sequencing", "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }], "priceUsd": 390, "per": "specimen", "turnaroundDays": 30 },
     { "id": "pathology-review", "name": "Pathology review", "description": "A pathologist confirms the diagnosis and estimates tumor content.", "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }], "priceUsd": 60, "per": "specimen", "turnaroundDays": 10 }
   ],
   "terms": [
     { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }], "priceUsd": 120, "per": "specimen", "turnaroundDays": 28, "permittedUses": ["academic-research", "commercial-research", "genetic-research", "ai-training"] },
+    { "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }], "priceUsd": 410, "per": "specimen", "turnaroundDays": 42, "permittedUses": ["academic-research", "commercial-research", "genetic-research", "ai-training"] },
     { "specimenTypes": [{ "system": "SNOMED", "code": "441652008" }], "priceUsd": 340, "per": "specimen", "turnaroundDays": 42, "permittedUses": ["academic-research", "commercial-research", "genetic-research", "ai-training"] },
     { "specimenTypes": [{ "system": "SNOMED", "code": "119364003" }, { "system": "SNOMED", "code": "258580003" }, { "system": "SNOMED", "code": "258587000" }], "priceUsd": 110, "per": "specimen", "turnaroundDays": 28, "permittedUses": ["academic-research", "commercial-research", "genetic-research", "ai-training"] },
     { "specimenTypes": [{ "system": "SNOMED", "code": "119359002" }], "priceUsd": 420, "per": "specimen", "turnaroundDays": 42, "permittedUses": ["academic-research", "commercial-research", "genetic-research"] }
