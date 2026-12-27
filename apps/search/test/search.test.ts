@@ -315,6 +315,21 @@ test("an invented figure is sent back once, and never shown if it stays", async 
   assert.deepEqual(stubborn.map((e) => e.type), ["error"]);
 });
 
+test("a long answer goes back once to be shortened, and is never cut", async () => {
+  const long = `${"North has plasma that fits. ".repeat(20)}It is [[1.north.patients]].`;
+  const textOf = async (...answers: string[]) => {
+    const { model, seen } = script({ call: query }, ...answers.map((text) => ({ text })));
+    const last = (await setup(model).events("q")).at(-1)!;
+    assert.ok(last.type === "answer");
+    return { words: last.html.replace(/<[^>]+>/g, "").trim().split(/\s+/).length, calls: seen.length, asked: seen.at(-1)! };
+  };
+  const shortened = await textOf(long, "North has [[1.north.patients]].");
+  assert.deepEqual([shortened.words, shortened.calls], [3, 3]);
+  assert.match(shortened.asked, /has 103 words/);
+  // Still long, or shortened into something wrong: the reader gets a whole answer without another wait.
+  for (const second of [long, "There are 1,770."]) assert.deepEqual([(await textOf(long, second)).words, (await textOf(long, second)).calls], [103, 3]);
+});
+
 test("a query runs as it is without the model, and can be asked about afterwards", async () => {
   const { asked, app } = setup(undefined);
   const run = async (body: unknown) => app.request("/api/search", { method: "POST", body: JSON.stringify(body) });
