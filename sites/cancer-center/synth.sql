@@ -21,7 +21,8 @@ CREATE TABLE histology AS FROM (VALUES
   ('rhabdomyosarcoma', '8910', NULL), ('hepatoblastoma', '8970', NULL), ('leiomyosarcoma', '8890', NULL), ('liposarcoma', '8850', NULL), ('astrocytoma', '9400', NULL), ('oligodendroglioma', '9450', NULL),
   ('cutaneous-t-cell-lymphoma', '9700', 'C449'), ('peripheral-t-cell-lymphoma', '9702', 'C779'), ('marginal-zone-lymphoma', '9699', 'C779'), ('burkitt-lymphoma', '9687', 'C779'), ('waldenstrom', '9761', 'C421'),
   ('hairy-cell-leukemia', '9940', 'C421'), ('cmml', '9945', 'C421'), ('acute-promyelocytic-leukemia', '9866', 'C421'), ('uveal-melanoma', '8720', 'C694'), ('anal-cancer', '8070', NULL), ('gallbladder-cancer', '8140', NULL),
-  ('laryngeal-cancer', '8070', NULL), ('nasopharyngeal-cancer', '8072', NULL), ('thymoma', '8580', 'C379'), ('adrenocortical-carcinoma', '8370', NULL)) h(diagnosis, code, topography);
+  ('laryngeal-cancer', '8070', NULL), ('nasopharyngeal-cancer', '8072', NULL), ('thymoma', '8580', 'C379'), ('adrenocortical-carcinoma', '8370', NULL),
+  ('vulvar-cancer', '8070', NULL), ('vaginal-cancer', '8070', NULL), ('penile-cancer', '8070', NULL), ('oral-cancer', '8070', NULL)) h(diagnosis, code, topography);
 -- Summary of a tumor marker: 1 positive, 0 negative, 9 unknown.
 CREATE MACRO summary(p, test) AS (SELECT CASE WHEN bool_or(is_positive) THEN '1' WHEN count(*) > 0 THEN '0' ELSE '9' END FROM marker WHERE marker.i = p AND loinc = test);
 CREATE TABLE registry AS
@@ -84,7 +85,7 @@ CREATE TABLE kind AS FROM (VALUES
 CREATE TABLE bsi_vial AS
   SELECT 'V' || lpad(i::VARCHAR, 6, '0') || '-' || d || '-' || m.n AS vial_id,
          CASE WHEN is_aliquot THEN 'V' || lpad(i::VARCHAR, 6, '0') || '-' || d || '-1' END AS parent_id,
-         m.material AS material_type, CASE WHEN is_tissue THEN organs[1 + floor(rnd(i, 'organ') * len(organs))::INT] END AS anatomic_site, strftime(drawn, '%d-%b-%Y') AS date_drawn,
+         m.material AS material_type, CASE WHEN is_tissue THEN organ END AS anatomic_site, strftime(CASE WHEN is_tissue AND d = 1 THEN coalesce(CASE WHEN m.n = 3 THEN biopsied_on ELSE operated_on END, drawn) ELSE drawn END, '%d-%b-%Y') AS date_drawn,
          CASE WHEN NOT is_tissue THEN round(0.3 + rnd(i, 'vol' || d || m.n) * 1.5, 1) END AS volume, 'mL' AS volume_unit,
          CASE WHEN NOT is_tissue THEN floor(rnd(i, 'thaw' || d || m.n) ** 2 * 5)::INT END AS thaws,
          CASE WHEN rnd(i, 'status' || d || m.n) < 0.8 THEN 'In' ELSE 'Out' END AS vial_status,
@@ -94,7 +95,12 @@ CREATE TABLE bsi_vial AS
          CASE WHEN rnd(i, 'nohours' || d) >= 0.1 THEN round(0.5 + rnd(i, 'hours' || d) ** 2 * 24, 1) END AS "UDF_102",
          CASE WHEN is_tissue THEN NULL WHEN m.material = 'Serum' THEN 'SST' WHEN m.material = 'Bone Marrow' THEN 'HEP' WHEN rnd(i, 'tube' || d) < 0.45 AND drawn >= DATE '2017-01-01' THEN 'STRECK' WHEN rnd(i, 'tube' || d) > 0.92 THEN 'ACD' ELSE 'EDTA' END AS "UDF_103",
          CASE WHEN is_tissue AND rnd(i, 'reviewed' || d || m.n) < 0.95 THEN CASE WHEN m.n IN (9, 10) THEN 'N' ELSE 'T' END END AS "UDF_104"
-  FROM draw LEFT JOIN (SELECT diagnosis, list(organ ORDER BY organ) AS organs FROM disease_material WHERE material = 'tissue' GROUP BY diagnosis) t USING (diagnosis) LEFT JOIN (SELECT diagnosis, true AS has_marrow FROM disease_material WHERE material = 'marrow') USING (diagnosis), (SELECT *, material IN ('FFPE Block', 'Frozen Tissue') AS is_tissue FROM kind) m
-  WHERE (NOT is_tissue OR organs IS NOT NULL) AND (m.material != 'Bone Marrow' OR has_marrow) AND rnd(i, 'kept' || d || m.n) < share;
+  FROM (SELECT i, diagnosis, d, drawn, organs[1 + floor(rnd(i, 'organ') * len(organs))::INT] AS organ
+        FROM draw LEFT JOIN (SELECT diagnosis, list(organ ORDER BY organ) AS organs FROM disease_material WHERE material = 'tissue' GROUP BY diagnosis) USING (diagnosis)
+        UNION ALL -- a biopsy of the first metastasis, for one person in three
+        SELECT i, diagnosis, 9, (on_date + days(rnd(i, 'metastasis biopsy') * 21))::DATE AS taken_on, site
+        FROM mets JOIN (SELECT i, diagnosis FROM p) USING (i) LEFT JOIN death USING (i) WHERE rnd(i, 'biopsied metastasis') < 0.35 AND taken_on < coalesce(died_on, today()))
+    LEFT JOIN (SELECT i, organ, min(on_date) AS biopsied_on, max(on_date) AS operated_on FROM procedure JOIN procedure_tissue USING (snomed) WHERE on_date >= DATE '2012-06-01' GROUP BY ALL) USING (i, organ) LEFT JOIN (SELECT diagnosis, true AS has_marrow FROM disease_material WHERE material = 'marrow') USING (diagnosis), (SELECT *, material IN ('FFPE Block', 'Frozen Tissue') AS is_tissue FROM kind) m
+  WHERE (NOT is_tissue OR organ IS NOT NULL) AND (d < 9 OR m.n IN (3, 8)) AND (m.material != 'Bone Marrow' OR has_marrow) AND rnd(i, 'kept' || d || m.n) < share;
 
 CREATE TABLE exports AS SELECT t AS table_name, t || '.csv' AS file_name FROM (VALUES ('registry'), ('treatment'), ('molecular'), ('bsi_study'), ('bsi_subject'), ('bsi_vial')) e(t);

@@ -51,7 +51,8 @@ CREATE TABLE warehouse_lab AS
                ('21365-2', 'LEPTIN'), ('47828-9', 'ADIPONECTIN'), ('24966-4', 'DXA SPINE'), ('97604-3', 'GFAP'), ('74757-6', 'SFLT/PLGF'), ('3187-2', 'FACTOR IX'), ('107378-2', 'VWF RCO'), ('69380-4', 'BCR-ABL IS'), ('2077-6', 'SWEAT CL'),
                ('88055-9', 'ELF'), ('77615-3', 'LIVER STIFF'), ('22763-7', 'AMMONIA'), ('56844-4', 'IOP'), ('96269-6', 'FENO'), ('9274-2', 'APGAR5'), ('49051-6', 'GA WEEKS'), ('8339-4', 'BIRTH WT'), ('2880-3', 'CSF PROT'), ('14334-7', 'LITHIUM'),
                ('11253-2', 'TACRO'), ('20578-1', 'VANCO'), ('3520-4', 'CYCLOSPORINE'), ('10535-3', 'DIGOXIN'), ('4086-5', 'VALPROATE'), ('39803-2', 'INFLIXIMAB'), ('1813-5', 'A-GAL'), ('2915-7', 'RENIN'), ('8116-6', 'CD19 ABS'), ('15061-5', 'EPO'),
-               ('2991-8', 'FREE T')) n(loinc, test_name) USING (loinc)
+               ('2991-8', 'FREE T'),
+               ('14135-8', 'CD8 ABS'), ('20402-4', 'NK ABS'), ('82334-4', 'IL-17A'), ('2466-1', 'IGG1'), ('2467-9', 'IGG2'), ('2469-5', 'IGG4'), ('5640-8', 'ETHANOL')) n(loinc, test_name) USING (loinc)
   UNION ALL
   SELECT 500000 + i, test_name, CASE WHEN is_positive THEN 'Positive' ELSE 'Negative' END, on_date
   FROM marker JOIN (VALUES ('16112-5', 'ER IHC'), ('16113-3', 'PR IHC'), ('85319-2', 'HER2 IHC'), ('92843-2', 'FLT3 D835'), ('100022-3', 'IDH1 MUT'), ('100023-1', 'IDH2 MUT'), ('49556-4', 'P16 IHC'),
@@ -69,7 +70,7 @@ CREATE TABLE warehouse_lab AS
                ('77171-7', 'KIT EX11'), ('104293-6', 'PDGFRA MUT'), ('105010-3', 'FRA IHC'), ('60252-4', 'MGMT METH'), ('93796-1', 'MYCN AMP'), ('33055-5', 'KI-67 IHC'), ('49457-5', 'AR IHC'), ('96969-1', 'MYD88 MUT'), ('21551-7', 'PML-RARA'),
                ('20990-8', 'APC MUT'), ('41086-0', 'MLH1 MUT'), ('41084-5', 'MSH2 MUT'), ('21731-5', 'RB1 MUT'), ('53876-9', 'LRRK2 MUT'), ('41104-1', 'GBA MUT'), ('41053-0', 'SMN1 MUT'), ('21763-8', 'HTT CAG'), ('40833-6', 'SOD1 MUT'),
                ('21717-4', 'NF1 MUT'), ('48980-7', 'TSC2 MUT'), ('46207-7', 'PKD MUT'), ('21689-5', 'HBB MUT'), ('48033-5', 'TTR MUT'), ('56159-7', 'LDLR MUT'), ('21723-2', 'SERPINA1 MUT'), ('21247-2', 'DMD MUT'), ('35137-9', 'MECP2 MUT'),
-               ('21759-6', 'FMR1 CGG'), ('21667-1', 'F5 MUT'), ('24475-6', 'F2 MUT'), ('50956-2', 'HLA-B5701'), ('45284-7', 'DPYD MUT')) n(loinc, test_name) USING (loinc);
+               ('21759-6', 'FMR1 CGG'), ('21667-1', 'F5 MUT'), ('24475-6', 'F2 MUT'), ('50956-2', 'HLA-B5701'), ('45284-7', 'DPYD MUT'), ('1007-4', 'DAT POLY'), ('29771-3', 'FIT'), ('32358-4', 'CSF OCB'), ('107925-0', 'EBV DNA')) n(loinc, test_name) USING (loinc);
 -- What people said about smoking, drinking and periods, for seven in ten.
 CREATE TABLE warehouse_social AS
   SELECT 500000 + i AS person_id, CASE WHEN is_smoker THEN 'Current' WHEN rnd(i, 'smoked') < 0.2 THEN 'Former' ELSE 'Never' END AS tobacco,
@@ -113,16 +114,31 @@ CREATE TABLE draw AS
   UNION ALL
   SELECT i, d, (dx_date + days(d * 91 - 150 + rnd(i, 'draw' || d) * 20))::DATE AS drawn_on
   FROM p LEFT JOIN death USING (i), range(1, 9) t(d) WHERE rnd(i, 'quarterly') < 0.08 AND drawn_on >= birth_date AND drawn_on < coalesce(death.died_on, today());
+-- Whoever is admitted with something acute may give blood in the first days.
+INSERT INTO draw
+  SELECT i, 20 + row_number() OVER (PARTITION BY i ORDER BY dx_date, diagnosis), (dx_date + days(rnd(i, 'admitted' || diagnosis) * 5))::DATE AS drawn
+  FROM has_disease JOIN disease_acute USING (diagnosis) LEFT JOIN death USING (i) WHERE rnd(i, 'acute draw' || diagnosis) < 0.4 AND drawn BETWEEN DATE '2012-06-01' AND coalesce(died_on, today()) - 1;
 -- Since 2019 many cancer studies draw into tubes that keep cell-free DNA. A few other people's blood goes into heparin.
 CREATE MACRO plasma(i, d, is_cancer, drawn) AS CASE WHEN is_cancer AND drawn >= DATE '2019-01-01' AND rnd(i, 'streck' || d) < 0.35 THEN 'Plasma (Streck)' WHEN rnd(i, 'heparin') < 0.06 THEN 'Plasma (Heparin)' ELSE 'Plasma (EDTA)' END;
--- What is collected besides blood. Brain and spinal cord tissue come from tumor and epilepsy surgery, or are given after death.
+-- What is collected besides blood. Tissue is taken at the biopsy and then at the operation, if there were any. Brain, spinal cord and retina come from tumor and epilepsy surgery, or are given after death.
+CREATE MACRO after_death(organ, is_cancer, diagnosis) AS coalesce(organ IN ('brain', 'hippocampus', 'spinal cord', 'retina') AND NOT is_cancer AND diagnosis != 'epilepsy', false);
+CREATE TABLE operation AS SELECT i, organ, min(on_date) AS first_on, max(on_date) AS last_on FROM procedure JOIN procedure_tissue USING (snomed) WHERE on_date >= DATE '2012-06-01' GROUP BY ALL;
 CREATE TABLE extra AS
   SELECT i, is_cancer, diagnosis, material, organ, again,
-         CASE WHEN organ IN ('brain', 'hippocampus', 'spinal cord') AND NOT is_cancer AND diagnosis != 'epilepsy' THEN died_on ELSE (dx_date + days(rnd(i, 'extra') * 60 + (again - 1) * (200 + rnd(i, 'extra again') * 900)))::DATE END AS collected_on
-  FROM p JOIN disease_material USING (diagnosis) LEFT JOIN death USING (i), range(1, 3) t(again)
-  WHERE (is_female OR material NOT IN ('vaginal swab', 'breast milk', 'cervical swab', 'menstrual blood')) AND rnd(i, 'collects' || material || coalesce(organ, '')) < CASE WHEN diagnosis = 'healthy-donor' THEN 0.2 ELSE 0.5 END
-    AND (again = 1 OR (rnd(i, 'collects again') < 0.35 AND coalesce(organ, '') NOT IN ('brain', 'hippocampus', 'spinal cord', 'placenta') AND material NOT IN ('cord blood', 'amniotic fluid', 'umbilical cord', 'meconium')))
+         CASE WHEN after_death(organ, is_cancer, diagnosis) THEN died_on WHEN material = 'tissue' AND again = 1 AND first_on IS NOT NULL THEN first_on WHEN material = 'tissue' AND last_on > first_on THEN last_on
+              ELSE (dx_date + days(rnd(i, 'extra') * CASE WHEN a.diagnosis IS NULL THEN 60 ELSE 5 END + (again - 1) * (200 + rnd(i, 'extra again') * 900)))::DATE END AS collected_on
+  FROM p JOIN disease_material USING (diagnosis) LEFT JOIN death USING (i) LEFT JOIN operation o USING (i, organ) LEFT JOIN disease_acute a USING (diagnosis), range(1, 3) t(again)
+  WHERE (is_female OR material NOT IN ('vaginal swab', 'breast milk', 'cervical swab', 'menstrual blood')) AND rnd(i, 'collects' || material || coalesce(organ, '')) < CASE WHEN after_death(organ, is_cancer, diagnosis) THEN 0.8 WHEN diagnosis = 'healthy-donor' THEN 0.2 ELSE 0.5 END
+    AND (again = 1 OR (rnd(i, 'collects again') < CASE WHEN material = 'tissue' AND last_on > first_on THEN 0.75 ELSE 0.35 END AND coalesce(organ, '') NOT IN ('brain', 'hippocampus', 'spinal cord', 'retina', 'placenta', 'appendix', 'gallbladder') AND material NOT IN ('cord blood', 'amniotic fluid', 'umbilical cord', 'meconium')))
     AND collected_on < today() AND collected_on <= coalesce(died_on, today());
+-- Tissue left over from other operations, and biopsies of a metastasis. 400: from the cancer, 450: not.
+CREATE TABLE leftover AS
+  SELECT i, CASE WHEN is_cancer AND diagnosis = first_diagnosis THEN 400 ELSE 450 END + row_number() OVER (PARTITION BY i ORDER BY organ) AS a, organ, on_date AS collected_on
+  FROM (SELECT i, organ, arg_min(diagnosis, on_date) AS diagnosis, min(on_date) AS on_date FROM procedure JOIN procedure_tissue USING (snomed) WHERE on_date >= DATE '2012-06-01' GROUP BY ALL)
+    JOIN (SELECT i, is_cancer, diagnosis AS first_diagnosis FROM p) USING (i) ANTI JOIN (FROM extra WHERE material = 'tissue') USING (i, organ)
+  WHERE rnd(i, 'leftover' || organ) < 0.35 AND (organ != 'brain' OR is_cancer)
+  UNION ALL
+  SELECT i, 500, site, (on_date + days(rnd(i, 'metastasis biopsy') * 21))::DATE AS taken_on FROM mets LEFT JOIN death USING (i) WHERE rnd(i, 'biopsied metastasis') < 0.35 AND taken_on < coalesce(died_on, today());
 CREATE TABLE tube AS
   SELECT i, d, 0 AS a, NULL AS parent_label, 'Whole Blood' AS specimen_class, NULL AS organ, drawn, 10000 AS volume_ul FROM draw
   UNION ALL
@@ -144,6 +160,8 @@ CREATE TABLE tube AS
                ('rectal swab', 'Rectal Swab'), ('skin swab', 'Skin Swab'), ('nail', 'Nail'), ('bile', 'Bile'), ('meconium', 'Meconium'), ('stone', 'Stone'), ('menstrual blood', 'Menstrual Blood'), ('umbilical cord', 'Umbilical Cord'),
                ('tracheal aspirate', 'Tracheal Aspirate'), ('wound swab', 'Wound Swab'), ('sweat', 'Sweat'), ('nasal swab', 'Nasal Swab'),
                ('vaginal swab', 'Vaginal Swab')) m(material, class) USING (material)
+  UNION ALL
+  SELECT i, 1, a, NULL, CASE WHEN rnd(i, 'frozen' || a) < 0.3 THEN 'Frozen Tissue' ELSE 'FFPE Block' END, organ, collected_on, NULL FROM leftover
   UNION ALL -- some operations also give frozen tissue, or healthy tissue from beside the tumor
   SELECT i, 1, 300 + 10 * dense_rank() OVER (PARTITION BY i ORDER BY organ) + n, NULL, class, organ, collected_on, NULL
   FROM extra, (VALUES (0, 'Frozen Tissue', 0.3), (1, 'FFPE Block', 0.35), (2, 'Frozen Tissue', 0.12)) t(n, class, share)
@@ -152,13 +170,13 @@ CREATE TABLE lims_specimen AS
   SELECT 'BB' || i || '-' || d || CASE WHEN a > 0 THEN '-' || a ELSE '' END AS label, 'BB' || i AS participant, parent_label,
          specimen_class, organ, drawn AS collected_on,
          -- Filled in by pathology, for 19 pieces of tissue in 20.
-         CASE WHEN organ IS NULL OR specimen_class = 'Placenta' OR rnd(i, 'pathology' || a) < 0.05 THEN NULL WHEN a > 300 AND a % 10 IN (1, 2) THEN 'Adjacent normal' WHEN is_cancer THEN 'Tumor' ELSE 'Lesional' END AS pathology,
+         CASE WHEN organ IS NULL OR specimen_class = 'Placenta' OR rnd(i, 'pathology' || a) < 0.05 THEN NULL WHEN a BETWEEN 301 AND 399 AND a % 10 IN (1, 2) THEN 'Adjacent normal' WHEN is_healthy THEN 'Normal' WHEN is_cancer AND a NOT BETWEEN 450 AND 499 THEN 'Tumor' ELSE 'Lesional' END AS pathology,
          -- Older tubes were not always measured.
          CASE WHEN drawn >= DATE '2016-01-01' OR rnd(i, 'measured' || d) < 0.6 THEN volume_ul END AS volume_ul,
          CASE WHEN volume_ul IS NOT NULL THEN floor(rnd(i, 'thaw' || d || '-' || a) ** 2 * 4)::INT END AS thaw_count,
          CASE WHEN a = 0 THEN 'Processed' WHEN rnd(i, 'status' || d || '-' || a) < 0.75 THEN 'Stored'
               WHEN rnd(i, 'status' || d || '-' || a) < 0.9 THEN 'Distributed' ELSE 'Depleted' END AS storage_status
-  FROM tube JOIN (SELECT i, is_cancer FROM p) USING (i);
+  FROM tube JOIN (SELECT i, is_cancer, diagnosis = 'healthy-donor' AS is_healthy FROM p) USING (i);
 CREATE TABLE lims_assay AS
   SELECT label, assay FROM lims_specimen
   JOIN (VALUES ('DNA', 'WGS 30x', 0.4), ('DNA', 'SNP Array', 0.5), ('DNA', 'EPIC Array', 0.1), ('FFPE Block', 'RNA-Seq', 0.3), ('FFPE Block', 'Tumor Panel', 0.2),
