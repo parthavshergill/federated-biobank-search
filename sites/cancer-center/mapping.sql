@@ -23,9 +23,13 @@ CREATE TEMP TABLE tumors AS
              ('C77', '9673', '443487006'), ('C42', '9823', '92814006'), ('C42', '9811', '91857003'), ('C42', '9875', '92818009'), ('C42', '9989', '109995007'),
              ('C41', '9180', '307576001'), ('C38', '9050', '109378008'), ('C71', '9440', '393563007'), ('C74', '9500', '432328008'), ('C44', '8247', '253001006'),
              ('C16', '8936', '420120006'), ('C34', '8070', '723301009'),
-             ('C34', '8046', '254637007')) k(organ, histology, snomed)
+             ('C34', '8046', '254637007'),
+             ('C73', '8345', '255032005'), ('C73', '8260', '255029007'), ('C64', '8960', '302849000'), ('C41', '9260', '307608006'), ('C71', '9470', '443333004'), ('C69', '9510', '370967009'), ('C49', '8910', '302847003'),
+             ('C22', '8970', '109843000'), ('C49', '8890', '443719001'), ('C49', '8850', '254829001'), ('C71', '9400', '147101000119108'), ('C71', '9450', '443936004'), ('C44', '9700', '118618005'), ('C77', '9702', '109977009'),
+             ('C77', '9699', '447100004'), ('C77', '9687', '118617000'), ('C42', '9761', '190818004'), ('C42', '9940', '118613001'), ('C42', '9945', '127225006'), ('C42', '9866', '110004001'), ('C69', '8720', '1197334002'),
+             ('C21', '8070', '363352004'), ('C23', '8140', '363353009'), ('C32', '8070', '363429002'), ('C11', '8072', '187692001'), ('C37', '8580', '444231005'), ('C74', '8370', '255035007'), ('C50', '8520', '278054005')) k(organ, histology, snomed)
     ON k.organ = left(topography, 3) AND k.histology = r.histology
-  LEFT JOIN icd10cm_map m ON m.prefix = icd10cm_prefix(topography)
+  LEFT JOIN icd10cm_map m ON m.prefix = icd10cm_prefix(left(topography, 3) || '.' || substr(topography, 4))
   WHERE (behavior = '3' AND coalesce(k.snomed, m.prefix) IS NOT NULL) OR (behavior = '2' AND left(topography, 3) = 'C50' AND r.histology = '8500');
 INSERT INTO condition_occurrence SELECT id, person_id, concept_id, day(date_dx) FROM tumors;
 
@@ -50,7 +54,7 @@ INSERT INTO procedure_occurrence
   SELECT id, person_id, concept_for('SNOMED', snomed), day(date_surgery)
   FROM tumors JOIN (VALUES ('C50', '41', '172043006'), ('C18', '30', '23968004'), ('C34', '30', '173171007'),
     ('C16', '40', '53442002'), ('C25', '40', '33149006'), ('C50', '22', '392021009'), ('C53', '40', '236886002'), ('C54', '40', '236886002'), ('C56', '25', '83152002'),
-    ('C61', '50', '90470006'), ('C64', '40', '108022006'), ('C73', '50', '13619001')) t(organ, code, snomed)
+    ('C61', '50', '90470006'), ('C64', '40', '108022006'), ('C73', '50', '13619001'), ('C67', '50', '108034003'), ('C62', '30', '120001005'), ('C64', '30', '81516001'), ('C15', '30', '45900003'), ('C22', '30', '107963000'), ('C23', '30', '38102005'), ('C71', '30', '25353009')) t(organ, code, snomed)
     ON organ = left(topography, 3) AND code = surgery_code
   UNION ALL
   SELECT id, person_id, concept_for('SNOMED', '234336002'), day(date_surgery) FROM tumors WHERE transplant_code = '10'
@@ -78,7 +82,10 @@ INSERT INTO measurement
   SELECT -2000000000 - row_number() OVER (ORDER BY person_id, loinc), person_id, concept_for('LOINC', loinc), day(date_reported), NULL, concept_for('LOINC', CASE result WHEN 'DETECTED' THEN 'LA6576-8' WHEN 'NOT DETECTED' THEN 'LA6577-6' END)
   FROM native('molecular') JOIN people USING (mrn)
   JOIN (VALUES ('FLT3 D835', '92843-2'), ('IDH1 MUT', '100022-3'), ('IDH2 MUT', '100023-1'), ('P16 IHC', '49556-4'), ('ABL1 KD MUT', '55135-8'), ('EGFR MUT', '21665-5'), ('KRAS MUT', '21702-6'), ('ALK FISH', '78205-2'), ('ROS1 MUT', '102038-7'), ('BRAF V600E', '58415-1'), ('BRCA1 MUT', '21636-6'),
-               ('BRCA2 MUT', '38530-2'), ('PIK3CA MUT', '60033-8'), ('TP53 MUT', '21739-8'), ('PD-L1 IHC', '83052-1'), ('MSI IHC', '62862-8'), ('HER2 TISSUE IHC', '18474-7')) t(test, loinc) USING (test);
+               ('BRCA2 MUT', '38530-2'), ('PIK3CA MUT', '60033-8'), ('TP53 MUT', '21739-8'), ('PD-L1 IHC', '83052-1'), ('MSI IHC', '62862-8'), ('HER2 TISSUE IHC', '18474-7'),
+               ('RET FUSION', '90927-5'), ('MET AMP', '90926-7'), ('MET MUT', '100026-4'), ('NTRK FUSION', '93813-4'), ('ESR1 MUT', '104295-1'), ('ATM MUT', '21624-2'), ('NRAS MUT', '21719-0'), ('BRAF MUT', '58483-9'), ('FGFR2 FUSION', '95784-5'),
+               ('FGFR3 MUT', '21676-2'), ('NPM1 MUT', '54448-6'), ('KIT EX11', '77171-7'), ('PDGFRA MUT', '104293-6'), ('FRA IHC', '105010-3'), ('MGMT METH', '60252-4'), ('MYCN AMP', '93796-1'), ('KI-67 IHC', '33055-5'), ('AR IHC', '49457-5'),
+               ('MYD88 MUT', '96969-1'), ('PML-RARA', '21551-7'), ('APC MUT', '20990-8'), ('MLH1 MUT', '41086-0'), ('MSH2 MUT', '41084-5'), ('RB1 MUT', '21731-5')) t(test, loinc) USING (test);
 
 -- UDF_101 holds the MRN at this site, UDF_102 the hours from collection to freezer, UDF_103 the tube and UDF_104 tumor or normal.
 CREATE TEMP TABLE vials AS
@@ -92,7 +99,8 @@ INSERT INTO specimen (specimen_id, person_id, specimen_concept_id, specimen_date
   LEFT JOIN (VALUES ('breast', '76752008'), ('lung', '39607008'), ('colon', '71854001'), ('prostate', '41216001'),
                     ('pancreas', '15776009'), ('ovary', '15497006'), ('skin', '39937001'), ('brain', '12738006'), ('kidney', '64033007'), ('liver', '10200004'),
                     ('bladder', '89837001'), ('stomach', '69695003'), ('esophagus', '32849002'), ('oropharynx', '31389004'), ('thyroid', '69748006'), ('cervix', '71252005'),
-               ('uterus', '35039007'), ('rectum', '34402009'), ('testis', '40689003'), ('lymph node', '59441001'), ('muscle', '71616004'), ('bone', '272673000'), ('adrenal', '23451007')) o(anatomic_site, code) USING (anatomic_site);
+               ('uterus', '35039007'), ('rectum', '34402009'), ('testis', '40689003'), ('lymph node', '59441001'), ('muscle', '71616004'), ('bone', '272673000'), ('adrenal', '23451007'),
+               ('adipose', '55603005'), ('bile duct', '28273000'), ('endometrium', '2739003'), ('eye', '81745001'), ('fallopian tube', '31435000'), ('gallbladder', '28231008'), ('larynx', '4596009'), ('nose', '45206002'), ('thymus', '9875009')) o(anatomic_site, code) USING (anatomic_site);
 
 INSERT INTO specimen_inventory (specimen_id, parent_specimen_id, is_available, volume_ml, freeze_thaw_cycles, hours_to_processing, tube_type, preservation, tissue_status)
   SELECT v.specimen_id, parent.specimen_id, v.vial_status = 'In', v.volume::DOUBLE, v.thaws::INTEGER, v."UDF_102"::DOUBLE,

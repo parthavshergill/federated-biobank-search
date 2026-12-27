@@ -26,7 +26,7 @@ CREATE TEMP TABLE people AS SELECT *, row_number() OVER (ORDER BY id) AS person_
 INSERT INTO person (person_id, gender_concept_id, person_source_value, birth_date)
   SELECT person_id, CASE gender WHEN 'female' THEN 8532 WHEN 'male' THEN 8507 ELSE 0 END, id, TRY_CAST("birthDate" AS DATE) FROM people;
 
-CREATE TEMP TABLE secondary_cancer AS FROM (VALUES ('94222008'), ('94381002')) s(snomed);
+CREATE TEMP TABLE secondary_cancer AS FROM (VALUES ('94222008'), ('94381002'), ('94391008'), ('94225005')) s(snomed);
 
 INSERT INTO condition_occurrence
   SELECT row_number() OVER (ORDER BY person_id, onset), person_id, c.concept_id, first_day(onset)

@@ -1,5 +1,5 @@
 {
-  "patients": 36000,
+  "patients": 40000,
   "diagnoses": {
     "breast-cancer": 32, "lung-cancer": 17, "small-cell-lung-cancer": 2.5, "colon-cancer": 15, "prostate-cancer": 8,
     "pancreatic-cancer": 4, "ovarian-cancer": 4, "melanoma": 5, "brain-cancer": 2.5, "acute-myeloid-leukemia": 3,
@@ -10,6 +10,11 @@
     "mantle-cell-lymphoma": 0.7, "chronic-lymphocytic-leukemia": 1.8, "acute-lymphoblastic-leukemia": 1.2,
     "chronic-myeloid-leukemia": 0.9, "myelodysplastic-syndrome": 1, "soft-tissue-sarcoma": 1.5, "osteosarcoma": 0.9,
     "mesothelioma": 0.8, "glioblastoma": 2, "neuroblastoma": 0.4, "merkel-cell-carcinoma": 0.4, "gist": 0.7,
-    "serous-ovarian-cancer": 2.5
+    "serous-ovarian-cancer": 2.5,
+    "medullary-thyroid-cancer": 1, "papillary-thyroid-cancer": 1.6, "wilms-tumor": 0.6, "ewing-sarcoma": 0.7, "medulloblastoma": 0.7, "retinoblastoma": 0.4,
+    "rhabdomyosarcoma": 0.6, "hepatoblastoma": 0.35, "leiomyosarcoma": 0.6, "liposarcoma": 0.7, "astrocytoma": 0.9, "oligodendroglioma": 0.6,
+    "cutaneous-t-cell-lymphoma": 0.6, "peripheral-t-cell-lymphoma": 0.5, "marginal-zone-lymphoma": 0.6, "burkitt-lymphoma": 0.4, "waldenstrom": 0.5,
+    "hairy-cell-leukemia": 0.4, "cmml": 0.4, "acute-promyelocytic-leukemia": 0.5, "uveal-melanoma": 0.6, "anal-cancer": 0.6, "gallbladder-cancer": 0.5,
+    "laryngeal-cancer": 0.7, "nasopharyngeal-cancer": 0.4, "thymoma": 0.4, "adrenocortical-carcinoma": 0.35
   }
 }

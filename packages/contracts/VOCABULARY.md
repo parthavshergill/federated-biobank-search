@@ -1,6 +1,6 @@
 # Where the shared vocabulary comes from
 
-`src/vocabulary.json` is a short list picked by hand: a few hundred codes out of several hundred thousand. Which code is under
+`src/vocabulary.json` is a short list picked by hand: about two thousand codes out of several hundred thousand. Which code is under
 which is our own work, checked against the sources below. The demo's patients are made up.
 
 - Diseases, specimens, body sites, procedures and observations use SNOMED CT codes and names. SNOMED CT is copyright SNOMED
