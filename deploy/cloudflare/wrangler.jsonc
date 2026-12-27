@@ -4,6 +4,8 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-17",
   "compatibility_flags": ["nodejs_compat"],
+  // The search page, made by `pnpm build`. The Worker runs first, so its login check covers these too.
+  "assets": { "directory": "../../apps/search/dist", "binding": "ASSETS", "run_worker_first": true },
   "observability": { "enabled": true },
   "version_metadata": { "binding": "VERSION" },
   // Open to anyone with the link while all data is synthetic. Set to true, and turn

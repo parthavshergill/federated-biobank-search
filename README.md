@@ -11,7 +11,7 @@ Patient rows never leave them. All data here is synthetic.
 | `packages/contracts` | The question, answer, manifest and signed task. All that hub and site share |
 | `apps/hub` | Takes questions, holds one mailbox per site, adds up answers, and serves the dev console. State behind a `DataStore` |
 | `apps/site` | Runs in each hospital. `build` is the data pipeline: map, keep permitted specimens, de-identify, check. `serve` answers questions from the result, through the release gate |
-| `apps/search` | The search page: a goal in, hospital counts and a specimen request out. A client of the hub like any other |
+| `apps/search` | The search page: a goal in, hospital counts and a specimen request out. A client of the hub like any other. The page is React, in `web/` |
 | `sites/<id>` | A site pack: settings, the SQL mapping from native data to the canonical store, and fake native data |
 | `tools/dev` | Local keys, fake data and a command-line question. Not in any image |
 | `deploy` | Two Dockerfiles and the local compose file |
@@ -112,6 +112,7 @@ storage, clock, HTTP, audit log and the thing that answers questions.
 | `Noise`, `Ledger` (`apps/site/src/privacy.ts`) | keyed by a site secret, file |
 | `Doorbell` (`apps/hub/src/doorbell.ts`) | one process, Durable Object |
 | `Model`, `HubClient`, `Limiter` (`apps/search/src`) | Claude, HTTP, memory and Durable Object |
+| `Literature` (`apps/search/src/literature.ts`) | PubMed, with Europe PMC as its fallback |
 | `RequestStore` (`apps/search/src/requests.ts`) | memory, D1 |
 | `Clock` (`packages/contracts`) | system |
 

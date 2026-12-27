@@ -3,6 +3,8 @@
 set -eu
 cd "$(dirname "$0")"
 
+pnpm --dir ../.. build
+
 # New signing key and site tokens on every deploy, kept only by Cloudflare. The
 # Worker restarts any container that still holds the old ones.
 secrets=$(mktemp)

@@ -22,6 +22,7 @@ jobs:
         with: { node-version: 22, cache: pnpm }
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
+      - run: pnpm build
       - run: pnpm --filter @fbs/cloudflare typecheck
       - run: pnpm test
         env: { TEST_DATABASE_URL: "postgres://postgres:test@localhost:5432/postgres" }

@@ -19,6 +19,17 @@ test("the gate rounds counts and hides small ones, zero included", () => {
   assert.equal(few.status === "answered" && few.availableSpecimens, null);
 });
 
+test("no group shows fewer specimens in stock than there are people with one in every group", () => {
+  const low = (label: string) => (label.includes(" available ") && label.endsWith("down") ? 1e-9 : 0.5);
+  const raw = { patients: 150, specimens: 400, availableSpecimens: 400, byGroup: [200, 200] };
+  const groups = (allInStock: boolean) => {
+    const answer = release(raw, rules, low, "q", { groups: ["a", "b"], allInStock }, "2026-12-01");
+    return answer.status === "answered" && answer.availableByGroup;
+  };
+  assert.deepEqual(groups(true), [150, 150]);
+  assert.notDeepEqual(groups(false), [150, 150]);
+});
+
 test("whatever the noise, the answer fits the contract and a group of 10 rarely shows", () => {
   const noise = keyedNoise("secret");
   let shown = 0;
