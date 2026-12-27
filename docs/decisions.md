@@ -59,7 +59,8 @@ Ages of 90 and over are one group. Questions use steps of 5 years, plus 18, beca
 would allow many near-identical questions, which average the noise away. Volumes, handling limits
 and days come from short lists for the same reason, and lab values go to two significant digits. That removes the
 cheap way to ask one thing many times. Many different overlapping questions are still possible: neighboring limits, or a second specimen group that asks for less than
-the first, count the same or nearly the same people with new noise. Only a budget stops those.
+the first, count the same or nearly the same people with new noise. Only a budget stops those. Body sites are another example: breast cancer patients' tissue is
+nearly all from the breast, so breast plus any other site is one more look at them. Which sites go with a diagnosis depends on the patients, so no setting can say it.
 
 **Vocabulary is a small stand-in.** Concept ids are local (2 billion and up).
 A hospital with its own copy of the OMOP vocabulary sets `VOCABULARY_DIR` for the build, which then reads the files Athena

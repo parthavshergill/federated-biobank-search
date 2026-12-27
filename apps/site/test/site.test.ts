@@ -453,6 +453,10 @@ test("the same question gets the same noise and one charge, however it is writte
   assert.deepEqual(await alikeFiled(of([plasma]), of([plasma, whole]), of([plasma, snomed("119342007"), snomed("122575003")]), of([blood]), of([plasma, serum]), of([blood, whole])), [0, 0, 0, 3, 3, 3]);
   assert.deepEqual(await alikeFiled(of([tissue], { bodySites: [colon] }), of([tissue, block], { bodySites: [heart, colon] }), of([tissue], { bodySites: [colon, breastSite] })), [0, 0, 2]);
   assert.deepEqual(await alikeFiled(of([whole]), of([snomed("119342007")], { minVolumeMl: 1 }), of([tissue], { bodySites: [heart] }), { ...of([whole]), has: [breast] }), [0, 0, 0, 0]);
+  const sitesOnly = await Site.open(db, { ...pack, collectsOnly: { bodySites: [colon] } }, { noise: keyedNoise("s"), ledger: { spend: async (c) => { charges.push(c); return true; } } });
+  charges.length = 0;
+  for (const types of [[tissue], [block]]) await sitesOnly.answer(ask({ types, bodySites: [heart] }));
+  assert.equal(charges[0]![0]!.question, charges[1]![0]!.question);
   // How many tubes a total takes differs per patient, so there is no number, even where the total is idle.
   const total = await site.answer(ask({ types: [serum], minVolumeMl: 1, minTotalVolumeMl: 1 }));
   assert.ok(total.status === "answered" && total.specimens === null);

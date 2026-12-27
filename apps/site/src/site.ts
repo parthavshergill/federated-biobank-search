@@ -105,6 +105,7 @@ function plainSites(group: SpecimenGroup, { narrower, collectsOnly }: Extent): S
  * always has one of the values asked for.
  */
 function plainTypes(group: SpecimenGroup, { narrower, recordsValues, collectsOnly, notOffered }: Extent): SpecimenGroup {
+  if (group === NOBODY) return group;
   const under = (type: string) => narrower.get(type) ?? new Set(collectsOnly.specimenTypes ? [] : [type]);
   const asked = (Object.keys(recordsValues) as ListedField[]).filter((field) => group[field] && recordsValues[field]);
   const recorded = (field: ListedField, type: string) =>
