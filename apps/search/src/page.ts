@@ -3,7 +3,7 @@ import { Use } from "@fbs/contracts";
 // Look and type sizes follow the shared style for all of our screens.
 const css = `
   :root { --serif: "STIX Two Text", "Times New Roman", serif; --sans: "Libre Franklin", Arial, sans-serif; --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
-    --ink: #16161a; --muted: #5a5a63; --rule: #d4d4d8; --fill: #f3f3f5; --blue: #1a4fb4; --red: #b01020; }
+    --ink: #16161a; --muted: #5a5a63; --rule: #d4d4d8; --fill: #f3f3f5; --blue: #1a4fb4; --red: #b01020; --card: 320px; --gap: 64px; }
   * { box-sizing: border-box; min-width: 0; }
   [hidden] { display: none !important; }
   body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: #fff; color: var(--ink); font: 400 16px/1.45 var(--sans); }
@@ -31,7 +31,7 @@ const css = `
   #write { font-size: 14px; }
 
   main { flex: 1; }
-  article { display: grid; grid-template-columns: minmax(0, 960px) 320px; justify-content: space-between; align-content: start; gap: 32px 64px; margin: 0 5vw; padding: 36px 0; border-bottom: 1px solid var(--rule); }
+  article { display: grid; grid-template-columns: minmax(0, 960px) var(--card); justify-content: space-between; align-content: start; gap: 32px var(--gap); margin: 0 5vw; padding: 36px 0; border-bottom: 1px solid var(--rule); }
   article:last-child { border: 0; }
   .body { display: grid; gap: 24px; align-content: start; }
   .search { display: grid; gap: 24px; }
@@ -50,7 +50,7 @@ const css = `
   tr:target > * { background: var(--fill); }
   .profile { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); padding: 5px 0; }
   .profile th, .profile td { border: 0; padding-block: 4px; }
-  .wide th, .wide td { white-space: nowrap; }
+  .wide th, .wide td { white-space: nowrap; padding-right: 16px; } .wide :is(th, td):last-child { white-space: normal; padding-right: 0; }
   .profile th { width: 116px; color: var(--muted); font-size: 14px; }
   .profile td:last-child { width: 70px; text-align: right; font-size: 14px; }
   .groups { max-width: 640px; } .groups td { white-space: nowrap; }
@@ -58,29 +58,32 @@ const css = `
   .next { display: grid; gap: 8px; justify-items: start; }
   details > summary { width: fit-content; color: var(--blue); font-size: 14px; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; list-style: none; }
   details > summary::-webkit-details-marker { display: none; }
-  .raw { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px 48px; margin-top: 16px; }
+  .raw { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 3fr); gap: 24px 32px; margin-top: 16px; }
   .raw b { display: block; padding-bottom: 9px; border-bottom: 1px solid var(--rule); font-size: 15px; font-weight: 600; }
-  .raw textarea, .raw pre { display: block; width: 100%; margin: 0; padding: 12px 0; border: 0; border-radius: 0; background: #fff; color: var(--ink); font: 400 13px/1.55 var(--mono); white-space: pre; overflow: auto; }
+  .raw textarea, .raw pre { display: block; width: 100%; margin: 0; padding: 12px 0; border: 0; border-radius: 0; background: #fff; color: var(--ink); font: 400 12px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; }
   .raw pre { max-height: 420px; }
-  .raw textarea { min-height: 120px; max-height: 600px; field-sizing: content; }
+  .raw textarea { min-height: 120px; field-sizing: content; }
   #write .raw { grid-template-columns: minmax(0, 1fr); }
   .raw p { margin: 8px 0 0; } .raw .main { margin-top: 12px; }
 
-  aside table + table { margin-top: 12px; } aside p { margin: 0 0 12px; } aside .small { margin: 0; }
+  aside { align-self: start; scroll-margin: 16px; } aside table + table { margin-top: 12px; } aside p { margin: 0 0 12px; } aside .small { margin: 0; }
   aside input[type=number] { width: 72px; min-height: 32px; border: 0; border-bottom: 1px solid var(--ink); border-radius: 0; background: #fff; text-align: right; font: 500 16px var(--sans); color: var(--ink); }
   aside label { display: block; cursor: pointer; } aside label.add { display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: baseline; }
   aside input[type=checkbox] { accent-color: var(--ink); margin: 0; width: 16px; height: 16px; transform: translateY(2px); }
   aside select { width: 100%; min-height: 40px; margin-bottom: 12px; border: 0; border-bottom: 1px solid var(--ink); border-radius: 0; background: #fff; color: var(--ink); font: 500 16px var(--sans); }
   aside .main { width: 100%; margin: 16px 0 10px; }
 
-  #follow { position: sticky; bottom: 0; background: #fff; margin: 0 5vw; border-top: 1px solid var(--ink); border-bottom: 0; padding: 8px 0; }
+  /* Beside the request card, not over it. */
+  #follow { position: sticky; bottom: 0; background: #fff; margin: 0 5vw; width: min(960px, 90vw - var(--card) - var(--gap)); border-top: 1px solid var(--ink); border-bottom: 0; padding: 8px 0; }
   #follow:focus-within { border-top: 2px solid var(--blue); padding: 7px 0 8px; }
   #end { margin: 24px 5vw; }
   footer { padding: 12px 5vw 20px; font-size: 14px; color: var(--muted); }
   .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  @media (max-width: 1100px) { article { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 1360px) { :root { --card: 300px; --gap: 40px; } }
+  @media (max-width: 1100px) { article { grid-template-columns: minmax(0, 1fr); } #follow { width: auto; } }
   @media (max-width: 600px) { #home { padding-top: 12vh; } .raw { grid-template-columns: minmax(0, 1fr); } .wide { min-width: 680px; } .profile th { width: 96px; } }
-  @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }`;
+  @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+  html { scroll-padding-bottom: 80px; }`;
 
 /** A starting point for people who write their own. */
 const starter = {
@@ -221,12 +224,13 @@ const script = `
         const saved = await res?.json().catch(() => undefined);
         if (!res?.ok) { save.disabled = false; problem.textContent = (typeof saved?.error === "string" && res.status !== 500 && saved.error) || "We couldn't save the request. Please try again."; return; }
         const form0 = [...aside.childNodes];
-        aside.replaceChildren(make("p", {}, "We saved your request as ", make("strong", {}, saved.reference), "."),
+        aside.replaceChildren(make("p", {}, "We saved your request as ", make("strong", { style: "white-space: nowrap" }, saved.reference), "."),
           table("", ["Hospital", { t: "Patients", c: "num" }], given.filter((g) => count(g.siteId)).map((g) => make("tr", {}, ...cells("td", g.name, { t: n(count(g.siteId)), c: "num" })))),
           ...(chosen.length ? [table("", ["Add-ons"], chosen.map((a) => make("tr", {}, make("td", {}, a.name))))] : []),
           table("", undefined, [], ["Total", { t: saved.estimateUsd === null ? "Ask the hospital" : usd(saved.estimateUsd), c: "num" }]),
           make("p", { className: "small muted", style: "margin: 12px 0" }, "We haven't ordered or charged anything."),
           link("Change and save again", () => { aside.replaceChildren(...form0); sum(); }));
+        aside.scrollIntoView({ block: "nearest" });
         live.textContent = "Request saved as " + saved.reference;
       };
     };
@@ -265,7 +269,8 @@ const script = `
         if (!e.result.sites.length) note.textContent = "No hospital is connected yet.";
         else if (!input.query) note.textContent = "Writing the answer";
         if (e.breakdown) s.section.append(breakdown(e.breakdown));
-        s.section.append(make("details", {}, make("summary", {}, "Show query and responses"), raw(s.search.query, e.result)));
+        const summary = make("summary", {}, "Show query and responses");
+        s.section.append(make("details", { ontoggle: (event) => { summary.textContent = (event.target.open ? "Hide" : "Show") + " query and responses"; } }, summary, raw(s.search.query, e.result)));
       },
       answer({ html, next, turn }) {
         answer.innerHTML = html; // Built by the server, which escapes everything the model wrote.
@@ -329,6 +334,7 @@ export const page = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The Sample Company</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%2316161a' d='M0 0h32v32H0z'/%3E%3Ctext x='16' y='24' font-family='Times New Roman,serif' font-size='24' fill='%23fff' text-anchor='middle'%3ES%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=STIX+Two+Text:ital,wght@0,400;0,500;1,400&family=Libre+Franklin:wght@400;500;600&family=IBM+Plex+Mono&display=swap">
 <style>${css}</style>
 <header><a href="/">The Sample Company</a><a href="/console">Console</a></header>

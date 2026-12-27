@@ -28,7 +28,7 @@ export function createSearchApp({ model, limiter, visitor, requests, ...config }
   const app = new Hono();
   app.on("GET", ["/", "/search"], secureHeaders({
     contentSecurityPolicy: {
-      defaultSrc: ["'none'"], connectSrc: ["'self'"], scriptSrc: ["'unsafe-inline'"], baseUri: ["'none'"], frameAncestors: ["'none'"],
+      defaultSrc: ["'none'"], connectSrc: ["'self'"], scriptSrc: ["'unsafe-inline'"], imgSrc: ["data:"], baseUri: ["'none'"], frameAncestors: ["'none'"],
       styleSrc: ["'unsafe-inline'", "https://fonts.googleapis.com"], fontSrc: ["https://fonts.gstatic.com"],
     },
   }), (c) => c.html(page));
