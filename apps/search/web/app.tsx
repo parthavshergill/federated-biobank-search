@@ -41,7 +41,7 @@ export function App() {
   const [literature, setLiterature] = useState(true);
   const end = useRef<HTMLElement>(null);
   useEffect(() => { if (entries.length > 0) end.current?.lastElementChild?.scrollIntoView(); }, [entries.length]);
-  const ask = (text: string) => void talk.ask(text, literature);
+  const ask = (text: string) => talk.ask(text, literature);
   const last = entries.at(-1);
   const state = !last ? "" : last.error ?? (busy ? "Searching" : "Results ready");
 
@@ -54,12 +54,12 @@ export function App() {
           <AskForm id="ask" label="Your goal, or the specimens you need" button="Search" busy={busy} focus onAsk={ask} />
           <label className="switch"><input type="checkbox" checked={literature} onChange={(e) => setLiterature(e.target.checked)} />Read PubMed when I describe a goal</label>
           <ul>{EXAMPLES.map((text) => <li key={text}><button className="link" onClick={() => ask(text)}>{text}</button></li>)}</ul>
-          <details><summary>Write a query without AI</summary><QueryEditor query={STARTER} busy={busy} onRun={(query) => void talk.run(query)} /></details>
+          <details><summary>Write a query without AI</summary><QueryEditor query={STARTER} busy={busy} onRun={(query) => talk.run(query)} /></details>
         </section>
       )}
       <main ref={end}>
         {entries.map((entry, i) => (
-          <Result key={entry.key} entry={entry} entries={entries} first={i === 0} busy={busy} full={full} onAsk={ask} onChange={(query, text) => void talk.change(entry.key, query, text)} />
+          <Result key={entry.key} entry={entry} entries={entries} first={i === 0} busy={busy} full={full} onAsk={ask} onChange={(query, text) => talk.change(entry.key, query, text)} />
         ))}
       </main>
       <p className="hidden" role="status">{state}</p>

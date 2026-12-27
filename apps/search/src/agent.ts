@@ -1,5 +1,6 @@
 import { Query, summarize, tubesPerPatient, type Clock, type Concept, type QueryResult } from "@fbs/contracts";
 import type { Spec } from "@json-render/core";
+import { createUIMessageStream, tool, type InferUIMessageChunk, type ModelMessage, type UIMessage, type UIMessageChunk } from "ai";
 import { z } from "zod";
 import { problems, reason, render, shortName, type Search } from "./answer.ts";
 import { Finding, findEvidence } from "./evidence.ts";
@@ -7,7 +8,7 @@ import { paperUrl, type Literature } from "./literature.ts";
 import { breakdownTable, catalogue, fitting, offer, type BreakdownTable, type Catalogue, type SiteOffer } from "./offer.ts";
 import { digits, pieceList, saidAmount, toSpec, View, viewProblems } from "./view.ts";
 import type { HubClient } from "./hub-client.ts";
-import type { Model, ModelRequest } from "./model.ts";
+import { converse, Declined, type Model } from "./model.ts";
 import { BODY_SITES, describe, EVENTS, fields, SPECIMEN_TYPES, specimenName, unknownCodes, type Field } from "./vocabulary.ts";
 
 /** Hospitals answer within the hub's deadline, so this only guards against a hub that never finishes. */
@@ -48,19 +49,28 @@ export interface Row {
   offer?: SiteOffer;
 }
 
-/** What the page is sent, in order. The last event is an answer or an error. */
-export type SearchEvent =
-  /** Sent when the terms go out to PubMed, exactly as sent, and again with what was found. */
-  | { type: "literature"; state: "searching" | "failed"; terms: string[] }
-  | { type: "literature"; state: "done"; terms: string[]; papers: number; findings: Cited[]; unsettled: string }
-  /** How the model arranged the page. It comes before the counts, and a later one replaces it. */
-  | { type: "view"; spec: Spec }
-  | { type: "search"; number: number; id: string; query: Query; fields: Field[]; label: string; assumed: string[]; need: Need | null; perPatient: number | null; addOns: ReturnType<typeof fitting> }
-  /** Sent each time a hospital's state changes. */
-  | { type: "sites"; number: number; rows: Row[]; result: QueryResult; breakdown?: BreakdownTable }
-  /** `options` compares searches with each other, and `suggested` is the number of the one that fits the goal best. */
-  | { type: "answer"; html: string; options: { search: number; label: string; html: string }[]; suggested: number | null; next: string[]; turn: Turn }
-  | { type: "error"; message: string };
+/** What the literature step looked for, exactly as sent, and what it found. */
+export type Reading =
+  | { state: "searching" | "failed"; terms: string[] }
+  | { state: "done"; terms: string[]; papers: number; findings: Cited[]; unsettled: string };
+
+/** One query to the hospitals and what they have said so far. */
+export interface Asked {
+  search: { number: number; id: string; query: Query; fields: Field[]; label: string; assumed: string[]; need: Need | null; perPatient: number | null; addOns: ReturnType<typeof fitting> };
+  /** Missing until the first hospital has been heard from. */
+  sites?: { rows: Row[]; result: QueryResult; breakdown?: BreakdownTable };
+}
+
+/** `options` compares searches with each other, and `suggested` is the number of the one that fits the goal best. */
+export interface Answer { html: string; options: { search: number; label: string; html: string }[]; suggested: number | null; next: string[]; turn: Turn }
+
+/** What the page is sent: thoughts and tool calls as they happen, then an answer or an error. */
+export type SearchMessage = UIMessage<
+  { literature?: boolean; query?: Query; change?: { of: string; text: string } },
+  { answer: Answer; error: string },
+  { find_literature: { input: unknown; output: Reading }; show_page: { input: unknown; output: { spec: Spec } }; search_hospitals: { input: unknown; output: Asked } }
+>;
+type Chunk = InferUIMessageChunk<SearchMessage>;
 
 const SearchCall = z.strictObject({
   query: Query,
@@ -190,14 +200,6 @@ ${Object.entries(terms).flatMap(([siteId, list]) => list.flatMap(({ specimenType
 ${addOns.map(({ siteId, ...rest }) =>
     JSON.stringify({ reference: `[[addon.${siteId ?? "platform"}.${rest.id}]]`, ...rest })).join("\n") || "None."}`;
 
-const tool = (name: string, description: string, input: z.ZodType) => ({ name, description, input_schema: z.toJSONSchema(input, { target: "draft-7" }) as { type: "object" } });
-const SEARCH = tool("search_hospitals", "Send one query to every hospital and wait for their counts.", SearchCall);
-const SHOW = tool("show_page", "Lay out the page for this question. Call it in the same reply as the hospital queries.", View);
-/** Takes no input, so nothing the model has seen of the hospitals can reach the literature search. */
-const LITERATURE = tool("find_literature", "Read PubMed for evidence on the researcher's goal. Call it before any hospital query.", z.strictObject({}));
-
-const FORMAT = { type: "json_schema" as const, schema: z.toJSONSchema(Closing, { target: "draft-7" }) as Record<string, unknown> };
-
 const findingsForModel = (findings: Cited[]) =>
   findings.map(({ number, claim, quote, name, paper }) => JSON.stringify({ reference: `[[paper.${number}]]`, claim, quote, source: `${name}, ${paper.journal}` })).join("\n");
 
@@ -214,21 +216,69 @@ export interface SearchConfig {
 
 const cited = (finding: Finding, i: number): Cited => ({ ...finding, number: i + 1, name: shortName(finding), url: paperUrl(finding.paper.pmid) });
 
+/** Runs a turn until it ends or the visitor leaves. The page gets one line about anything that goes wrong. */
+function stream(turn: (signal: AbortSignal) => AsyncIterable<Chunk>): ReadableStream<Chunk> {
+  const gone = new AbortController();
+  const chunks = createUIMessageStream<SearchMessage>({
+    async execute({ writer }) {
+      try {
+        for await (const chunk of turn(gone.signal)) writer.write(chunk);
+      } catch (error) {
+        if (gone.signal.aborted) return;
+        const known = error instanceof Declined ? "The assistant can't help with that question." : error instanceof Lost ? LOST : undefined;
+        if (!known) console.error("search failed", error);
+        writer.write({ type: "data-error", data: known ?? "The search did not finish. Please try again." });
+      }
+    },
+  }).getReader();
+  return new ReadableStream({
+    async pull(out) {
+      const { done, value } = await chunks.read();
+      if (done) out.close(); else out.enqueue(value);
+    },
+    cancel: () => gone.abort(),
+  });
+}
+
+/**
+ * Passes on thoughts and tool results. The model's own text and tool inputs stay here,
+ * because the page may show them only once they are checked. Thoughts go out sentence by
+ * sentence, without those that name a figure the model could have made up.
+ */
+async function* shown<T>(chunks: AsyncGenerator<UIMessageChunk, T>, safe: (sentence: string) => boolean): AsyncGenerator<Chunk, T> {
+  let rest = "";
+  for (;;) {
+    const { done, value: chunk } = await chunks.next();
+    if (done) return chunk;
+    switch (chunk.type) {
+      case "reasoning-start": rest = ""; yield chunk; break;
+      case "reasoning-delta": case "reasoning-end": {
+        const sentences = (rest + (chunk.type === "reasoning-delta" ? chunk.delta : "")).split(/(?<=[.!?:]\s+|\n)(?=\S)/);
+        rest = chunk.type === "reasoning-delta" ? sentences.pop()! : "";
+        const delta = sentences.filter(safe).join("");
+        if (delta) yield { type: "reasoning-delta", id: chunk.id, delta };
+        if (chunk.type === "reasoning-end") yield chunk;
+        break;
+      }
+      case "tool-input-available": yield { ...chunk, input: null }; break;
+      case "tool-output-available": case "tool-output-error": yield chunk; break;
+    }
+  }
+}
+
 /** Answers one question, given the conversation so far. Reads the literature only if `read` is on. */
-export async function* search({ hub, model, literature, clock }: SearchConfig, history: Turn[], question: string, read: boolean, signal: AbortSignal): AsyncGenerator<SearchEvent> {
-  const searches: Search[] = [], labels = new Map<number, string>(), messages: ModelRequest["messages"] = [];
+export const search = (config: SearchConfig, history: Turn[], question: string, read: boolean) =>
+  stream((signal) => answer(config, history, question, read, signal));
+
+async function* answer({ hub, model, literature, clock }: SearchConfig, history: Turn[], question: string, read: boolean, signal: AbortSignal): AsyncGenerator<Chunk> {
+  const searches: Search[] = [], labels = new Map<number, string>(), messages: ModelMessage[] = [];
   const offers = catalogue(...await Promise.all([hub.addOns(), hub.sites()]));
-  const system = SYSTEM + published(offers), tools = [...(read ? [LITERATURE] : []), SHOW, SEARCH];
   const findings: Finding[] = [];
   let context = "";
   for (const turn of history) {
     messages.push({ role: "user", content: context + turn.question }, { role: "assistant", content: JSON.stringify({ answer: turn.answer, options: [], suggested: null, next: [] }) });
-    const results = await Promise.all(turn.searches.map(({ id }) => hub.result(id)));
     const from = searches.length, read = findings.length;
-    for (const [i, result] of results.entries()) {
-      if (!result) return yield { type: "error", message: LOST };
-      searches.push({ ...turn.searches[i]!, result });
-    }
+    searches.push(...await recall(hub, turn));
     findings.push(...turn.findings);
     context = [
       ...(turn.findings.length ? [`<findings>${findingsForModel(findings.map(cited).slice(read))}</findings>\n`] : []),
@@ -243,140 +293,147 @@ export async function* search({ hub, model, literature, clock }: SearchConfig, h
   const userText = [...asked, ...asked.map(digits)].join("\n");
   let view: View | null = null, looked = false;
 
-  for (let turn = 0; turn < MAX_TURNS; turn++) {
-    const reply = await model({ system, tools, messages, format: FORMAT }, signal);
-    if (reply.stop_reason === "refusal") return yield { type: "error", message: "The assistant can't help with that question." };
-    if (reply.stop_reason !== "tool_use" && reply.stop_reason !== "end_turn") throw new Error(`the model stopped early: ${reply.stop_reason}`);
-    messages.push({ role: "assistant", content: reply.content });
+  /** Queries that may go to the hospitals, by the id of their tool call, with the number each will get. */
+  const planned = new Map<string, { number: number; call: z.infer<typeof SearchCall> }>(), refused = new Map<string, string>();
+  const plan = (id: string, call: z.infer<typeof SearchCall>) => {
+    const { need, query, label } = call, unknown = unknownCodes(query);
+    if (need && !asked.some((text) => saidAmount(text, need.count))) return refused.set(id, `The researcher never said they need ${need.count}. Set "need" to null.`);
+    if (unknown.length > 0) return refused.set(id, `${unknown.join(". ")}.`);
+    if (planned.size >= MAX_SEARCHES) return refused.set(id, "No more searches for this question. Answer with what you have.");
+    const number = earlier.searches + planned.size + 1;
+    planned.set(id, { number, call });
+    labels.set(number, label);
+  };
 
-    if (reply.stop_reason === "end_turn") {
-      const closing = parseClosing(reply.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(""));
-      const wrong = closing
-        ? [
-          ...problems([closing.answer, ...closing.options.map((o) => o.tradeoff)].join("\n\n"), searches, userText, offers, findings),
-          // The researcher sends these on as their own words, which the literature step can see. A count must not get in.
-          ...problems(closing.next.join("\n"), searches, `${userText}\n${LIMITS}`, offers, findings).map((p) => `In "next": ${p}`),
-          ...closing.options.filter((o) => !labels.has(o.search)).map((o) => `Search ${o.search} in "options" is not one of this question's searches.`),
-        ]
-        : ['Your last message must be JSON with "answer", "options", "suggested" and "next".'];
-      if (closing && wrong.length === 0) {
-        const { answer, suggested } = closing, options = closing.options.length > 1 ? closing.options : [];
-        return yield {
-          type: "answer", html: render(answer, searches, offers, findings), next: closing.next.filter((n) => n.trim()).slice(0, MAX_NEXT),
-          options: options.map((o) => ({ search: o.search, label: labels.get(o.search)!, html: render(o.tradeoff, searches, offers, findings) })),
-          suggested: options.some((o) => o.search === suggested) ? suggested : null,
-          turn: { question, answer, searches: searches.slice(earlier.searches).map(({ id, query }) => ({ id, query })), findings: findings.slice(earlier.findings), view },
-        };
-      }
-      messages.push({ role: "user", content: `The page can't show this answer. Write it again in full with these fixed, and don't mention the correction:\n${wrong.join("\n")}` });
-      continue;
-    }
-
-    const calls = reply.content.filter((b) => b.type === "tool_use");
-    const results = new Map<string, { content: string; is_error?: boolean }>();
-    const refuse = (id: string, content: string) => results.set(id, { content, is_error: true });
-
-    for (const { id } of calls.filter((c) => c.name === LITERATURE.name)) {
-      if (!read) { refuse(id, "The researcher has turned this off."); continue; }
-      if (looked) { refuse(id, "You have already read the literature for this question."); continue; }
+  const find_literature = tool({
+    description: "Read PubMed for evidence on the researcher's goal. Call it before any hospital query.",
+    /** Takes no input, so nothing the model has seen of the hospitals can reach the literature search. */
+    inputSchema: z.object({}),
+    async *execute(): AsyncGenerator<Reading> {
+      if (looked) throw new Error("You have already read the literature for this question.");
       looked = true;
       let terms: string[] = [];
       try {
         // Only the researcher's own words go in.
         const steps = findEvidence({ model, literature }, asked, signal);
         let step = await steps.next();
-        for (; !step.done; step = await steps.next()) yield { type: "literature", state: "searching", terms: terms = step.value };
+        for (; !step.done; step = await steps.next()) yield { state: "searching", terms: terms = step.value };
         const { findings: found, ...rest } = step.value, from = findings.length;
         findings.push(...found);
-        const fresh = findings.map(cited).slice(from);
-        yield { type: "literature", state: "done", ...rest, findings: fresh };
-        results.set(id, { content: [findingsForModel(fresh) || "No paper gave a finding worth citing.", rest.unsettled && `Unsettled: ${rest.unsettled}`].filter(Boolean).join("\n") });
+        yield { state: "done", ...rest, findings: findings.map(cited).slice(from) };
       } catch (error) {
         signal.throwIfAborted();
         console.error("the literature step failed", error);
-        yield { type: "literature", state: "failed", terms };
-        refuse(id, "The literature search isn't working. Go on without it, and cite nothing.");
+        yield { state: "failed", terms };
       }
-    }
+    },
+    toModelOutput: ({ output }) => ({
+      type: "text",
+      value: output.state === "done"
+        ? [findingsForModel(output.findings) || "No paper gave a finding worth citing.", output.unsettled && `Unsettled: ${output.unsettled}`].filter(Boolean).join("\n")
+        : "The literature search isn't working. Go on without it, and cite nothing.",
+    }),
+  });
 
-    const queries: { id: string; call: z.infer<typeof SearchCall> }[] = [];
-    for (const { id, input } of calls.filter((c) => c.name === SEARCH.name)) {
-      const parsed = SearchCall.safeParse(input);
-      if (!parsed.success) { refuse(id, z.prettifyError(parsed.error)); continue; }
-      const { need } = parsed.data;
-      if (need && !asked.some((text) => saidAmount(text, need.count))) { refuse(id, `The researcher never said they need ${need.count}. Set "need" to null.`); continue; }
-      const unknown = unknownCodes(parsed.data.query);
-      if (unknown.length > 0) { refuse(id, `${unknown.join(". ")}.`); continue; }
-      if (searches.length - earlier.searches + queries.length >= MAX_SEARCHES) { refuse(id, "No more searches for this question. Answer with what you have."); continue; }
-      queries.push({ id, call: parsed.data });
-    }
+  const show_page = tool({
+    description: "Lay out the page for this question. Call it in the same reply as the hospital queries.",
+    inputSchema: View,
+    execute(input, { toolCallId }) {
+      const queries = [...searches.slice(0, earlier.searches).map((s) => s.query), ...[...planned.values()].map((p) => p.call.query)];
+      const words = [userText, ...queries.map((q) => describe(q))].join("\n");
+      const wrong = viewProblems(input, { queries, findings: findings.length, asked, text: (text) => problems(text, searches, words, offers, findings) });
+      if (wrong.length > 0) throw new Error(`The page can't be shown. Send it again with these fixed, and don't repeat queries that were answered${refused.has(toolCallId) ? ". A search sent with it was refused too, so fix that first" : ""}:\n${wrong.join("\n")}`);
+      view = input;
+      return { spec: toSpec({ pieces: input.pieces.map((p) => (p.type === "Text" ? { ...p, props: { text: render(p.props.text, searches, offers, findings) } } : p)) }) };
+    },
+    toModelOutput: () => ({ type: "text", value: "Shown." }),
+  });
 
-    for (const { id, input } of calls.filter((c) => c.name === SHOW.name)) {
-      const parsed = View.safeParse(input);
-      if (!parsed.success) { refuse(id, z.prettifyError(parsed.error)); continue; }
-      const sent = queries.map((q) => q.call.query), words = [userText, ...sent.map((q) => describe(q))].join("\n");
-      const wrong = viewProblems(parsed.data, {
-        queries: [...searches.map((s) => s.query), ...sent], findings: findings.length, asked,
-        text: (text) => problems(text, searches, words, offers, findings),
-      });
-      if (wrong.length > 0) { refuse(id, `The page can't be shown. Send it again with these fixed, and don't repeat queries that were answered${queries.length < calls.filter((c) => c.name === SEARCH.name).length ? ". A search sent with it was refused too, so fix that first" : ""}:\n${wrong.join("\n")}`); continue; }
-      view = parsed.data;
-      yield { type: "view", spec: toSpec({ pieces: view.pieces.map((p) => (p.type === "Text" ? { ...p, props: { text: render(p.props.text, searches, offers, findings) } } : p)) }) };
-      results.set(id, { content: "Shown." });
-    }
+  const search_hospitals = tool({
+    description: "Send one query to every hospital and wait for their counts.",
+    inputSchema: SearchCall,
+    async *execute(_, { toolCallId }): AsyncGenerator<Asked> {
+      const { number, call } = planned.get(toolCallId) ?? {};
+      if (!number || !call) throw new Error(refused.get(toolCallId));
+      yield* ask({ hub, clock }, offers, searches, number, call, signal);
+    },
+    toModelOutput: ({ output }) => ({ type: "text", value: forModel(output.search.number, searches[output.search.number - 1]!) }),
+  });
 
-    const from = searches.length;
-    for (const [i, { call }] of queries.entries()) labels.set(from + i + 1, call.label);
-    if (queries.length > 0) yield* ask({ hub, clock }, offers, searches, queries.map((q) => q.call), signal);
-    for (const [i, { id }] of queries.entries()) results.set(id, { content: forModel(from + i + 1, searches[from + i]!) });
-    messages.push({ role: "user", content: calls.map(({ id }) => ({ type: "tool_result" as const, tool_use_id: id, ...(results.get(id) ?? { content: "There is no such tool.", is_error: true }) })) });
-  }
-  yield { type: "error", message: "The answer could not be checked against the hospitals' figures, so it is not shown. Please try asking in another way." };
+  const talk = converse({
+    model, instructions: SYSTEM + published(offers), tools: { ...(read && { find_literature }), show_page, search_hospitals }, messages, last: Closing, maxTurns: MAX_TURNS, signal,
+    // All of a reply's queries get their numbers before any tool runs, because show_page refers to them.
+    onReply({ content }) {
+      const calls = content.flatMap((c) => (c.type === "tool-call" && !c.invalid ? [c] : [])), before = refused.size;
+      for (const c of calls) if (c.toolName === "search_hospitals") plan(c.toolCallId, c.input as z.infer<typeof SearchCall>);
+      if (refused.size > before) for (const c of calls) if (c.toolName === "show_page") refused.set(c.toolCallId, "");
+    },
+    check(text) {
+      const closing = parseClosing(text);
+      if (!closing) return { wrong: 'Your last message must be JSON with "answer", "options", "suggested" and "next".' };
+      const wrong = [
+        ...problems([closing.answer, ...closing.options.map((o) => o.tradeoff)].join("\n\n"), searches, userText, offers, findings),
+        // The researcher sends these on as their own words, which the literature step can see. A count must not get in.
+        ...problems(closing.next.join("\n"), searches, `${userText}\n${LIMITS}`, offers, findings).map((p) => `In "next": ${p}`),
+        ...closing.options.filter((o) => !labels.has(o.search)).map((o) => `Search ${o.search} in "options" is not one of this question's searches.`),
+      ];
+      return wrong.length === 0 ? { value: closing } : { wrong: `The page can't show this answer. Write it again in full with these fixed, and don't mention the correction:\n${wrong.join("\n")}` };
+    },
+  });
+  // No hospital reports a count below ten, so a lone digit can't be one.
+  const closing = yield* shown(talk, (text) => !text.includes("[[") && problems(text.replace(/(?<![\d.,])\d(?![\d.,]*\d)/g, " "), searches, userText, offers, findings).length === 0);
+  if (!closing) return yield { type: "data-error", data: "The answer could not be checked against the hospitals' figures, so it is not shown. Please try asking in another way." };
+
+  const { answer, suggested } = closing, options = closing.options.length > 1 ? closing.options : [];
+  yield {
+    type: "data-answer",
+    data: {
+      html: render(answer, searches, offers, findings), next: closing.next.filter((n) => n.trim()).slice(0, MAX_NEXT),
+      options: options.map((o) => ({ search: o.search, label: labels.get(o.search)!, html: render(o.tradeoff, searches, offers, findings) })),
+      suggested: options.some((o) => o.search === suggested) ? suggested : null,
+      turn: { question, answer, searches: searches.slice(earlier.searches).map(({ id, query }) => ({ id, query })), findings: findings.slice(earlier.findings), view },
+    },
+  };
 }
+
+class Lost extends Error {}
+
+/** An earlier turn's searches, with their results read from the hub again. */
+const recall = (hub: HubClient, { searches }: Turn): Promise<Search[]> => Promise.all(searches.map(async ({ id, query }) => {
+  const result = await hub.result(id);
+  if (!result) throw new Lost();
+  return { id, query, result };
+}));
 
 /** Runs a query as it is, with no language model. The page can still ask about the result afterwards. */
-export async function* run({ hub, clock }: Pick<SearchConfig, "hub" | "clock">, history: Turn[], query: Query, signal: AbortSignal): AsyncGenerator<SearchEvent> {
-  const searches: Search[] = [];
-  for (const { id, query } of history.flatMap((t) => t.searches)) {
-    const result = await hub.result(id);
-    if (!result) return yield { type: "error", message: LOST };
-    searches.push({ id, query, result });
-  }
+export const run = ({ hub, clock }: Pick<SearchConfig, "hub" | "clock">, history: Turn[], query: Query) => stream(async function* (signal) {
+  const searches = (await Promise.all(history.map((turn) => recall(hub, turn)))).flat(), number = searches.length + 1;
   const offers = catalogue(...await Promise.all([hub.addOns(), hub.sites()]));
-  yield* ask({ hub, clock }, offers, searches, [{ query, label: "", assumed: [], need: null }], signal);
-  yield { type: "answer", html: "", options: [], suggested: null, next: [], turn: { findings: [], view: null, question: "I changed the query myself and ran it.", answer: "The page shows the new counts.", searches: [{ id: searches.at(-1)!.id, query }] } };
-}
+  yield { type: "tool-input-available", toolCallId: "direct", toolName: "search_hospitals", input: null };
+  for await (const output of ask({ hub, clock }, offers, searches, number, { query, label: "", assumed: [], need: null }, signal)) yield { type: "tool-output-available", toolCallId: "direct", output };
+  yield { type: "data-answer", data: { html: "", options: [], suggested: null, next: [], turn: { findings: [], view: null, question: "I changed the query myself and ran it.", answer: "The page shows the new counts.", searches: [{ id: searches.at(-1)!.id, query }] } } };
+});
 
-/** Puts queries to the hospitals all at once, telling the page as they answer. Adds each to `searches`. */
-async function* ask({ hub, clock }: Pick<SearchConfig, "hub" | "clock">, { addOns, terms }: Catalogue, searches: Search[], calls: z.infer<typeof SearchCall>[], signal: AbortSignal): AsyncGenerator<SearchEvent> {
-  const from = searches.length;
-  const ids = await Promise.all(calls.map(({ query }) => hub.ask(query)));
-  for (const [i, { query, ...rest }] of calls.entries()) {
-    const id = ids[i]!;
-    searches.push({ id, query, result: summarize(id, []) });
-    yield { type: "search", number: from + i + 1, id, query, fields: fields(query), perPatient: tubesPerPatient(query.specimenGroups), addOns: fitting(query, addOns), ...rest };
-  }
+/** Puts one query to the hospitals, and tells the page each time one of them answers. Its place in `searches` is `number` - 1. */
+async function* ask({ hub, clock }: Pick<SearchConfig, "hub" | "clock">, { addOns, terms }: Catalogue, searches: Search[], number: number, { query, ...rest }: z.infer<typeof SearchCall>, signal: AbortSignal): AsyncGenerator<Asked> {
+  const asked: Search = searches[number - 1] = { id: "", query, result: summarize("", []) };
+  const id = asked.id = await hub.ask(query);
+  const search = { number, id, query, fields: fields(query), perPatient: tubesPerPatient(query.specimenGroups), addOns: fitting(query, addOns), ...rest };
+  yield { search };
   const until = clock.now().getTime() + WAIT_MS;
-  const open = new Map(calls.map((_, i) => [from + i + 1, ""]));
-  for (;;) {
+  for (let seen = ""; ;) {
     signal.throwIfAborted();
-    await Promise.all([...open.keys()].map(async (number) => {
-      const search = searches[number - 1]!, result = await hub.result(search.id);
-      if (!result) throw new Error("the hub lost a question");
-      search.result = result;
-    }));
-    for (const [number, seen] of open) {
-      const { query, result } = searches[number - 1]!, now = result.sites.map((s) => s.status).join();
-      if (now !== seen || result.complete) {
-        yield {
-          type: "sites", number, result, breakdown: breakdownTable(query, result.sites),
-          rows: result.sites.map((s) => ({ siteId: s.siteId, reason: reason(s), offer: s.status === "answered" ? offer(query, terms[s.siteId]) : undefined })),
-        };
-      }
-      if (result.complete) open.delete(number); else open.set(number, now);
+    const result = await hub.result(id);
+    if (!result) throw new Error("the hub lost a question");
+    asked.result = result;
+    const now = result.sites.map((s) => s.status).join();
+    if (now !== seen || result.complete) {
+      const rows = result.sites.map((s) => ({ siteId: s.siteId, reason: reason(s), offer: s.status === "answered" ? offer(query, terms[s.siteId]) : undefined }));
+      yield { search, sites: { result, rows, breakdown: breakdownTable(query, result.sites) } };
     }
-    if (open.size === 0) return;
+    if (result.complete) return;
     if (clock.now().getTime() > until) throw new Error("the hub never finished a question");
+    seen = now;
     await clock.sleep(POLL_MS, signal);
   }
 }

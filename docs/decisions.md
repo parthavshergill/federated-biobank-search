@@ -263,6 +263,16 @@ and keeps the terms as short keywords. Claude's own web search cites whole web p
 lets the model lay out the screen would be larger than the page and give up the fixed, checked results.
 Nor is the answer streamed word by word, because every figure in it is checked first.
 
+**The AI SDK runs the agent.** It calls the model, runs the tools, repeats, and streams each step to the page, inside the
+Worker and straight to Claude's API. Anthropic's hosted sessions keep the conversation until it is deleted, which rules out zero
+retention, and so does the message thread that its own tool runner uses by default. Codex speaks only to models with OpenAI's
+Responses API. Pi Durable resumes a run after a crash, which a turn of under a minute doesn't need, and it would
+store every conversation.
+
+**Thoughts are shown, but not the figures in them.** The page shows the model's summary of its thinking and each tool call as
+they happen, then folds them away when the checked answer arrives. A thought is the model's own words, so any sentence
+that names a figure the researcher, a query or a paper didn't is left out. The model's raw text and tool inputs never reach the page.
+
 **Trade-offs come from separate queries.** The model asks for the bare design and again with one limit added, all at
 once, so the page can show what each limit costs. Edits by the researcher join the same table.
 

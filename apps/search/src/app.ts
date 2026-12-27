@@ -1,9 +1,9 @@
 import { Query } from "@fbs/contracts";
+import { createUIMessageStreamResponse } from "ai";
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
-import { stream } from "hono/streaming";
 import { z } from "zod";
-import { run, search, Turn, type SearchConfig, type SearchEvent } from "./agent.ts";
+import { run, search, Turn, type SearchConfig } from "./agent.ts";
 import type { Limiter } from "./limiter.ts";
 import { NewRequest, saveRequest, type RequestStore } from "./requests.ts";
 
@@ -28,7 +28,7 @@ export interface SearchAppConfig extends Omit<SearchConfig, "model"> {
   visitor(request: Request): string;
 }
 
-/** The search page and its one endpoint, which streams a SearchEvent per line. */
+/** The search page and its one endpoint, which streams a turn as the AI SDK's page library reads it. */
 export function createSearchApp({ model, limiter, visitor, requests, assets, ...config }: SearchAppConfig): Hono {
   const app = new Hono();
   app.on("GET", ["/", "/search", "/assets/*"], secureHeaders({
@@ -50,32 +50,13 @@ export function createSearchApp({ model, limiter, visitor, requests, assets, ...
     if (ask.error?.issues.some((i) => i.path[0] === "history")) return c.json({ error: "This conversation is out of date. Please reload the page to start a new search." }, 400);
     if (!ask.success) return c.json({ error: z.prettifyError(ask.error) }, 400);
     const { data } = ask;
-    let events: (signal: AbortSignal) => AsyncIterable<SearchEvent>;
-    if ("query" in data) {
-      // Costs nothing beyond what the hub's own public endpoint allows, so the limits below don't apply.
-      events = (signal) => run(config, data.history, data.query, signal);
-    } else {
-      if (!model) return c.json({ error: "Search is not switched on yet." }, 503);
-      const allowed = await limiter.take(visitor(c.req.raw));
-      if (allowed === "slow-down") return c.json({ error: "Too many questions at once. Please wait a minute." }, 429);
-      if (allowed === "day-full") return c.json({ error: "Today's limit for searches is used up. It resets at midnight UTC." }, 429);
-      events = (signal) => search({ ...config, model }, data.history, data.question, data.literature, signal);
-    }
-
-    c.header("content-type", "application/x-ndjson");
-    c.header("cache-control", "no-store");
-    return stream(c, async (out) => {
-      const gone = new AbortController();
-      out.onAbort(() => gone.abort());
-      const send = (event: SearchEvent) => out.write(`${JSON.stringify(event)}\n`);
-      try {
-        for await (const event of events(gone.signal)) await send(event);
-      } catch (error) {
-        if (gone.signal.aborted) return;
-        console.error("search failed", error);
-        await send({ type: "error", message: "The search did not finish. Please try again." });
-      }
-    });
+    // Costs nothing beyond what the hub's own public endpoint allows, so the limits below don't apply.
+    if ("query" in data) return createUIMessageStreamResponse({ stream: run(config, data.history, data.query) });
+    if (!model) return c.json({ error: "Search is not switched on yet." }, 503);
+    const allowed = await limiter.take(visitor(c.req.raw));
+    if (allowed === "slow-down") return c.json({ error: "Too many questions at once. Please wait a minute." }, 429);
+    if (allowed === "day-full") return c.json({ error: "Today's limit for searches is used up. It resets at midnight UTC." }, 429);
+    return createUIMessageStreamResponse({ stream: search({ ...config, model }, data.history, data.question, data.literature) });
   });
 
   app.post("/api/requests", async (c) => {
