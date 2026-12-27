@@ -27,15 +27,15 @@ const done: Search = { id, query, result: summarize(id, sites) };
 test("figures and citations come from the result, and the model's own markup is text", () => {
   const html = render(
     "[[1.north.patients]] at [[1.north.name]], [[1.south.patients]] at South. <img src=x onerror=alert(1)> [click](javascript:alert(1))", [done]);
-  assert.match(html, /<p><a class="cite" href="#s1-north">1,770<sup>1<\/sup><\/a> at North &#60;b&#62;General/);
+  assert.match(html, /<p><a class="cite" href="#s1-north">≈1,770<sup>1<\/sup><\/a> at North &#60;b&#62;General/);
   assert.match(html, /href="#s1-south">too few to show<sup>2<\/sup>/);
   // Rows are numbered on through the conversation.
   assert.match(render("[[2.south.patients]]", [done, done]), /href="#s2-south">too few to show<sup>4<\/sup>/);
   // One hospital's count needs no "up to", because nobody can be in two.
-  assert.match(render("[[1.total.patients]]", [done]), /<a class="cite" href="#s1-total">1,770<\/a>/);
+  assert.match(render("[[1.total.patients]]", [done]), /<a class="cite" href="#s1-total">≈1,770<\/a>/);
   const both: Search = { ...done, result: summarize(id, [sites[0]!, { ...sites[0]!, siteId: "south" }]) };
-  assert.match(render("There are up to [[1.total.patients]].", [both]), /are <a[^>]*>up to 3,540/);
-  assert.match(render("Now: [[1.total.available]]", [done]), /at least 0</);
+  assert.match(render("There are up to [[1.total.patients]].", [both]), /are <a[^>]*>up to ≈3,540/);
+  assert.match(render("Now: [[1.total.available]]", [done]), /at least ≈0</);
   assert.doesNotMatch(html, /<img|<b>|javascript:/);
 });
 
@@ -200,7 +200,7 @@ test("a question becomes a query, then a cited answer, and a follow-up can use i
   assert.deepEqual(answer.next, ["Only plasma"]);
 
   const second = await events("And now?", [answer.turn]);
-  assert.match((second[0] as { html: string }).html, /href="#s1-north">1,770/);
+  assert.match((second[0] as { html: string }).html, /href="#s1-north">≈1,770/);
   assert.match(JSON.stringify(seen.at(-1)), /<result>.*1770/);
 });
 

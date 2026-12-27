@@ -100,7 +100,7 @@ const script = `
   const $ = (id) => document.getElementById(id);
   const main = document.querySelector("main"), live = $("live"), follow = $("follow"), history = [];
   const MAX_TURNS = 10;
-  const n = (x) => x.toLocaleString("en-US"), usd = (x) => "$" + n(x), capital = (text) => text.slice(0, 1).toUpperCase() + text.slice(1);
+  const n = (x) => x.toLocaleString("en-US"), about = (x) => "≈" + n(x), usd = (x) => "$" + n(x), capital = (text) => text.slice(0, 1).toUpperCase() + text.slice(1);
   let busy = false;
 
   /** make("td", { className: "num" }, "text", node, ...). Text is always set as text, never as HTML. */
@@ -116,9 +116,9 @@ const script = `
   const pretty = (value) => JSON.stringify(value, null, 2)
     .replace(/\\{\\s+("\\w+": [^\\s{\\[,]+),\\s+("\\w+": (?:"[^"]*"|[^\\s{\\[,]+))\\s+\\}/g, "{ $1, $2 }").replace(/\\[\\s+(\\{[^{}]*\\})\\s+\\]/g, "[$1]");
 
-  function profile({ profile, assumed }) {
+  function profile({ profile, assumed, latest }) {
     const row = (label, { text, without }) => make("tr", {}, make("th", { scope: "row" }, label), make("td", {}, text),
-      make("td", {}, without && make("button", { type: "button", className: "link", ariaLabel: "Remove: " + text, onclick: () => ask({ query: without }, "Removed: " + text) }, "Remove")));
+      make("td", {}, without && make("button", { type: "button", className: "link", ariaLabel: "Remove: " + text, onclick: () => ask({ query: without }, "Removed: " + text, undefined, latest()) }, "Remove")));
     const rows = (label, list) => list.map((c, i) => row(i ? "" : label, c));
     return table("profile", undefined, [
       ...rows("Patients", profile.patients.length ? profile.patients : [{ text: "Anyone" }]),
@@ -127,23 +127,28 @@ const script = `
     ]);
   }
 
-  function hospitals(number, { result, rows }) {
+  function hospitals(number, { result, rows }, before) {
     const waiting = (s) => s.status === "waiting" || s.status === "retrying";
+    const was = ({ siteId }) => {
+      const old = before?.sites.find((s) => s.siteId === siteId);
+      return old?.status === "answered" && make("div", { className: "muted small" }, "was " + about(old.patients));
+    };
     const body = result.sites.map((s, i) => {
       const { number: row, reason, offer } = rows[i];
       const tr = make("tr", { id: "s" + number + "-" + s.siteId }, make("td", {}, row + ". " + s.name));
       if (s.status !== "answered") tr.append(...cells("td", { t: waiting(s) ? "Searching" : reason, c: waiting(s) ? "run" : s.status === "failed" || s.status === "no-reply" ? "failed" : "muted", span: 6 }));
-      else tr.append(...cells("td", { t: n(s.patients), c: "num" }, { t: n(s.specimens), c: "num" }, { t: s.availableSpecimens === null ? "Too few" : n(s.availableSpecimens), c: "num" },
+      else tr.append(make("td", { className: "num" }, about(s.patients), was(s)), ...cells("td", { t: about(s.specimens), c: "num" }, { t: s.availableSpecimens === null ? "Too few" : about(s.availableSpecimens), c: "num" },
         ...(offer ? [{ t: [...new Set(offer.prices.map((p) => usd(p.priceUsd) + (p.per === "patient" ? " per patient" : "")))].join(", "), c: "num" }, { t: offer.turnaroundDays + " days", c: "num" },
           offer.permittedUses.length === 3 ? "Any kind" : capital(offer.permittedUses.map((u) => u.replace("-research", "")).join(", ")) || "Ask the hospital"] : [{ t: "Ask the hospital", c: "muted", span: 3 }])));
       return tr;
     });
     const { total } = result, open = result.sites.flatMap((s) => s.status === "answered" ? [s.availableSpecimens] : []);
-    const foot = total.sitesCounted > 1 && result.complete && ["Total", { t: "up to " + n(total.patientsUpTo), c: "num" }, { t: n(total.specimens), c: "num" },
-      { t: (open.includes(null) ? "at least " : "") + n(open.reduce((a, b) => a + (b ?? 0), 0)), c: "num" }, { t: "", span: 3 }];
+    const foot = total.sitesCounted > 1 && result.complete && ["Total", { t: "up to " + about(total.patientsUpTo), c: "num" }, { t: about(total.specimens), c: "num" },
+      { t: (open.includes(null) ? "at least " : "") + about(open.reduce((a, b) => a + (b ?? 0), 0)), c: "num" }, { t: "", span: 3 }];
     const el = table("wide", ["Hospital", { t: "Patients", c: "num" }, { t: "Specimens", c: "num" }, { t: "Available now", c: "num" }, { t: "Price each", c: "num" }, { t: "Ships in", c: "num" }, "Allows research"], body, foot);
     if (foot) el.tFoot.rows[0].id = "s" + number + "-total";
-    return make("div", { className: "scroll" }, el);
+    return [make("div", { className: "scroll" }, el), total.sitesCounted > 0 && make("p", { className: "small muted", style: "margin: 8px 0 0" },
+      "≈ Hospitals add a little random noise to each count, then round it to the nearest 10." + (before ? " A change of 10 patients may be noise alone." : ""))].filter(Boolean);
   }
 
   function breakdown({ title, sites, groups, hidden }) {
@@ -151,7 +156,7 @@ const script = `
     const rows = groups.map((g) => make("tr", {}, make("td", {}, g.name), ...g.patients.map((p) => {
       if (p === null) return make("td", { className: "muted" }, "Too few");
       const bar = make("i"); bar.style.width = Math.max(1, p / most * 90) + "px";
-      return make("td", {}, bar, n(p));
+      return make("td", {}, bar, about(p));
     })));
     const others = hidden > 0 && make("tr", {}, ...cells("td", { t: (groups.length ? hidden + " other " + (hidden === 1 ? "group has" : "groups have") : "Every group has") + " too few patients to show", c: "muted", span: sites.length + 1 }));
     return make("div", { className: "scroll" }, table("groups", [title, ...sites], others ? [...rows, others] : rows));
@@ -175,20 +180,33 @@ const script = `
     const usable = searches.filter((s) => s.sites.result.total.sitesCounted > 0);
     const draw = (s) => {
       const { result, rows } = s.sites, form = new Map(), adds = new Map();
-      const total = make("span", {}), problem = make("p", { className: "failed small", role: "alert" });
+      const problem = make("p", { className: "failed small", role: "alert" });
       const save = make("button", { type: "button", className: "main" }, "Save request");
       const given = result.sites.flatMap((site, i) => site.status === "answered" ? [{ ...site, offer: rows[i].offer }] : []);
       const count = (siteId) => { const box = form.get(siteId); return Math.max(0, Math.min(+box.max, Math.floor(+box.value || 0))); };
       const everyone = () => given.reduce((sum, g) => sum + count(g.siteId), 0);
-      const sum = () => {
-        let usdTotal = 0, known = true;
-        for (const g of given) if (count(g.siteId)) g.offer ? usdTotal += g.offer.perPatientUsd * count(g.siteId) : known = false;
-        for (const [a, box] of adds) {
+      const times = (people, each, price) => n(people) + (people === 1 ? " patient" : " patients") + (each > 1 ? " × " + each : "") + " × " + usd(price);
+      /** What the total is made of: a line for each hospital's specimens and each add-on. No usd means the hospital publishes no price. */
+      const lines = () => [
+        ...given.filter((g) => count(g.siteId)).map(({ siteId, name, offer }) => {
+          if (!offer) return { name };
+          const people = count(siteId), { prices, perPatientUsd } = offer;
+          const flat = prices.every((p) => p.per === "specimen" && p.priceUsd === prices[0].priceUsd);
+          return { name, math: flat ? times(people, prices.length, prices[0].priceUsd) : times(people, 1, perPatientUsd), usd: perPatientUsd * people };
+        }),
+        ...[...adds].filter(([, box]) => box.checked && !box.disabled).map(([a]) => {
+          if (a.per === "order") return { name: a.name, usd: a.priceUsd };
           const people = a.siteId ? count(a.siteId) : everyone();
-          box.disabled = people === 0;
-          if (box.checked && people) usdTotal += a.priceUsd * (a.per === "order" ? 1 : a.perPatient * people);
-        }
-        total.textContent = known ? usd(usdTotal) : "Ask the hospital";
+          return { name: a.name, math: times(people, a.perPatient, a.priceUsd), usd: a.priceUsd * a.perPatient * people };
+        }),
+      ];
+      const costs = (list, total) => table("", ["Cost", ""], list.map((l) => make("tr", {}, make("td", {}, l.name, l.math && make("div", { className: "muted small" }, l.math)),
+        make("td", { className: "num" }, l.usd === undefined ? "Ask the hospital" : usd(l.usd)))), ["Total", { t: total === null ? "Ask the hospital" : usd(total), c: "num" }]);
+      const cost = make("div", { style: "margin-top: 12px" });
+      const sum = () => {
+        for (const [a, box] of adds) box.disabled = (a.siteId ? count(a.siteId) : everyone()) === 0;
+        const list = lines();
+        cost.replaceChildren(costs(list, list.some((l) => l.usd === undefined) ? null : list.reduce((sum, l) => sum + l.usd, 0)));
         save.disabled = everyone() === 0;
       };
       const people = given.map((g, i) => {
@@ -206,8 +224,7 @@ const script = `
       const each = "Each patient gives " + (from.length > 1 ? "one of each specimen" : "one specimen");
       const pick = usable.length > 1 && make("select", { ariaLabel: "Search", onchange: (e) => draw(usable[e.target.value]) }, ...usable.map((u, i) => make("option", { value: i, selected: u === s }, u.search.label)));
       aside.replaceChildren(...[pick, make("p", {}, each), table("", ["Hospital", { t: "Patients", c: "num" }], people), offers.length > 0 && table("", ["Add-ons"], offers),
-        table("", undefined, [], ["Total", { t: total, c: "num" }]), save, problem, make("p", { className: "small muted" }, "We won't order or charge anything yet.")].filter(Boolean));
-      const foot = aside.querySelector("tfoot td.num"); foot.replaceChildren(total);
+        cost, save, problem, make("p", { className: "small muted" }, "We won't order or charge anything yet.")].filter(Boolean));
       aside.oninput = sum;
       sum();
       save.onclick = async () => {
@@ -220,9 +237,7 @@ const script = `
         if (!res?.ok) { save.disabled = false; problem.textContent = (typeof saved?.error === "string" && res.status !== 500 && saved.error) || "We couldn't save the request. Please try again."; return; }
         const form0 = [...aside.childNodes];
         aside.replaceChildren(make("p", {}, "We saved your request as ", make("strong", { style: "white-space: nowrap" }, saved.reference), "."),
-          table("", ["Hospital", { t: "Patients", c: "num" }], given.filter((g) => count(g.siteId)).map((g) => make("tr", {}, ...cells("td", g.name, { t: n(count(g.siteId)), c: "num" })))),
-          ...(chosen.length ? [table("", ["Add-ons"], chosen.map((a) => make("tr", {}, make("td", {}, a.name))))] : []),
-          table("", undefined, [], ["Total", { t: saved.estimateUsd === null ? "Ask the hospital" : usd(saved.estimateUsd), c: "num" }]),
+          costs(lines(), saved.estimateUsd),
           make("p", { className: "small muted", style: "margin: 12px 0" }, "We haven't ordered or charged anything."),
           link("Change and save again", () => { aside.replaceChildren(...form0); sum(); }));
         aside.scrollIntoView({ block: "nearest" });
@@ -234,7 +249,7 @@ const script = `
     return aside;
   }
 
-  async function ask(input, title, refuse) {
+  async function ask(input, title, refuse, before) {
     if (busy) return;
     busy = true;
     for (const b of document.querySelectorAll("form button, .profile button, .next button, .raw button")) b.disabled = true;
@@ -248,7 +263,7 @@ const script = `
     };
     const on = {
       search(e) {
-        const slot = make("div"), section = make("section", { className: "search" }, profile(e), slot);
+        const slot = make("div"), section = make("section", { className: "search" }, profile({ ...e, latest: () => searches.get(e.number).sites?.result }), slot);
         if (searches.size === 1) { const [first] = searches.values(); first.section.prepend(make("h3", {}, first.search.label)); first.section.before(note); }
         if (searches.size >= 1) section.prepend(make("h3", {}, e.label));
         body.append(section);
@@ -259,7 +274,7 @@ const script = `
       sites(e) {
         const s = searches.get(e.number);
         s.sites = e;
-        s.slot.replaceChildren(hospitals(e.number, e));
+        s.slot.replaceChildren(...hospitals(e.number, e, before));
         if (!e.result.complete) return;
         if (!e.result.sites.length) note.textContent = "No hospital is connected yet.";
         else if (!input.query) note.textContent = "Writing the answer";
