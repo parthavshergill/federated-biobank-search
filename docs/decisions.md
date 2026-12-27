@@ -264,6 +264,10 @@ study design, and puts them in order. A piece only names a search or a finding, 
 the arrangement before it is shown. json-render did the same with a library, but its open format needed a stricter
 one on top, and it made the page larger. The answer isn't streamed word by word, because every figure in it is checked first.
 
+**A funnel counts one thing and runs only when asked.** It starts from the specimens a query asks each patient for and adds one
+condition at a time, so every step shows specimens remaining. Each step is one more noisy count from every hospital, which uses
+up privacy, so there are six at most and none until someone presses the button.
+
 **The AI SDK runs the agent.** It calls the model, runs the tools, repeats, and streams each step to the page, inside the
 Worker and straight to Claude's API. Anthropic's hosted sessions keep the conversation until it is deleted, which rules out zero
 retention, and so does the message thread that its own tool runner uses by default. Codex speaks only to models with OpenAI's

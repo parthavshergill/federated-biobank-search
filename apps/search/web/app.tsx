@@ -62,18 +62,18 @@ export function App() {
         <section id="home">
           <h1>What specimens do you need?</h1>
           <AskForm id="ask" label="Your goal, or the specimens you need" button="Search" busy={busy} focus onAsk={ask} />
-          <label className="switch"><input type="checkbox" checked={literature} onChange={(e) => setLiterature(e.target.checked)} />Read PubMed when I describe a goal</label>
+          <label className="switch"><input type="checkbox" checked={literature} onChange={(e) => setLiterature(e.target.checked)} />PubMed</label>
           <ul>{EXAMPLES.map((text) => <li key={text}><button className="link" onClick={() => ask(text)}>{text}</button></li>)}</ul>
-          <details><summary>Write a query without AI</summary><QueryEditor query={STARTER} busy={busy} onRun={(query) => talk.run(query)} /></details>
+          <details><summary>Query</summary><QueryEditor query={STARTER} busy={busy} onRun={(query) => talk.run(query)} /></details>
         </section>
       )}
       <main ref={end}>
         {entries.map((entry, i) => (
-          <Result key={entry.key} from={from} entry={entry} entries={entries} first={i === 0} busy={busy} full={full} onAsk={ask} onChange={(query, text) => talk.change(entry.key, query, text)} />
+          <Result key={entry.key} from={from} entry={entry} entries={entries} first={i === 0} busy={busy} full={full} onAsk={ask} onChange={(query, text) => talk.change(entry.key, query, text)} onFunnel={(asked) => talk.funnel(entry.key, asked)} />
         ))}
       </main>
       <p className="hidden" role="status">{state}</p>
-      {entries.length > 0 && !full && <AskForm id="follow" label="Ask a follow-up" button="Ask" busy={busy} onAsk={ask} />}
+      {entries.length > 0 && !full && <AskForm id="follow" label="Follow-up" button="Ask" busy={busy} onAsk={ask} />}
       {full && <p id="end">You've reached the end of this search. <a href="/">Start a new one</a>.</p>}
       <footer>All data is synthetic. We send your questions to an AI model and its search terms to PubMed, so leave out patient details.</footer>
     </>
