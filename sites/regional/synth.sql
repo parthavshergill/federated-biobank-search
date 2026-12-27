@@ -18,7 +18,8 @@ CREATE TABLE fhir_condition AS
          -- 1% of records were entered in error and never removed.
          {'coding': [{'code': CASE WHEN rnd(i, 'err') < 0.01 THEN 'entered-in-error' ELSE 'confirmed' END}]} AS "verificationStatus",
          on_date::VARCHAR AS "onsetDateTime"
-  FROM (FROM condition UNION ALL SELECT i, '77386006', 'Z34.90', (dx_date - days(rnd(i, 'pregnant') * 60))::DATE FROM p WHERE diagnosis IN ('pregnancy', 'preeclampsia', 'preterm-labor', 'gestational-diabetes', 'miscarriage', 'gestational-hypertension', 'fetal-growth-restriction', 'ectopic-pregnancy'))
+  FROM (FROM condition UNION ALL SELECT i, '77386006', 'Z34.90', (dx_date - days(rnd(i, 'pregnant') * 60))::DATE FROM p WHERE diagnosis IN ('pregnancy', 'preeclampsia', 'preterm-labor', 'gestational-diabetes', 'miscarriage', 'gestational-hypertension', 'fetal-growth-restriction', 'ectopic-pregnancy', 'twin-pregnancy', 'stillbirth')
+        UNION ALL SELECT i, '94392001', 'C77.3', (dx_date + days(10))::DATE FROM p WHERE spreads AND rnd(i, 'node') < 0.3)
   UNION ALL
   SELECT 'Condition', patient(i), snomed(CASE site WHEN 'bone' THEN '94222008' WHEN 'liver' THEN '94381002' WHEN 'lung' THEN '94391008' ELSE '94225005' END),
          {'coding': [{'code': 'confirmed'}]},
@@ -55,7 +56,9 @@ CREATE TABLE fhir_observation AS
                ('3074-2', 'pg/mL'), ('33211-4', 'pg/mL'), ('26848-2', 'pg/mL'), ('27415-9', 'pg/mL'), ('34694-0', 'pg/mL'), ('8099-4', '[IU]/mL'), ('13926-1', '[IU]/mL'), ('6206-7', 'k[IU]/L'), ('21365-2', 'ng/mL'), ('47828-9', 'ug/mL'),
                ('24966-4', 'g/cm2'), ('97604-3', 'pg/mL'), ('74757-6', '{ratio}'), ('3187-2', '%'), ('107378-2', '%'), ('69380-4', '%'), ('2077-6', 'mmol/L'), ('88055-9', '{score}'), ('77615-3', 'kPa'), ('22763-7', 'ug/dL'), ('56844-4', 'mm[Hg]'),
                ('96269-6', '[ppb]'), ('9274-2', '{score}'), ('49051-6', 'wk'), ('8339-4', 'g'), ('2880-3', 'mg/dL'), ('14334-7', 'mmol/L'), ('11253-2', 'ng/mL'), ('20578-1', 'ug/mL'), ('3520-4', 'ng/mL'), ('10535-3', 'ng/mL'), ('4086-5', 'ug/mL'),
-               ('39803-2', 'ug/mL'), ('1813-5', 'nmol/h/mL'), ('2915-7', 'ng/mL/h'), ('8116-6', '/uL'), ('15061-5', 'm[IU]/mL'), ('2991-8', 'pg/mL'), ('14135-8', '/uL'), ('20402-4', '/uL'), ('82334-4', 'pg/mL'), ('2466-1', 'mg/dL'), ('2467-9', 'mg/dL'), ('2469-5', 'mg/dL'), ('5640-8', 'mg/dL')) u(loinc, unit) USING (loinc)
+               ('39803-2', 'ug/mL'), ('1813-5', 'nmol/h/mL'), ('2915-7', 'ng/mL/h'), ('8116-6', '/uL'), ('15061-5', 'm[IU]/mL'), ('2991-8', 'pg/mL'), ('14135-8', '/uL'), ('20402-4', '/uL'), ('82334-4', 'pg/mL'), ('2466-1', 'mg/dL'), ('2467-9', 'mg/dL'), ('2469-5', 'mg/dL'), ('5640-8', 'mg/dL'),
+               ('1518-0', 'mg/dL'), ('13969-1', 'ng/mL'), ('5763-8', 'ug/dL'), ('2923-1', 'ug/dL'), ('41171-0', 'pg/mL'), ('6874-2', 'mg/(24.h)'), ('2701-1', 'mg/(24.h)'), ('30471-7', 'ug/mL'), ('9780-8', '10*6/mL'), ('6106-9', 'k[IU]/L'),
+               ('7258-7', 'k[IU]/L'), ('6718-1', 'k[IU]/L'), ('69990-0', '{events}/h')) u(loinc, unit) USING (loinc)
   UNION ALL -- smoking status, asked of four in five
   SELECT 'Observation', patient(i), coding('http://loinc.org', '72166-2'), dx_date::VARCHAR, NULL, snomed(CASE WHEN is_smoker THEN '77176002' WHEN rnd(i, 'smoked') < 0.2 THEN '8517006' ELSE '266919005' END)
   FROM p WHERE rnd(i, 'social') < 0.8 AND dx_date - birth_date > 15 * 365;

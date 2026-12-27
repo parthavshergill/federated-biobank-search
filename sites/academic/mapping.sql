@@ -17,7 +17,7 @@ INSERT INTO condition_occurrence
   UNION ALL -- one code can name both the diabetes and what it has damaged, or a cancer's spread and where to
   SELECT -row_number() OVER (ORDER BY person_id, start_date, icd10cm), person_id, concept_for('SNOMED', snomed), start_date
   FROM native('warehouse_condition') JOIN (VALUES ('E1[01]\.2', '127013003'), ('E1[01]\.3[1-5]', '4855003'), ('E1[01]\.4', '230572002'), ('E1[01]\.3[1-5]1', '312912001'), ('E1[01]\.621', '371087003'), ('E1[01]\.1', '420422005'),
-               ('C79\.31', '94225005'), ('C78\.7', '94381002'), ('C79\.51', '94222008'), ('C78\.0', '94391008')) t(pattern, snomed) ON regexp_matches(icd10cm, '^' || pattern);
+               ('C79\.31', '94225005'), ('C78\.7', '94381002'), ('C79\.51', '94222008'), ('C78\.0', '94391008'), ('C77', '94392001')) t(pattern, snomed) ON regexp_matches(icd10cm, '^' || pattern);
 
 INSERT INTO drug_exposure
   SELECT row_number() OVER (), person_id, c.concept_id, start_date
@@ -26,7 +26,8 @@ INSERT INTO drug_exposure
 INSERT INTO procedure_occurrence
   SELECT row_number() OVER (), person_id, concept_for('SNOMED', snomed), performed_on
   FROM native('warehouse_procedure')
-  JOIN (VALUES ('90686', '86198006'), ('90677', '12866006'), ('90750', '722215002'), ('90678', '1303503001'), ('61645', '21710002'), ('37187', '397028007'), ('43260', '712470002'), ('43274', '709197008'), ('52332', '428817001'), ('92920', '415070008'),
+  JOIN (VALUES ('90651', '761841000'), ('90746', '16584000'), ('71250', '169069000'), ('77067', '71651007'), ('94660', '47545007'), ('E1390', '57485005'),
+               ('90686', '86198006'), ('90677', '12866006'), ('90750', '722215002'), ('90678', '1303503001'), ('61645', '21710002'), ('37187', '397028007'), ('43260', '712470002'), ('43274', '709197008'), ('52332', '428817001'), ('92920', '415070008'),
                ('50360', '70536003'), ('33533', '232717009'), ('19303', '172043006'), ('44140', '23968004'), ('32480', '173171007'), ('38240', '58390007'), ('38241', '234336002'), ('47000', '86259008'), ('50200', '7246002'), ('38228', '1156961008'), ('35301', '233296007'), ('49320', '73632009'),
                ('19301', '392021009'), ('44150', '26390003'), ('55866', '90470006'), ('58661', '83152002'), ('58150', '236886002'), ('50230', '108022006'), ('48150', '33149006'),
                ('43620', '53442002'), ('60240', '13619001'), ('77427', '1287742003'), ('47135', '18027006'), ('33945', '32413006'), ('32853', '88039007'), ('92928', '36969009'),
@@ -60,9 +61,9 @@ INSERT INTO measurement
                ('CSF AB42', '33203-1'), ('FVC', '19868-9'), ('BMI', '39156-5'), ('SBP', '8480-6'), ('DBP', '8462-4'), ('EGFR MUT', '21665-5'), ('KRAS MUT', '21702-6'),
                ('ALK FISH', '78205-2'), ('ROS1 MUT', '102038-7'), ('BRAF V600E', '58415-1'), ('BRCA1 MUT', '21636-6'), ('BRCA2 MUT', '38530-2'), ('PIK3CA MUT', '60033-8'),
                ('TP53 MUT', '21739-8'), ('PD-L1 IHC', '83052-1'), ('MSI IHC', '62862-8'), ('HER2 TISSUE IHC', '18474-7'), ('ANA', '8061-4'), ('HBSAG', '5196-1'),
-               ('SARS-COV-2 PCR', '94500-6'), ('DAT POLY', '1007-4'), ('FIT', '29771-3'), ('CSF OCB', '32358-4'), ('EBV DNA', '107925-0'),
+               ('SARS-COV-2 PCR', '94500-6'), ('MEASLES IGG', '20479-2'), ('MUMPS IGG', '22415-4'), ('RUBELLA IGG', '25514-1'), ('VZV IGG', '19162-7'), ('URINE CULTURE', '630-4'), ('SPUTUM CULTURE', '624-7'), ('URATE CRYSTALS', '5816-4'), ('HLA-DQ2/DQ8', '43689-9'), ('CD20 IHC', '10438-0'), ('CD30 IHC', '10432-3'), ('KARYOTYPE', '29770-5'), ('DAT POLY', '1007-4'), ('FIT', '29771-3'), ('CSF OCB', '32358-4'), ('EBV DNA', '107925-0'),
                ('K', '2823-3'), ('NA', '2951-2'), ('CL', '2075-0'), ('HCO3', '1963-8'), ('BUN', '3094-0'), ('MG', '19123-9'), ('PHOS', '2777-1'), ('GLUC', '2345-7'), ('INSULIN', '20448-7'), ('MCV', '787-2'), ('RETIC', '4679-7'),
-               ('MONO ABS', '742-7'), ('TP', '2885-2'), ('CD8 ABS', '14135-8'), ('NK ABS', '20402-4'), ('IL-17A', '82334-4'), ('IGG1', '2466-1'), ('IGG2', '2467-9'), ('IGG4', '2469-5'), ('ETHANOL', '5640-8'), ('LDH', '14804-9'), ('PT', '5902-2'), ('PTT', '14979-9'), ('FIBRINOGEN', '3255-7'), ('IRON', '2498-4'), ('TSAT', '2502-3'), ('FOLATE', '2284-8'), ('HAPTO', '4542-7'), ('AMYLASE', '1798-8'),
+               ('MONO ABS', '742-7'), ('TP', '2885-2'), ('GLUC 2H OGTT', '1518-0'), ('CK-MB', '13969-1'), ('ZINC', '5763-8'), ('VIT A', '2923-1'), ('CTX', '41171-0'), ('UR CA 24H', '6874-2'), ('UR OXALATE 24H', '2701-1'), ('LEVETIRACETAM', '30471-7'), ('SPERM CONC', '9780-8'), ('EGG IGE', '6106-9'), ('MILK IGE', '7258-7'), ('CASHEW IGE', '6718-1'), ('AHI', '69990-0'), ('CD8 ABS', '14135-8'), ('NK ABS', '20402-4'), ('IL-17A', '82334-4'), ('IGG1', '2466-1'), ('IGG2', '2467-9'), ('IGG4', '2469-5'), ('ETHANOL', '5640-8'), ('LDH', '14804-9'), ('PT', '5902-2'), ('PTT', '14979-9'), ('FIBRINOGEN', '3255-7'), ('IRON', '2498-4'), ('TSAT', '2502-3'), ('FOLATE', '2284-8'), ('HAPTO', '4542-7'), ('AMYLASE', '1798-8'),
                ('HS-CRP', '30522-7'), ('HCY', '13965-9'), ('APO A1', '1869-7'), ('APO B', '1884-6'), ('IGF-1', '2484-4'), ('AMH', '38476-8'), ('PROLACTIN', '2842-3'), ('DHEA-S', '2191-5'), ('PROG', '2839-9'), ('CALCITONIN', '1992-7'),
                ('ACTH', '2141-0'), ('ALDO', '1763-2'), ('HGB F', '4576-5'), ('PHE', '14875-9'), ('M-SPIKE', '33358-3'), ('FLC RATIO', '48378-4'), ('B2M', '1952-1'), ('MOCA', '72172-0'), ('MMSE', '72106-8'), ('PHQ-9', '44261-6'),
                ('GAD-7', '70274-6'), ('ECOG', '89247-1'), ('HBV DNA', '42595-9'), ('IGA', '2458-8'), ('IGM', '2472-9'), ('A1AT', '1825-9'), ('TRYPTASE', '21582-2'), ('BNP', '30934-4'), ('HS-TNT', '67151-1'), ('FEV1', '20150-9'),
@@ -104,10 +105,10 @@ CREATE TEMP TABLE linked AS
 
 INSERT INTO observation
   SELECT row_number() OVER (), * FROM (
-    SELECT person_id, concept_for('SNOMED', '102512003'), enrolled_on FROM participants WHERE cohort = 'Healthy volunteer'
+    SELECT person_id, concept_for('SNOMED', CASE cohort WHEN 'Healthy volunteer' THEN '102512003' ELSE '102506008' END), enrolled_on FROM participants WHERE cohort IN ('Healthy volunteer', 'Healthy child')
     UNION ALL
     SELECT person_id, concept_for('SNOMED', snomed), start_date FROM native('warehouse_condition')
-    JOIN (VALUES ('F17.2', '77176002'), ('Z87.891', '8517006'), ('Z34', '77386006'), ('Z78.0', '76498008'), ('Z80.3', '429740004'), ('Z80.9', '275937001'), ('Z83.3', '160303001'), ('Z82.0', '394877006')) t(code, snomed) ON starts_with(icd10cm, code)
+    JOIN (VALUES ('F17.21', '77176002'), ('F17.29', '722499006'), ('Z79.3', '13197004'), ('Z87.891', '8517006'), ('Z34', '77386006'), ('Z78.0', '76498008'), ('Z80.3', '429740004'), ('Z80.9', '275937001'), ('Z83.3', '160303001'), ('Z82.0', '394877006')) t(code, snomed) ON starts_with(icd10cm, code)
     UNION ALL
     SELECT person_id, concept_for('SNOMED', '419099009'), death_date FROM native('warehouse_person') WHERE death_date IS NOT NULL
     UNION ALL

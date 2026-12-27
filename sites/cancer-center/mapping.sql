@@ -11,7 +11,7 @@ CREATE TEMP TABLE people AS SELECT *, row_number() OVER (ORDER BY mrn) AS person
 INSERT INTO person (person_id, gender_concept_id, person_source_value, birth_date)
   SELECT person_id, CASE sex WHEN '2' THEN 8532 WHEN '1' THEN 8507 ELSE 0 END, mrn, day(date_of_birth) FROM people;
 INSERT INTO observation
-  SELECT row_number() OVER (), person_id, concept_for('SNOMED', '102512003'), day(date_enrolled) FROM people WHERE subject_type = 'Healthy control';
+  SELECT row_number() OVER (), person_id, concept_for('SNOMED', CASE WHEN day(date_enrolled) < day(date_of_birth) + INTERVAL 18 YEAR THEN '102506008' ELSE '102512003' END), day(date_enrolled) FROM people WHERE subject_type = 'Healthy control';
 
 -- Registry topography covers any tumor at that site. Keep malignant ones (behavior 3), and
 -- of those in situ (2) only the ductal breast ones. Histology says which kind, where we have a code for it.

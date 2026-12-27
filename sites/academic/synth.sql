@@ -12,12 +12,16 @@ CREATE TABLE warehouse_condition AS
   SELECT 500000 + i, CASE site WHEN 'liver' THEN 'C78.7' WHEN 'bone' THEN 'C79.51' WHEN 'lung' THEN 'C78.00' ELSE 'C79.31' END, on_date FROM mets
   UNION ALL -- lymph node spread, which is not distant metastasis
   SELECT 500000 + i, 'C77.3', (dx_date + days(10))::DATE FROM p WHERE spreads AND rnd(i, 'node') < 0.3
-  UNION ALL -- smoking, pregnancy, menopause and family history are recorded as diagnosis codes here
+  UNION ALL -- smoking, vaping, contraception, pregnancy, menopause and family history are recorded as diagnosis codes here
   SELECT 500000 + i, 'F17.210', dx_date FROM p WHERE is_smoker
+  UNION ALL
+  SELECT 500000 + i, 'F17.290', dx_date FROM p WHERE dx_date > DATE '2015-01-01' AND dx_date - birth_date BETWEEN 15 * 365 AND 45 * 365 AND rnd(i, 'vapes') < 0.1
+  UNION ALL
+  SELECT 500000 + i, 'Z79.3', dx_date FROM p WHERE is_female AND dx_date - birth_date BETWEEN 16 * 365 AND 44 * 365 AND rnd(i, 'contraception') < 0.25 AND diagnosis NOT IN ('pregnancy', 'twin-pregnancy', 'female-infertility')
   UNION ALL
   SELECT 500000 + i, 'Z87.891', dx_date FROM p WHERE NOT is_smoker AND rnd(i, 'smoked') < 0.2 AND dx_date - birth_date > 30 * 365
   UNION ALL
-  SELECT 500000 + i, 'Z34.90', dx_date FROM p WHERE diagnosis IN ('pregnancy', 'preeclampsia', 'preterm-labor', 'gestational-diabetes', 'miscarriage', 'gestational-hypertension', 'fetal-growth-restriction', 'ectopic-pregnancy')
+  SELECT 500000 + i, 'Z34.90', dx_date FROM p WHERE diagnosis IN ('pregnancy', 'preeclampsia', 'preterm-labor', 'gestational-diabetes', 'miscarriage', 'gestational-hypertension', 'fetal-growth-restriction', 'ectopic-pregnancy', 'twin-pregnancy', 'stillbirth')
   UNION ALL
   SELECT 500000 + i, 'Z78.0', dx_date FROM p WHERE is_female AND dx_date - birth_date > 55 * 365 AND rnd(i, 'menopause') < 0.4
   UNION ALL
@@ -52,7 +56,9 @@ CREATE TABLE warehouse_lab AS
                ('88055-9', 'ELF'), ('77615-3', 'LIVER STIFF'), ('22763-7', 'AMMONIA'), ('56844-4', 'IOP'), ('96269-6', 'FENO'), ('9274-2', 'APGAR5'), ('49051-6', 'GA WEEKS'), ('8339-4', 'BIRTH WT'), ('2880-3', 'CSF PROT'), ('14334-7', 'LITHIUM'),
                ('11253-2', 'TACRO'), ('20578-1', 'VANCO'), ('3520-4', 'CYCLOSPORINE'), ('10535-3', 'DIGOXIN'), ('4086-5', 'VALPROATE'), ('39803-2', 'INFLIXIMAB'), ('1813-5', 'A-GAL'), ('2915-7', 'RENIN'), ('8116-6', 'CD19 ABS'), ('15061-5', 'EPO'),
                ('2991-8', 'FREE T'),
-               ('14135-8', 'CD8 ABS'), ('20402-4', 'NK ABS'), ('82334-4', 'IL-17A'), ('2466-1', 'IGG1'), ('2467-9', 'IGG2'), ('2469-5', 'IGG4'), ('5640-8', 'ETHANOL')) n(loinc, test_name) USING (loinc)
+               ('14135-8', 'CD8 ABS'), ('20402-4', 'NK ABS'), ('82334-4', 'IL-17A'), ('2466-1', 'IGG1'), ('2467-9', 'IGG2'), ('2469-5', 'IGG4'), ('5640-8', 'ETHANOL'),
+               ('1518-0', 'GLUC 2H OGTT'), ('13969-1', 'CK-MB'), ('5763-8', 'ZINC'), ('2923-1', 'VIT A'), ('41171-0', 'CTX'), ('6874-2', 'UR CA 24H'), ('2701-1', 'UR OXALATE 24H'), ('30471-7', 'LEVETIRACETAM'), ('9780-8', 'SPERM CONC'),
+               ('6106-9', 'EGG IGE'), ('7258-7', 'MILK IGE'), ('6718-1', 'CASHEW IGE'), ('69990-0', 'AHI')) n(loinc, test_name) USING (loinc)
   UNION ALL
   SELECT 500000 + i, test_name, CASE WHEN is_positive THEN 'Positive' ELSE 'Negative' END, on_date
   FROM marker JOIN (VALUES ('16112-5', 'ER IHC'), ('16113-3', 'PR IHC'), ('85319-2', 'HER2 IHC'), ('92843-2', 'FLT3 D835'), ('100022-3', 'IDH1 MUT'), ('100023-1', 'IDH2 MUT'), ('49556-4', 'P16 IHC'),
@@ -70,7 +76,9 @@ CREATE TABLE warehouse_lab AS
                ('77171-7', 'KIT EX11'), ('104293-6', 'PDGFRA MUT'), ('105010-3', 'FRA IHC'), ('60252-4', 'MGMT METH'), ('93796-1', 'MYCN AMP'), ('33055-5', 'KI-67 IHC'), ('49457-5', 'AR IHC'), ('96969-1', 'MYD88 MUT'), ('21551-7', 'PML-RARA'),
                ('20990-8', 'APC MUT'), ('41086-0', 'MLH1 MUT'), ('41084-5', 'MSH2 MUT'), ('21731-5', 'RB1 MUT'), ('53876-9', 'LRRK2 MUT'), ('41104-1', 'GBA MUT'), ('41053-0', 'SMN1 MUT'), ('21763-8', 'HTT CAG'), ('40833-6', 'SOD1 MUT'),
                ('21717-4', 'NF1 MUT'), ('48980-7', 'TSC2 MUT'), ('46207-7', 'PKD MUT'), ('21689-5', 'HBB MUT'), ('48033-5', 'TTR MUT'), ('56159-7', 'LDLR MUT'), ('21723-2', 'SERPINA1 MUT'), ('21247-2', 'DMD MUT'), ('35137-9', 'MECP2 MUT'),
-               ('21759-6', 'FMR1 CGG'), ('21667-1', 'F5 MUT'), ('24475-6', 'F2 MUT'), ('50956-2', 'HLA-B5701'), ('45284-7', 'DPYD MUT'), ('1007-4', 'DAT POLY'), ('29771-3', 'FIT'), ('32358-4', 'CSF OCB'), ('107925-0', 'EBV DNA')) n(loinc, test_name) USING (loinc);
+               ('21759-6', 'FMR1 CGG'), ('21667-1', 'F5 MUT'), ('24475-6', 'F2 MUT'), ('50956-2', 'HLA-B5701'), ('45284-7', 'DPYD MUT'), ('1007-4', 'DAT POLY'), ('29771-3', 'FIT'), ('32358-4', 'CSF OCB'), ('107925-0', 'EBV DNA'),
+               ('20479-2', 'MEASLES IGG'), ('22415-4', 'MUMPS IGG'), ('25514-1', 'RUBELLA IGG'), ('19162-7', 'VZV IGG'), ('630-4', 'URINE CULTURE'), ('624-7', 'SPUTUM CULTURE'), ('5816-4', 'URATE CRYSTALS'), ('43689-9', 'HLA-DQ2/DQ8'),
+               ('10438-0', 'CD20 IHC'), ('10432-3', 'CD30 IHC'), ('29770-5', 'KARYOTYPE')) n(loinc, test_name) USING (loinc);
 -- What people said about smoking, drinking and periods, for seven in ten.
 CREATE TABLE warehouse_social AS
   SELECT 500000 + i AS person_id, CASE WHEN is_smoker THEN 'Current' WHEN rnd(i, 'smoked') < 0.2 THEN 'Former' ELSE 'Never' END AS tobacco,
@@ -100,7 +108,7 @@ CREATE TABLE lims_participant AS
   SELECT 'BB' || i AS participant,
          'MRN-' || lpad((CASE WHEN rnd(i, 'typo') < 0.01 THEN i + 90000000 ELSE i END)::VARCHAR, 8, '0') AS mrn,
          CASE WHEN rnd(i, 'consent') < 0.04 THEN 'Withdrawn' ELSE 'Active' END AS consent,
-         CASE WHEN diagnosis = 'healthy-donor' THEN 'Healthy volunteer' ELSE 'Patient' END AS cohort, dx_date AS enrolled_on,
+         CASE WHEN diagnosis != 'healthy-donor' THEN 'Patient' WHEN dx_date - birth_date < 18 * 365.25 THEN 'Healthy child' ELSE 'Healthy volunteer' END AS cohort, dx_date AS enrolled_on,
          -- Empty if the form didn't ask.
          form::VARCHAR AS consent_form,
          CASE WHEN form >= 2018 THEN answered(i, 'industry', 0.75) END AS allows_industry,

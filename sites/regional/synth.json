@@ -73,6 +73,9 @@
     "diabetic-ketoacidosis": 0.1, "septic-shock": 0.15, "cardiogenic-shock": 0.08, "otitis-media": 0.6,
     "bronchiolitis": 0.3, "tinnitus": 0.4, "meniere": 0.08, "warts": 0.5, "drug-overdose": 0.3, "scoliosis": 0.2,
     "pituitary-adenoma": 0.05, "vulvar-cancer": 0.05, "oral-cancer": 0.12, "small-bowel-cancer": 0.05,
-    "lynch-syndrome": 0.05, "prolactinoma": 0.05
+    "lynch-syndrome": 0.05, "prolactinoma": 0.05, "tonsillitis": 0.6, "carotid-stenosis": 0.3,
+    "copd-exacerbation": 0.6, "latent-tb": 0.12, "chronic-pain": 0.9, "febrile-neutropenia": 0.06,
+    "nausea-vomiting": 0.6, "multiple-trauma": 0.2, "twin-pregnancy": 0.1, "stillbirth": 0.04,
+    "cannabis-use-disorder": 0.2
   }
 }
