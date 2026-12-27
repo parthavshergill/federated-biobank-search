@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
-import { missingCapabilities, openTask, Query, signTask, SiteAnswer, summarize, type Task } from "../src/index.ts";
+import { openTask, Query, signTask, SiteAnswer, summarize, type Task } from "../src/index.ts";
 
 const plasma = { system: "SNOMED", code: "119361006" } as const;
 const query: Query = {
@@ -52,14 +52,8 @@ test("an answer cannot carry anything beyond counts", () => {
   assert.ok(SiteAnswer.safeParse(base).success);
   assert.ok(!SiteAnswer.safeParse({ ...base, patientIds: ["1"] }).success);
   assert.ok(!SiteAnswer.safeParse({ status: "failed", message: "MRN 123" }).success);
-});
-
-test("missing capabilities depend on what the question needs", () => {
-  assert.deepEqual(missingCapabilities(query, ["diagnosis", "specimen-type", "specimen-date"]), ["treatment"]);
-  assert.deepEqual(missingCapabilities({ version: 3, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma] }] }, ["specimen-type"]), []);
-  assert.deepEqual(missingCapabilities({ version: 3, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma], minTotalVolumeMl: 5, minDraws: 3 }] }, ["specimen-type"]), ["specimen-date", "volume"]);
-  const handled: Query = { version: 3, intendedUse: ["academic-research"], sex: "male", specimenGroups: [{ types: [plasma], minVolumeMl: 1, maxFreezeThawCycles: 0, analyses: ["proteomics"] }] };
-  assert.deepEqual(missingCapabilities(handled, ["specimen-type", "volume"]), ["sex", "freeze-thaw-cycles", "analyses"]);
+  const unsure = (u: object) => SiteAnswer.safeParse({ status: "indeterminate", undetermined: [{ path: "has[0].codes", why: "not-recorded", ...u }], upTo: null }).success;
+  assert.deepEqual([unsure({}), unsure({ path: "MRN 123" }), unsure({ patients: 3 })], [true, false, false]);
 });
 
 test("a task opens only if signed by the hub, for this site, before it expires", () => {
@@ -77,7 +71,8 @@ test("the total counts only sites that answered with a number", () => {
     { siteId: "a", name: "A", status: "answered", patients: 40, specimens: 90, availableSpecimens: 50, dataAsOf: "2026-12-01" },
     { siteId: "b", name: "B", status: "too-few", dataAsOf: "2026-12-01" },
     { siteId: "c", name: "C", status: "no-reply" },
+    { siteId: "d", name: "D", status: "indeterminate", undetermined: [{ path: "sex", why: "not-recorded" }], upTo: { patients: 100, specimens: 200, availableSpecimens: 100, dataAsOf: "2026-12-01" } },
   ]);
-  assert.deepEqual(result.total, { patientsUpTo: 40, specimens: 90, sitesCounted: 1, sitesAsked: 3 });
+  assert.deepEqual(result.total, { patientsUpTo: 40, specimens: 90, sitesCounted: 1, sitesAsked: 4 });
   assert.equal(result.complete, true);
 });

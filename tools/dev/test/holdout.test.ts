@@ -134,9 +134,17 @@ test("separate draws are counted by day, not by tube", async () => {
   assert.deepEqual(await counts(ask({ indexEvent: metformin }, { types: [plasma], timing: { when: "after" }, minDraws: 4 })), await truth(together(after, "count(DISTINCT drawn) >= 4")));
 });
 
+/** The upper limit it gives when it can't check the conditions at these paths. */
+const limit = async (query: Query, paths: string[]) => {
+  const answer = await site.answer(query);
+  assert.ok(answer.status === "indeterminate" && answer.upTo, JSON.stringify(answer));
+  assert.deepEqual(answer.undetermined.map((u) => u.path), paths);
+  return [answer.upTo.patients, answer.upTo.specimens, answer.upTo.availableSpecimens];
+};
+
 test("a code or detail the hospital doesn't record is named, not counted as nobody", async () => {
-  assert.deepEqual(await site.answer(ask({ has: [dx("24700007")] })), { status: "cannot-answer", missing: ["code"], codes: [{ ...snomed("24700007"), why: "not-recorded" }] });
-  assert.deepEqual(await site.answer(ask({}, { types: [plasma], maxHoursToProcessing: 4 })), { status: "cannot-answer", missing: ["hours-to-processing"] });
+  assert.deepEqual(await site.answer(ask({ has: [dx("24700007")] })), { status: "indeterminate", undetermined: [{ path: "has[0].codes", why: "not-recorded", code: snomed("24700007") }], upTo: null });
+  assert.deepEqual(await limit(ask({}, { types: [plasma], maxHoursToProcessing: 4 }), ["specimenGroups[0].maxHoursToProcessing"]), await truth("contents = 'PL'"));
 });
 
 test("it joins a hub that was only given its id and token", async () => {
@@ -165,11 +173,11 @@ test("it joins a hub that was only given its id and token", async () => {
 });
 
 test("a hospital that records only a broader code says it can't tell, not too few", { todo: "it says too few" }, async () => {
-  assert.equal((await site.answer(ask({ has: [dx("44054006")] }))).status, "cannot-answer");
+  assert.equal((await site.answer(ask({ has: [dx("44054006")] }))).status, "indeterminate");
 });
 
-test("excluding something a hospital doesn't record still gives a count", { todo: "the hospital drops out" }, async () => {
-  assert.equal((await site.answer(ask({ has: [cancer], lacks: [dx("24700007")] }))).status, "answered");
+test("excluding something a hospital doesn't record gives an upper limit", async () => {
+  assert.deepEqual(await limit(ask({ has: [cancer], lacks: [dx("24700007")] }), ["lacks[0].codes"]), await counts(ask({ has: [cancer] })));
 });
 
 test("a tube that was split counts while some of it is in stock", { todo: "every split tube is left out" }, async () => {

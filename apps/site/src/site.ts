@@ -1,11 +1,12 @@
 import { stat } from "node:fs/promises";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { BREAKDOWN_NEEDS, breakdownGroups, missingCapabilities, type Query, type SiteAnswer, type SiteManifest, type SpecimenGroup } from "@fbs/contracts";
+import { BREAKDOWN_NEEDS, breakdownGroups, type Query, type SiteAnswer, type SiteManifest, type SpecimenGroup } from "@fbs/contracts";
 import { TemporaryError, type Answerer } from "./agent.ts";
+import { CODE_CHECK_SQL, coverage } from "./coverage.ts";
 import { release, releaseBreakdown, releases } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
 import { canonical, normalize, type Ledger, type Noise } from "./privacy.ts";
-import { breakdownSql, CODE_CHECK_SQL, runBreakdown, runQuery, runQueryInSteps, termsFor, unansweredCodes } from "./runner.ts";
+import { breakdownSql, runBreakdown, runQuery, runQueryInSteps, termsFor } from "./runner.ts";
 import { untraced, type Step } from "./tracer.ts";
 
 /** DuckDB problems that can pass: a busy machine, or a store file being replaced. */
@@ -91,11 +92,18 @@ export class Site implements Answerer {
   }
 
   async #answer(query: Query, step?: Step): Promise<SiteAnswer> {
-    const missing = missingCapabilities(query, this.#pack.capabilities);
-    if (missing.length > 0) return { status: "cannot-answer", missing };
+    const { checkable, undetermined } = await (step ?? untraced)("codes", "sql", CODE_CHECK_SQL, () => coverage(this.#db, query, this.#pack));
+    if (undetermined.length === 0) return this.#count(query, step);
+    if (!checkable) return { status: "indeterminate", undetermined, upTo: null };
+    // Exactly what asking the wider question gives, noise and charge included, so this reveals nothing more.
+    const answer = await this.#count(checkable, step);
+    if (answer.status !== "answered") return answer; // too few with fewer conditions is too few
+    const { status, ...upTo } = answer;
+    return { status: "indeterminate", undetermined, upTo };
+  }
+
+  async #count(query: Query, step?: Step): Promise<SiteAnswer> {
     const trace = step ?? untraced;
-    const codes = await trace("codes", "sql", CODE_CHECK_SQL, () => unansweredCodes(this.#db, query, this.#pack));
-    if (codes.length > 0) return { status: "cannot-answer", missing: ["code"], codes };
     const { notOffered, refused } = await termsFor(this.#db, query, this.#pack.terms);
     if (refused) return { status: "declined", why: "intended-use" };
     const rules = this.#pack.release;

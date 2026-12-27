@@ -11,10 +11,10 @@ const SitePack = z.strictObject({
   capabilities: z.array(Capability),
   /**
    * For a hospital that records only some of a kind, such as only cancer among
-   * diagnoses. A question about any other code gets "cannot answer", not a misleading "too few".
+   * diagnoses. A question about any other code gets "indeterminate", not a misleading "too few".
    */
   recordsOnly: z.partialRecord(EventType, z.array(Code).min(1)).default({}),
-  /** Codes finer than the hospital's own, such as a cancer's cell type where only the organ is coded. Same answer. */
+  /** Codes finer than the hospital's own, such as a cancer's cell type where only the organ is coded. Same answer, with the count for the closest wider code as an upper limit. */
   doesNotRecord: z.partialRecord(EventType, z.array(Code).min(1)).default({}),
   /**
    * Uses that every patient here who allows anything also allows, because one agreement covers them. The build

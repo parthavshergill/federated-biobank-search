@@ -104,7 +104,3 @@ export const Query = z
     path: ["indexEvent"],
   });
 export type Query = z.infer<typeof Query>;
-
-/** Every event a question mentions. */
-export const eventsIn = (query: Query): RecordedEvent[] =>
-  [...(query.has ?? []), ...(query.lacks ?? []), ...(query.indexEvent ? [query.indexEvent] : [])];

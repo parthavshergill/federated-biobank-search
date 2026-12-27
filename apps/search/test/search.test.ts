@@ -127,11 +127,11 @@ test("a code's number is not a figure the model may type, but a value in the que
 
 test("a hospital that gives no count shows its status and reasons as they came", () => {
   const site = (rest: object) => reason({ siteId: "s", name: "S", ...rest } as SiteResult);
-  const semaglutide = { system: "RxNorm", code: "1991302", why: "not-recorded" };
+  const semaglutide = { system: "RxNorm", code: "1991302" };
   assert.deepEqual([
     site({ status: "too-few" }), site({ status: "declined" }), site({ status: "declined", why: "intended-use" }),
-    site({ status: "cannot-answer", missing: ["donor-age"] }), site({ status: "cannot-answer", missing: ["analyses", "code"], codes: [semaglutide] }),
-  ], ["too-few", "declined", "declined: intended-use", "cannot-answer: donor-age", "cannot-answer: analyses, code, not-recorded Semaglutide RxNorm 1991302"]);
+    site({ status: "indeterminate", undetermined: [{ path: "sex", why: "not-recorded" }, { path: "has[0].codes", why: "not-recorded", code: semaglutide }], upTo: null }),
+  ], ["too-few", "declined", "declined: intended-use", "indeterminate: sex not-recorded, has[0].codes not-recorded Semaglutide RxNorm 1991302"]);
 });
 
 test("prices, add-ons and breakdowns follow the query", () => {

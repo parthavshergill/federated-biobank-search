@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { Capability } from "./manifest.ts";
 import { Code } from "./query.ts";
 import type { Trace } from "./trace.ts";
 
@@ -9,47 +8,59 @@ export const SMALLEST_COUNT = 20;
 /** Counts leave a hospital with noise added and rounded, so the hub refuses one that looks exact. */
 const Count = z.int().nonnegative().multipleOf(10);
 
+/** What a hospital releases about the patients and specimens that fit. */
+const Counts = z.strictObject({
+  patients: Count.min(SMALLEST_COUNT),
+  specimens: Count,
+  /** null means too few to show. */
+  availableSpecimens: Count.nullable(),
+  /**
+   * Available specimens in each of the question's specimen groups, in its order. A specimen that fits two
+   * groups counts in both, and each has its own noise, so they don't add up to the count above. null means
+   * too few to show. Answers saved by an earlier version don't have it.
+   */
+  availableByGroup: z.array(Count.nullable()).min(1).max(4).optional(),
+  dataAsOf: z.iso.date(),
+  /**
+   * Only if the question asked for one: every group breakdownGroups lists, in that order. null means the site
+   * doesn't record it. Groups overlap and each has its own noise, so they don't add up to the count above.
+   */
+  breakdown: z.array(z.strictObject({
+    value: z.string().max(20),
+    /** Patients with a matching specimen in the group. null means too few to show. */
+    patients: Count.min(SMALLEST_COUNT).nullable(),
+  })).min(1).max(30).nullable().optional(),
+});
+export type Counts = z.infer<typeof Counts>;
+
+/** A condition of the question that a hospital can't check, and what it did about it. */
+export const Undetermined = z.strictObject({
+  /** Where it is in the question, such as has[0].codes. */
+  path: z.string().max(60).regex(/^[A-Za-z0-9.[\]]+$/),
+  /** "other-unit" means it is recorded, but not in the unit asked for. */
+  why: z.enum(["not-recorded", "other-unit"]),
+  /** Which of the codes there, if it is about one. */
+  code: Code.optional(),
+  /** The wider code it looked for in place of that one. Without this, the condition was left out. */
+  usedInstead: Code.optional(),
+});
+export type Undetermined = z.infer<typeof Undetermined>;
+
 /**
  * A site's final word on a question. "failed" means asking again won't help. It
  * carries no detail on purpose: database errors can quote patient values, so the
  * detail stays in the site's log.
  */
 export const SiteAnswer = z.discriminatedUnion("status", [
-  z.strictObject({
-    status: z.literal("answered"),
-    patients: Count.min(SMALLEST_COUNT),
-    specimens: Count,
-    /** null means too few to show. */
-    availableSpecimens: Count.nullable(),
-    /**
-     * Available specimens in each of the question's specimen groups, in its order. A specimen that fits two
-     * groups counts in both, and each has its own noise, so they don't add up to the count above. null means
-     * too few to show. Answers saved by an earlier version don't have it.
-     */
-    availableByGroup: z.array(Count.nullable()).min(1).max(4).optional(),
-    dataAsOf: z.iso.date(),
-    /**
-     * Only if the question asked for one: every group breakdownGroups lists, in that order. null means the site
-     * doesn't record it. Groups overlap and each has its own noise, so they don't add up to the count above.
-     */
-    breakdown: z.array(z.strictObject({
-      value: z.string().max(20),
-      /** Patients with a matching specimen in the group. null means too few to show. */
-      patients: Count.min(SMALLEST_COUNT).nullable(),
-    })).min(1).max(30).nullable().optional(),
-  }),
+  z.strictObject({ status: z.literal("answered"), ...Counts.shape }),
   /** Fewer patients than the hospital will show, which includes none at all. */
   z.strictObject({ status: z.literal("too-few"), dataAsOf: z.iso.date() }),
-  z.strictObject({
-    status: z.literal("cannot-answer"),
-    /** "code" means the site has no such code or says it does not record it, so a zero would mislead. */
-    missing: z.array(z.enum([...Capability.options, "code"])).min(1),
-    /**
-     * With "code": which of the question's codes, each once. Decided by the site's vocabulary and
-     * settings alone, never by its patients. "other-unit" means it is recorded, but not in the unit asked for.
-     */
-    codes: z.array(z.strictObject({ ...Code.shape, why: z.enum(["not-recorded", "other-unit"]) })).min(1).max(400).optional(),
-  }),
+  /**
+   * The hospital can't check every condition. Which ones is decided by its vocabulary and settings alone, never by
+   * its patients. upTo is the answer to the same question without those conditions, or with a wider code, so the
+   * true number is at most that. null means that what is left would be about other people altogether.
+   */
+  z.strictObject({ status: z.literal("indeterminate"), undetermined: z.array(Undetermined).min(1).max(400), upTo: Counts.nullable() }),
   /**
    * The hospital won't answer, such as when its privacy budget is spent. "intended-use" means its
    * published terms don't offer these specimen types for that use, which says nothing about patients.
@@ -77,7 +88,7 @@ export interface QueryResult {
   sites: SiteResult[];
   /**
    * Sum of the sites that answered with a count, and nothing else, so a hidden
-   * count can't be worked out from it. Patients seen at two sites count twice,
+   * count can't be worked out from it. Upper limits from indeterminate sites are left out. Patients seen at two sites count twice,
    * so show it as "up to".
    */
   total: { patientsUpTo: number; specimens: number; sitesCounted: number; sitesAsked: number };
