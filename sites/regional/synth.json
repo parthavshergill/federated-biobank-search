@@ -78,6 +78,7 @@
     "nausea-vomiting": 0.6, "multiple-trauma": 0.2, "twin-pregnancy": 0.1, "stillbirth": 0.04,
     "cannabis-use-disorder": 0.2, "placenta-previa": 0.09, "placental-abruption": 0.09,
     "postpartum-hemorrhage": 0.09, "ruptured-membranes": 0.09, "chorioamnionitis": 0.09, "hyperemesis": 0.09,
-    "hellp": 0.09, "croup": 0.1
+    "hellp": 0.09, "croup": 0.1, "polyhydramnios": 0.08, "eclampsia": 0.08, "rotavirus": 0.1, "rheumatic-fever": 0.1,
+    "testicular-torsion": 0.1, "scarlet-fever": 0.08
   }
 }
