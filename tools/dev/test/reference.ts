@@ -1,5 +1,5 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import type { Capability, Code, EventType, Query, RecordedEvent, SpecimenGroup, Use } from "@fbs/contracts";
+import type { Capability, Code, EventType, Query, RecordedEvent, SpecimenGroup, TimedEvent, Timing, Use } from "@fbs/contracts";
 import type { SitePack } from "@fbs/site/pack";
 
 // Counts a question the slow, obvious way: every person in the store in memory, one at a time. It exists to disagree
@@ -76,11 +76,28 @@ function matches(store: Store, entry: Entry, asked: RecordedEvent) {
   return !asked.result || entry.result === { positive: "LOINC:LA6576-8", negative: "LOINC:LA6577-6" }[asked.result];
 }
 
+/** Whether a day is where the timing says it should be, seen from that event of the same person. */
+function placed(store: Store, person: Person, day: number, { when, event, occurrence, withinDays }: Timing): boolean {
+  const most = withinDays ?? Infinity;
+  const days = person.entries.filter((entry) => matches(store, entry, event)).map((entry) => entry.day).sort((a, b) => a - b);
+  const from = occurrence === "any" ? days : occurrence === "last" ? days.slice(-1) : days.slice(0, 1);
+  return from.some((other) => {
+    if (when === "around") return Math.abs(day - other) <= most;
+    const apart = when === "after" ? day - other : other - day;
+    return apart > 0 && apart <= most;
+  });
+}
+const onRecord = (store: Store, person: Person, { timing, ...event }: TimedEvent) =>
+  person.entries.some((entry) => matches(store, entry, event) && (!timing || placed(store, person, entry.day, timing)));
+
+const yearOf = (day: number) => new Date(Date.UTC(1900, 0, 1 + day)).getUTCFullYear();
+const inRange = (n: number, { from = -Infinity, under = Infinity }: { from?: number | undefined; under?: number | undefined }) => n >= from && n < under;
+
 type Value<K extends keyof SpecimenGroup> = NonNullable<SpecimenGroup[K]>;
 interface Field<V> {
   needs: Capability | null;
-  /** True of one tube. indexDay is the first day of the indexEvent. */
-  tube?: (tube: Tube, wanted: V, indexDay: number, store: Store) => boolean;
+  /** True of one tube. */
+  tube?: (tube: Tube, wanted: V, person: Person, store: Store) => boolean;
   /** True of all the person's tubes that passed every tube test. */
   together?: (tubes: Tube[], wanted: V) => boolean;
 }
@@ -88,11 +105,9 @@ interface Field<V> {
 export const FIELDS: { [K in keyof Required<SpecimenGroup>]: Field<Value<K>> } = {
   types: { needs: "specimen-type", tube: (t, types, _, store) => falls(store, t.type, types) },
   bodySites: { needs: "body-site", tube: (t, sites, _, store) => falls(store, t.bodySite, sites) },
-  timing: { needs: "specimen-date", tube: (t, { when, withinDays = Infinity }, indexDay) => {
-    const daysAfter = when === "after" ? t.day - indexDay : indexDay - t.day;
-    return daysAfter > 0 && daysAfter <= withinDays;
-  } },
-  donorAge: { needs: "donor-age", tube: (t, { from = 0, under = Infinity }) => t.donorAge !== null && t.donorAge >= from && t.donorAge < under },
+  timing: { needs: "specimen-date", tube: (t, timing, person, store) => placed(store, person, t.day, timing) },
+  donorAge: { needs: "donor-age", tube: (t, range) => t.donorAge !== null && inRange(t.donorAge, range) },
+  collectionYear: { needs: "specimen-date", tube: (t, range) => inRange(yearOf(t.day), range) },
   minVolumeMl: { needs: "volume", tube: (t, least) => t.ml !== null && t.ml >= least },
   maxFreezeThawCycles: { needs: "freeze-thaw-cycles", tube: (t, most) => t.thaws !== null && t.thaws <= most },
   maxHoursToProcessing: { needs: "hours-to-processing", tube: (t, most) => t.hours !== null && t.hours <= most },
@@ -102,6 +117,12 @@ export const FIELDS: { [K in keyof Required<SpecimenGroup>]: Field<Value<K>> } =
   minDraws: { needs: "specimen-date", together: (tubes, least) => new Set(tubes.map((t) => t.day)).size >= least },
 };
 const fieldsOf = (group: SpecimenGroup) => Object.entries(group).map(([name, wanted]) => ({ wanted, ...(FIELDS[name as keyof SpecimenGroup] as Field<unknown>) }));
+
+/** Every event a question names, with the ones that others are placed around. */
+export function namedEvents({ has = [], hasAnyOf = [], lacks = [], specimenGroups }: Query): RecordedEvent[] {
+  const events: TimedEvent[] = [...has, ...hasAnyOf.flat(), ...lacks];
+  return [...events, ...[...events, ...specimenGroups].flatMap((x) => (x.timing ? [x.timing.event] : []))];
+}
 
 /** The type's published terms leave out one of the uses. */
 const notOffered = (pack: SitePack, type: string, uses: Use[]) =>
@@ -113,8 +134,8 @@ export function expectedStatus(store: Store, pack: SitePack, query: Query): "ind
     const priced = [...store.wider.keys()].filter((type) => falls(store, type, types) && pack.terms.some((t) => t.specimenTypes.some((s) => key(s) === type)));
     if (priced.length > 0 && priced.every((type) => notOffered(pack, type, query.intendedUse))) return "declined";
   }
-  const events = [...(query.has ?? []), ...(query.lacks ?? []), ...(query.indexEvent ? [query.indexEvent] : [])];
-  const needs = [...events.map((e) => e.type), ...(query.sex ? ["sex" as const] : []), ...query.specimenGroups.flatMap((g) => fieldsOf(g).flatMap((f) => f.needs ?? []))];
+  const events = namedEvents(query);
+  const needs = [...events.map((e) => e.type), ...(query.sex ? ["sex" as const] : []), ...(query.sameDay ? ["specimen-date" as const] : []), ...query.specimenGroups.flatMap((g) => fieldsOf(g).flatMap((f) => f.needs ?? []))];
   if (needs.some((n) => !pack.capabilities.includes(n))) return "indeterminate";
   for (const { type, codes, value } of events) {
     for (const code of codes) {
@@ -145,20 +166,22 @@ function canFill(all: Tube[][]): boolean {
 /** Exactly how many patients can give everything the question asks for. */
 export function count(store: Store, pack: SitePack, query: Query): number {
   return store.people.filter((person) => {
-    const on = (event: RecordedEvent) => person.entries.filter((entry) => matches(store, entry, event));
+    const on = (event: TimedEvent) => onRecord(store, person, event);
     if (query.sex && person.sex !== query.sex) return false;
-    if (query.has?.some((e) => on(e).length === 0) || query.lacks?.some((e) => on(e).length > 0)) return false;
-    const indexDay = query.indexEvent ? Math.min(...on(query.indexEvent).map((e) => e.day)) : 0;
-    if (indexDay === Infinity) return false;
+    if (!(query.has ?? []).every(on) || !(query.hasAnyOf ?? []).every((list) => list.some(on)) || (query.lacks ?? []).some(on)) return false;
     const usable = person.tubes.filter((t) => t.inStock && query.intendedUse.every((use) => t.uses.includes(use)) && !notOffered(pack, t.type, query.intendedUse));
-    const needed: Tube[][] = [];
-    for (const group of query.specimenGroups) {
-      const fields = fieldsOf(group);
-      const fitting = usable.filter((t) => fields.every((f) => !f.tube || f.tube(t, f.wanted, indexDay, store)));
-      if (!fields.every((f) => !f.together || f.together(fitting, f.wanted))) return false;
-      needed.push(...places(group, fitting));
-    }
-    return canFill(needed);
+    const canGive = (tubes: Tube[]) => {
+      const needed: Tube[][] = [];
+      for (const group of query.specimenGroups) {
+        const fields = fieldsOf(group);
+        const fitting = tubes.filter((t) => fields.every((f) => !f.tube || f.tube(t, f.wanted, person, store)));
+        if (!fields.every((f) => !f.together || f.together(fitting, f.wanted))) return false;
+        needed.push(...places(group, fitting));
+      }
+      return canFill(needed);
+    };
+    if (!query.sameDay) return canGive(usable);
+    return [...new Set(usable.map((t) => t.day))].some((day) => canGive(usable.filter((t) => t.day === day)));
   }).length;
 }
 

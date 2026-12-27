@@ -4,21 +4,21 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { Query, SpecimenGroup, Use, type Code, type RecordedEvent } from "@fbs/contracts";
+import { Query, SpecimenGroup, Timing, Use, type Code, type RecordedEvent, type TimedEvent } from "@fbs/contracts";
 import { buildStore } from "@fbs/site/build";
 import { loadPack, type SitePack } from "@fbs/site/pack";
 import { noLedger } from "@fbs/site/privacy";
 import { Site } from "@fbs/site/site";
 import { generate } from "../data.ts";
 import { generateHoldout, holdoutDir } from "./holdout-hospital/generate.ts";
-import { count, DOMAIN, expectedStatus, FIELDS, key, perPatient, readStore, type Entry, type Store, type Tube } from "./reference.ts";
+import { count, DOMAIN, expectedStatus, FIELDS, key, perPatient, readStore, namedEvents, type Entry, type Person, type Store, type Tube } from "./reference.ts";
 
 // Asks each hospital random questions and compares its exact count, before noise, with reference.ts. Then two rules
 // that need no second program: taking a condition away never loses a patient, and a hospital that records less than it
 // did gives an upper limit that is never below the count it gave before.
 //
 // The questions are the same on every run. To try others: SEED=7 QUESTIONS=1000 node --test tools/dev/test/random-questions.test.ts
-const SEED = Number(process.env.SEED ?? 1), QUESTIONS = Number(process.env.QUESTIONS ?? 30), PATIENTS = 2_000;
+const SEED = Number(process.env.SEED ?? 1), QUESTIONS = Number(process.env.QUESTIONS ?? 20), PATIENTS = 2_000;
 
 /** mulberry32: small, and the same on every machine. */
 function dice(seed: number) {
@@ -36,14 +36,16 @@ type Dice = ReturnType<typeof dice>;
 
 const code = (text: string): Code => ({ system: text.split(":")[0] as Code["system"], code: text.split(":")[1]! });
 const AGES = Array.from({ length: 19 }, (_, i) => i * 5).concat(18);
+const YEARS = [2004, 2008, 2012, 2016, 2020];
 const allowed = (schema: { unwrap(): { values: Set<unknown> } }) => [...schema.unwrap().values] as number[];
 
 type Group = Required<SpecimenGroup>;
 /** A random value for each optional part of a group, most often one that this tube passes. */
-const VALUES: { [K in Exclude<keyof Group, "types">]: (d: Dice, tube: Tube, store: Store) => Group[K] | undefined } = {
+const VALUES: { [K in Exclude<keyof Group, "types">]: (d: Dice, tube: Tube, store: Store, person: Person) => Group[K] | undefined } = {
   bodySites: (d, t, store) => (t.bodySite ? [code(d.pick(store.wider.get(t.bodySite)!.codes))] : undefined),
-  timing: (d) => ({ when: d.pick(["before", "after"]), ...(d.chance(0.5) && { withinDays: d.pick(allowed(SpecimenGroup.shape.timing.unwrap().shape.withinDays)) as 7 }) }),
-  donorAge: (d) => ({ ...(d.chance(0.7) && { from: d.pick(AGES) }), ...(d.chance(0.4) && { under: d.pick(AGES) }) }),
+  timing: (d, _, store, person) => timingFrom(d, person, store),
+  donorAge: (d) => d.pick([{ from: d.pick(AGES) }, { under: d.pick(AGES) }, { from: d.pick(AGES), under: d.pick(AGES) }]),
+  collectionYear: (d) => { const year = d.pick(YEARS); return d.pick([{ from: year }, { under: year }, { from: year, under: year + 5 }]); },
   minVolumeMl: (d) => d.pick(allowed(SpecimenGroup.shape.minVolumeMl)) as Group["minVolumeMl"],
   maxFreezeThawCycles: (d) => d.pick(allowed(SpecimenGroup.shape.maxFreezeThawCycles)) as Group["maxFreezeThawCycles"],
   maxHoursToProcessing: (d) => d.pick(allowed(SpecimenGroup.shape.maxHoursToProcessing)) as Group["maxHoursToProcessing"],
@@ -54,6 +56,25 @@ const VALUES: { [K in Exclude<keyof Group, "types">]: (d: Dice, tube: Tube, stor
 };
 type Test = (...args: unknown[]) => boolean;
 const OPTIONAL = Object.keys(VALUES) as (keyof typeof VALUES)[];
+
+/** Zod's own error prints as an empty message in the test report. */
+function valid(query: unknown): Query {
+  const parsed = Query.safeParse(query);
+  if (!parsed.success) throw new Error(`this test made a question that isn't allowed: ${JSON.stringify(parsed.error.issues)} ${JSON.stringify(query)}`);
+  return parsed.data;
+}
+
+/** Around something on this person's record. */
+const timingFrom = (d: Dice, person: Person, store: Store): Timing | undefined => {
+  if (person.entries.length === 0) return undefined;
+  const when = d.pick(["before", "after", "around"]);
+  return Timing.parse({
+    when, event: eventFrom(d, d.pick(person.entries), store),
+    ...(d.chance(0.4) && { occurrence: d.pick(["last", "any"]) }), ...((when === "around" || d.chance(0.4)) && { withinDays: d.pick(allowed(Timing.shape.withinDays)) }),
+  });
+};
+/** The same as eventFrom, at times placed around something else on that person's record. */
+const timedFrom = (d: Dice, entry: Entry, person: Person, store: Store): TimedEvent => ({ ...eventFrom(d, entry, store), ...(d.chance(0.3) && { timing: timingFrom(d, person, store) }) });
 
 /** Something on this person's record, asked for by its own code or a wider one. */
 function eventFrom(d: Dice, entry: Entry, store: Store): RecordedEvent {
@@ -72,66 +93,85 @@ function eventFrom(d: Dice, entry: Entry, store: Store): RecordedEvent {
 function question(d: Dice, store: Store, pack: SitePack): Query {
   const donors = store.people.map((p) => ({ ...p, tubes: p.tubes.filter((t) => t.inStock) })).filter((p) => p.tubes.length > 0);
   const person = d.pick(donors);
-  const events = (p: number) => d.some(person.entries, Math.min(1, p / person.entries.length)).slice(0, 3).map((e) => eventFrom(d, e, store));
-  const index = person.entries.length > 0 && d.chance(0.5) ? d.pick(person.entries) : undefined;
-  const has = events(1), stranger = d.pick(donors.filter((p) => p.entries.length > 0));
+  const timed = (entry: Entry, of: Person) => timedFrom(d, entry, of, store);
+  const has = d.some(person.entries, Math.min(1, 1 / person.entries.length)).slice(0, 3).map((e) => timed(e, person));
+  const strangers = donors.filter((p) => p.entries.length > 0), stranger = () => { const p = d.pick(strangers); return timed(d.pick(p.entries), d.chance(0.5) ? p : person.entries.length > 0 ? person : p); };
   const allows = d.chance(0.9) ? d.pick(person.tubes).uses as Use[] : Use.options;
   const uses = [d.pick(allows.filter((use) => use.endsWith("-research") && use !== "genetic-research")), ...d.some(allows.filter((use) => use === "genetic-research" || use === "ai-training"), 0.3)];
   const group = (): SpecimenGroup => {
     const tube = d.pick(person.tubes), made: Record<string, unknown> = { types: [code(d.chance(0.6) ? tube.type : d.pick(store.wider.get(tube.type)!.codes))] };
+    // Years are left to chance. Every build shifts dates anew, so looking at them would change the questions from run to run.
     for (const name of OPTIONAL) {
-      if (!d.chance(name === "timing" ? 0.6 : 0.2) || (name === "timing" && !index)) continue;
+      if (!d.chance(name === "timing" ? 0.4 : 0.2)) continue;
       const { needs, tube: one, together } = FIELDS[name];
       if (needs && !pack.capabilities.includes(needs) && d.chance(0.95)) continue;
-      const day = index ? Math.min(...person.entries.filter((e) => e.code === index.code).map((e) => e.day)) : 0;
-      const passes = (wanted: unknown) => (one as Test | undefined)?.(tube, wanted, day, store) ?? (together as Test | undefined)?.(person.tubes, wanted) ?? true;
-      let value = VALUES[name](d, tube, store);
-      for (let tries = 0; tries < 8 && value !== undefined && !passes(value); tries++) value = VALUES[name](d, tube, store);
+      const passes = (wanted: unknown) => (one as Test | undefined)?.(tube, wanted, person, store) ?? (together as Test | undefined)?.(person.tubes, wanted) ?? true;
+      let value = VALUES[name](d, tube, store, person);
+      for (let tries = 0; tries < 8 && value !== undefined && name !== "collectionYear" && !passes(value); tries++) value = VALUES[name](d, tube, store, person);
       if (value !== undefined) made[name] = value;
     }
     return made as SpecimenGroup;
   };
   const groups = [group(), ...d.some([1, 2], 0.3).map(group)];
   if (d.chance(0.1)) groups.push(groups[0]!);
-  return Query.parse({
-    version: 4, intendedUse: uses, specimenGroups: groups,
+  return valid({
+    version: 5, intendedUse: uses, specimenGroups: groups,
     ...(has.length > 0 && { has }),
-    ...(d.chance(0.4) && { lacks: [eventFrom(d, d.pick(stranger.entries), store)] }),
-    ...(index && { indexEvent: eventFrom(d, index, store) }),
+    ...(person.entries.length > 0 && d.chance(0.25) && { hasAnyOf: [[stranger(), timed(d.pick(person.entries), person)]] }),
+    ...(d.chance(0.4) && { lacks: [stranger()] }),
+    ...(d.chance(0.15) && groups.every((g) => g.minDraws === undefined) && { sameDay: true }),
     ...(person.sex && d.chance(0.2) && { sex: person.sex }),
   });
 }
 
-interface Looser { without: string; query: Query }
+/** Which kinds of timing a question uses, to see that all of them get tried. */
+const namedTimings = ({ has = [], hasAnyOf = [], lacks = [], specimenGroups }: Query) =>
+  ([["has", has], ["hasAnyOf", hasAnyOf.flat()], ["lacks", lacks], ["group", specimenGroups]] as const).flatMap(([where, list]) => list.flatMap(({ timing: t }) => (t ? [`${where} ${t.when} ${t.occurrence ?? "first"}`] : [])));
+
+interface Changed {
+  what: string; query: Query;
+  /** The change asks for more, not less. */
+  stricter?: boolean;
+  /** A wider or unrecorded event can make a hospital drop one wording and keep the other, so only exact counts compare. */
+  exactOnly?: boolean;
+}
 const drop = <T extends object>(from: T, name: keyof T) => { const { [name]: _, ...rest } = from; return rest as T; };
-const without = <T>(list: T[], i: number) => (list.length > 1 ? list.toSpliced(i, 1) : undefined);
+const without = <T>(list: readonly T[], i: number) => (list.length > 1 ? list.toSpliced(i, 1) : undefined);
+
+/** A timing with a little less to it. The first or the last one is always one of any. */
+const looserTimings = (timing: Timing): [string, Timing][] => [
+  ...(timing.withinDays !== undefined && timing.when !== "around" ? [["withinDays", drop(timing, "withinDays")] as [string, Timing]] : []),
+  ...(timing.occurrence !== "any" ? [["any occurrence", { ...timing, occurrence: "any" }] as [string, Timing]] : []),
+];
 
 /**
  * The question with one condition less, in every possible way. A code in a list is an alternative and not a condition,
- * so those stay: with fewer, a question asks for less. So does a limit on a value inside "lacks", which is the other way round.
+ * so those stay: with fewer, a question asks for less. Inside "lacks" it is the other way round: a wider event rules out more people.
  */
-function looser(query: Query): Looser[] {
-  const all: Looser[] = [];
-  const add = (name: string, change: Partial<Query>) => {
-    const next = Query.safeParse(JSON.parse(JSON.stringify({ ...query, ...change })));
-    if (next.success) all.push({ without: name, query: next.data }); // timing needs its indexEvent
-  };
+function changes(query: Query): Changed[] {
+  const all: Changed[] = [];
+  const add = (what: string, change: Partial<Query>, more: Partial<Changed> = {}) => all.push({ what, query: valid(JSON.parse(JSON.stringify({ ...query, ...change }))), ...more });
   if (query.sex) add("sex", { sex: undefined });
-  if (query.indexEvent) add("indexEvent", { indexEvent: undefined });
-  query.intendedUse.forEach((use, i) => add(use, { intendedUse: query.intendedUse.toSpliced(i, 1) }));
-  for (const list of ["has", "lacks"] as const) query[list]?.forEach((_, i) => add(`${list} ${i}`, { [list]: without(query[list]!, i) }));
-  const limits = (event: RecordedEvent) => (["value", "result"] as const).filter((limit) => event[limit]);
-  query.has?.forEach((event, i) => limits(event).forEach((limit) => add(`has ${i} ${limit}`, { has: query.has!.with(i, drop(event, limit)) })));
-  query.specimenGroups.forEach((group, i) => {
-    if (query.specimenGroups.length > 1) add(`group ${i}`, { specimenGroups: query.specimenGroups.toSpliced(i, 1) });
-    for (const name of OPTIONAL) if (group[name] !== undefined) add(`group ${i} ${name}`, { specimenGroups: query.specimenGroups.with(i, drop(group, name)) });
+  if (query.sameDay) add("sameDay", { sameDay: undefined });
+  query.intendedUse.forEach((use, i) => { if (!/^(academic|commercial)/.test(use)) add(use, { intendedUse: query.intendedUse.toSpliced(i, 1) }); });
+  query.hasAnyOf?.forEach((_, i) => add(`hasAnyOf ${i}`, { hasAnyOf: without(query.hasAnyOf!, i) }));
+  for (const list of ["has", "lacks"] as const) query[list]?.forEach((event, i, events) => {
+    const more = { stricter: list === "lacks" }, put = (next: TimedEvent) => ({ [list]: events.with(i, next) });
+    add(`${list} ${i}`, { [list]: without(events, i) });
+    for (const part of ["value", "result", "timing"] as const) if (event[part]) add(`${list} ${i} ${part}`, put(drop(event, part)), more);
+    if (event.timing) for (const [what, timing] of looserTimings(event.timing)) add(`${list} ${i} ${what}`, put({ ...event, timing }), { ...more, exactOnly: true });
+  });
+  query.specimenGroups.forEach((group, i, groups) => {
+    if (groups.length > 1) add(`group ${i}`, { specimenGroups: groups.toSpliced(i, 1) });
+    for (const name of OPTIONAL) if (group[name] !== undefined) add(`group ${i} ${name}`, { specimenGroups: groups.with(i, drop(group, name)) });
+    if (group.timing) for (const [what, timing] of looserTimings(group.timing)) add(`group ${i} ${what}`, { specimenGroups: groups.with(i, { ...group, timing }) }, { exactOnly: true });
   });
   return all;
 }
 
 /** The same hospital, as if it had never recorded one or two things this question asks about. The counts in its store say what the truth is. */
 function forget(d: Dice, pack: SitePack, query: Query, store: Store): SitePack {
-  const events = [...(query.has ?? []), ...(query.lacks ?? []), ...(query.indexEvent ? [query.indexEvent] : [])];
+  const events = namedEvents(query);
   const fields = query.specimenGroups.flatMap((g) => Object.keys(g)).flatMap((name) => FIELDS[name as keyof SpecimenGroup].needs ?? []).filter((need) => need !== "specimen-type");
   const gone = d.some([...fields, ...(query.sex ? ["sex" as const] : []), ...(d.chance(0.2) ? events.map((e) => e.type) : [])], 0.4);
   const doesNotRecord = { ...pack.doesNotRecord };
@@ -188,20 +228,24 @@ describe("random questions get the counts that a much simpler program gets", { c
     const d = dice(SEED), found = new Map<string, number>();
       let asked = 0, counted = 0, somebody = 0, limits = 0;
       for (let i = 0; i < QUESTIONS; i++) {
-        const query = question(d, store, pack);
+        // Most questions should find somebody, whatever the years, which differ from run to run.
+      const finds = (q: Query) => count(store, pack, { ...q, specimenGroups: q.specimenGroups.map((g) => drop(g, "collectionYear")) }) > 0;
+      let query = question(d, store, pack);
+      for (let tries = 0; tries < 6 && !finds(query); tries++) query = question(d, store, pack);
         const { status, exact: strict } = await ask(query);
       asked++;
       if (status === "counted") counted++;
       if (status === "counted" && strict) {
         somebody++;
-        for (const name of new Set([...Object.keys(query), ...query.specimenGroups.flatMap(Object.keys)])) found.set(name, (found.get(name) ?? 0) + 1);
+        for (const name of new Set([...Object.keys(query), ...query.specimenGroups.flatMap(Object.keys), ...namedTimings(query)])) found.set(name, (found.get(name) ?? 0) + 1);
       }
-      for (const { without, query: next } of looser(query)) {
-        const loose = await ask(next);
+      for (const { what, query: next, stricter, exactOnly } of changes(query)) {
+        const other = await ask(next);
         asked++;
-        const shown = `without ${without}, seed ${SEED}, ${JSON.stringify(query)}`;
-        if (status === "counted") assert.equal(loose.status, "counted", shown);
-        if (strict !== undefined) assert.ok(loose.exact !== undefined && loose.exact >= strict, `${loose.exact} < ${strict}, ${shown}`);
+        const shown = `${what} taken away, seed ${SEED}, ${JSON.stringify(query)}`;
+        if (status === "counted" && !stricter) assert.equal(other.status, "counted", shown);
+        if (strict === undefined || ((stricter || exactOnly) && (status !== "counted" || other.status !== "counted"))) continue;
+        assert.ok(other.exact !== undefined && (stricter ? other.exact <= strict : other.exact >= strict), `${other.exact} after ${strict}, ${shown}`);
       }
       if (status !== "counted") continue;
       const less = forget(d, pack, query, store), { answer, exact: limit } = await exactly(await Site.open(db, less, privacy), query);

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { breakdownGroups, systemClock, type Code, type EventType, type Query, type QueryResult, type RecordedEvent, type SpecimenGroup } from "@fbs/contracts";
+import { breakdownGroups, systemClock, type Code, type EventType, type Query, type QueryResult, type RecordedEvent, type SpecimenGroup, type TimedEvent } from "@fbs/contracts";
 import { createApp } from "@fbs/hub/app";
 import { memoryDoorbell } from "@fbs/hub/doorbell";
 import { memoryStore } from "@fbs/hub/stores/memory";
@@ -50,7 +50,7 @@ const dx = (code: string): RecordedEvent => ({ type: "diagnosis", codes: [snomed
 const event = (type: EventType, system: Code["system"], code: string): RecordedEvent => ({ type, codes: [{ system, code }] });
 const diabetes = dx("73211009"), heartFailure = dx("84114007"), kidneyDisease = dx("709044004"), cancer = dx("363346000");
 const metformin = event("treatment", "RxNorm", "6809"), healthy = event("observation", "SNOMED", "102512003");
-const ask = (rest: Partial<Query>, ...groups: SpecimenGroup[]): Query => ({ version: 4, intendedUse: ["academic-research"], specimenGroups: groups.length ? groups : [{ types: [plasma] }], ...rest });
+const ask = (rest: Partial<Query>, ...groups: SpecimenGroup[]): Query => ({ version: 5, intendedUse: ["academic-research"], specimenGroups: groups.length ? groups : [{ types: [plasma] }], ...rest });
 
 const round = (n: number) => Math.round(n / 10) * 10;
 /** People with a tube in stock that fits a condition on tube t, and the tubes they give together. Only what universities may use, unless told otherwise. */
@@ -78,7 +78,7 @@ test("before and after an event use its first entry, however often it was writte
   const first = "(SELECT min(on_date) FROM fact f WHERE f.person = t.person AND local_code = 'METFORMIN HCL')";
   const side = (sign: string) => `person IN (SELECT person FROM tube t WHERE in_stock = 1 AND contents = 'PL' AND drawn ${sign} ${first})`;
   assert.deepEqual(
-    await counts(ask({ indexEvent: metformin }, { types: [plasma], timing: { when: "before" } }, { types: [plasma], timing: { when: "after" } })),
+    await counts(ask({}, { types: [plasma], timing: { when: "before", event: metformin } }, { types: [plasma], timing: { when: "after", event: metformin } })),
     await truth(`contents = 'PL' AND drawn != ${first} AND ${side("<")} AND ${side(">")}`, "U", 2),
   );
 });
@@ -125,7 +125,7 @@ test("a total volume per person can be met by several small tubes", async () => 
 test("separate draws are counted by day, not by tube", async () => {
   assert.deepEqual(await counts(ask({}, { types: [plasma], minDraws: 3 })), await truth(together("contents = 'PL'", "count(DISTINCT drawn) >= 3"), "U", 3));
   const after = "contents = 'PL' AND drawn > (SELECT min(on_date) FROM fact f WHERE f.person = t.person AND local_code = 'METFORMIN HCL')";
-  assert.deepEqual(await counts(ask({ indexEvent: metformin }, { types: [plasma], timing: { when: "after" }, minDraws: 4 })), await truth(together(after, "count(DISTINCT drawn) >= 4"), "U", 4));
+  assert.deepEqual(await counts(ask({}, { types: [plasma], timing: { when: "after", event: metformin }, minDraws: 4 })), await truth(together(after, "count(DISTINCT drawn) >= 4"), "U", 4));
 });
 
 /** The upper limit it gives when it can't check the conditions at these paths. */
@@ -190,8 +190,32 @@ test("two different specimen groups need two specimens", async () => {
   assert.equal(patients, (await truth("contents = 'CSF' AND person IN (SELECT person FROM tube WHERE contents = 'CSF' AND in_stock = 1 GROUP BY 1 HAVING count(*) >= 2 AND max(ml) >= 1)"))[0]);
 });
 
-// The question format can't say this yet. Write the test when it can.
-test.todo("specimens can be limited by collection date");
+test("specimens can be limited by collection date", async () => {
+  // The store's dates are up to a year early, so what comes back lies between two counts by the real year.
+  const year = (test: string) => truth(`contents = 'PL' AND drawn // 10000 + 1700 ${test}`), [patients] = await counts(ask({}, { types: [plasma], collectionYear: { from: 2012, under: 2016 } }));
+  const [least] = await year("BETWEEN 2013 AND 2015"), [most] = await year("BETWEEN 2012 AND 2016");
+  assert.ok(patients! >= least! && patients! <= most! && least! < most!, `${patients} is not from ${least} to ${most}`);
+});
+
+test("specimens can come from one visit", async () => {
+  const visit = (test: string) => `contents = 'PL' AND (person, drawn) IN (SELECT (person, drawn) FROM tube WHERE in_stock = 1 GROUP BY ALL HAVING ${test})`;
+  const serum = snomed("119364003"), both = "bool_or(contents = 'PL') AND bool_or(contents = 'SE')";
+  const together = await counts(ask({ sameDay: true }, { types: [plasma] }, { types: [serum] }));
+  assert.deepEqual(together, await truth(visit(both), "U", 2));
+  assert.ok(together[0]! < (await counts(ask({}, { types: [plasma] }, { types: [serum] })))[0]!);
+  assert.deepEqual(await counts(ask({ sameDay: true }, { types: [plasma], minTotalVolumeMl: 1 })), await truth(visit("sum(ml) FILTER (contents = 'PL') >= 1"), "U", null));
+});
+
+test("events can be alternatives, and placed around each other", async () => {
+  const day = (d: string) => `strptime((${d} + 17000000)::VARCHAR, '%Y%m%d')::DATE`;
+  assert.deepEqual(await counts(ask({ hasAnyOf: [[heartFailure, kidneyDisease]] })), await truth(`contents = 'PL' AND (${has("CHF")} OR ${has("CKD")})`));
+  const near = (of: string) => `person IN (SELECT a.person FROM fact a JOIN (SELECT person, ${of} AS met FROM fact WHERE local_code = 'METFORMIN HCL' GROUP BY 1) m ON m.person = a.person
+    WHERE local_code = 'HTN' AND abs(${day("on_date")} - ${day("met")}) <= 365)`;
+  const around = (occurrence?: "last"): TimedEvent => ({ ...dx("38341003"), timing: { when: "around", event: metformin, withinDays: 365, ...(occurrence && { occurrence }) } });
+  assert.deepEqual(await counts(ask({ has: [around()] })), await truth(`contents = 'PL' AND ${near("min(on_date)")}`));
+  assert.deepEqual(await counts(ask({ has: [around("last")] })), await truth(`contents = 'PL' AND ${near("max(on_date)")}`));
+  assert.deepEqual(await counts(ask({ lacks: [around()] })), await truth(`contents = 'PL' AND NOT ${near("min(on_date)")}`));
+});
 
 test("it stays out of every deployment", async () => {
   assert.ok(!(await readdir(join(root, "sites"))).includes(pack.siteId));
