@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { VOCABULARY, type Query } from "@fbs/contracts";
+import { LISTED_VALUES, VOCABULARY, type Query } from "@fbs/contracts";
 import { buildStore } from "@fbs/site/build";
 import { loadPack } from "@fbs/site/pack";
 import { noLedger } from "@fbs/site/privacy";
@@ -93,8 +93,10 @@ test("the pipeline removes identity and withdrawn consent, and a running site fo
   const settings = JSON.parse(await readFile(join(packDir, "site.json"), "utf8"));
   await writeFile(join(changed.packDir, "site.json"), JSON.stringify({ ...settings, doesNotRecord: { diagnosis: [{ system: "SNOMED", code: "363346000" }] } }));
   await assert.rejects(buildStore(changed), /SNOMED 363346000 is not recorded/); // it has narrower ones
-  await writeFile(join(changed.packDir, "site.json"), JSON.stringify({ ...settings, recordsValues: { tubeTypes: ["heparin"] } }));
-  await assert.rejects(buildStore(changed), /tubeTypes are in recordsValues/);
+  await writeFile(join(changed.packDir, "site.json"), JSON.stringify({ ...settings, recordsValues: { tubeTypes: [{ values: ["heparin"] }] } }));
+  await assert.rejects(buildStore(changed), /tubeTypes are as recordsValues says/);
+  await writeFile(join(changed.packDir, "site.json"), JSON.stringify({ ...settings, recordsValues: { tubeTypes: [{ values: LISTED_VALUES.tubeTypes, always: true }] } }));
+  await assert.rejects(buildStore(changed), /tubeTypes are as recordsValues says/, "some have none");
   assert.deepEqual((await ids()).flat(), idsAfter, "the old store stays");
 });
 

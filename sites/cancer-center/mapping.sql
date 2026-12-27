@@ -68,7 +68,7 @@ INSERT INTO specimen_inventory (specimen_id, parent_specimen_id, is_available, v
   SELECT v.specimen_id, parent.specimen_id, v.vial_status = 'In', v.volume::DOUBLE, v.thaws::INTEGER, v."UDF_102"::DOUBLE,
          CASE v."UDF_103" WHEN 'EDTA' THEN 'edta' WHEN 'STRECK' THEN 'cfdna-stabilizer' WHEN 'ACD' THEN 'acid-citrate-dextrose' WHEN 'SST' THEN 'serum-separator' WHEN 'HEP' THEN 'heparin' END,
          CASE WHEN v.material_type = 'FFPE Block' THEN 'formalin-fixed' ELSE 'frozen' END,
-         CASE v."UDF_104" WHEN 'T' THEN 'tumor' WHEN 'N' THEN 'normal-adjacent' END
+         CASE WHEN v."UDF_104" IS NULL THEN NULL WHEN v."UDF_104" = 'T' THEN 'tumor' WHEN v."UDF_104" = 'N' THEN 'normal-adjacent' ELSE error('unknown UDF_104: ' || v."UDF_104") END
   FROM vials v LEFT JOIN vials parent ON parent.vial_id = v.parent_id;
 
 INSERT INTO specimen_analysis

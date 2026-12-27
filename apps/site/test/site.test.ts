@@ -379,7 +379,10 @@ test("the same question gets the same noise and one charge, however it is writte
   await db.run("UPDATE specimen_inventory SET volume_ml = 1");
   await db.run("UPDATE cdm_source SET build_id = '00000000-0000-0000-0000-000000000001'");
   const charges: Charge[][] = [];
-  const site = await Site.open(db, { ...pack, alwaysPermitted: ["genetic-research"], collectingSince: 2012, recordsValues: { tubeTypes: ["edta", "cfdna-stabilizer"] } }, { noise: keyedNoise("s"), ledger: { spend: async (c) => { charges.push(c); return true; } } });
+  const site = await Site.open(db, { ...pack, alwaysPermitted: ["genetic-research"], collectingSince: 2012, recordsValues: {
+    tubeTypes: [{ specimenTypes: [plasma], values: ["edta", "cfdna-stabilizer"], always: true }, { specimenTypes: [serum], values: ["serum-separator"], always: true }, { specimenTypes: [snomed("258580003")], values: ["edta"], always: false }, { values: [], always: false }],
+    preservations: [{ specimenTypes: [snomed("441652008")], values: ["formalin-fixed"], always: true }, { values: ["frozen"], always: true }],
+  } }, { noise: keyedNoise("s"), ledger: { spend: async (c) => { charges.push(c); return true; } } });
   /** Each question in turn, by the first one that it shares its noise with. */
   const same = async (...groups: Partial<SpecimenGroup>[][]) => {
     charges.length = 0;
@@ -425,9 +428,18 @@ test("the same question gets the same noise and one charge, however it is writte
   const timed = (timing: Omit<Timing, "event">, rest: Partial<Query> = {}) => ({ specimenGroups: [{ types: [plasma], timing: { ...timing, event: smoker } }], ...rest });
   assert.deepEqual(await alike(timed({ when: "after" }), timed({ when: "after", occurrence: "any" }), timed({ when: "after" }, { has: [smoker] }), timed({ when: "after", occurrence: "last" })), [0, 0, 0, 3]);
   assert.deepEqual(await alike(timed({ when: "before", occurrence: "any" }), timed({ when: "before", occurrence: "last" }), timed({ when: "before" })), [0, 0, 2]);
-  // Values the hospital's records never use add nobody, and any of those alone finds the same nobody.
-  const tube = (...tubeTypes: NonNullable<SpecimenGroup["tubeTypes"]>) => ({ specimenGroups: [{ types: [plasma], tubeTypes }] });
-  assert.deepEqual(await alike(tube("edta"), tube("edta", "heparin"), tube("citrate", "edta"), tube("edta", "cfdna-stabilizer"), tube("heparin"), tube("citrate", "no-additive")), [0, 0, 0, 3, 4, 4]);
+  // Values that such a specimen can't have, or one that all of them have, add nothing.
+  const of = (types: Code[], fields: Partial<SpecimenGroup> = {}) => ({ specimenGroups: [{ types, ...fields }] }), blood = snomed("119297000"), whole = snomed("258580003"), block = snomed("441652008");
+  assert.deepEqual(await alike(of([plasma], { tubeTypes: ["edta"] }), of([plasma], { tubeTypes: ["edta", "heparin", "serum-separator"] }), of([plasma, serum], { tubeTypes: ["edta"] }), of([plasma], { tubeTypes: ["edta"], preservations: ["frozen", "dried"] }), of([plasma])), [0, 0, 0, 0, 4]);
+  assert.deepEqual(await alike(of([plasma]), of([plasma], { tubeTypes: ["edta", "cfdna-stabilizer"] }), of([plasma], { preservations: ["frozen"] }), of([plasma, block], { preservations: ["frozen"] })), [0, 0, 0, 0]);
+  assert.deepEqual(await alike(of([serum]), of([blood], { tubeTypes: ["serum-separator"] }), of([plasma, serum], { tubeTypes: ["serum-separator", "citrate"] }), of([blood])), [0, 0, 0, 3]);
+  // Frozen leaves the blocks out of tissue, and whole blood doesn't always have a tube on record.
+  assert.deepEqual(await alike(of([tissue]), of([tissue], { preservations: ["frozen"] }), of([tissue], { preservations: ["formalin-fixed"] }), of([block]), of([tissue, block])), [0, 1, 2, 2, 0]);
+  assert.deepEqual(await alike(of([whole]), of([whole], { tubeTypes: ["edta"] }), of([whole], { tubeTypes: ["edta", "citrate"] })), [0, 1, 1]);
+  // Only blood has a tube, and all blood is frozen.
+  assert.deepEqual(await alike(of([snomed("123038009")], { tubeTypes: ["edta"] }), of([snomed("123038009")], { tubeTypes: ["edta"], preservations: ["frozen"] })), [0, 0]);
+  // Nobody.
+  assert.deepEqual(await alike(of([plasma], { tubeTypes: ["heparin"] }), of([plasma], { tubeTypes: ["citrate", "no-additive"] })), [0, 0]);
   // How many tubes a total takes differs per patient, so there is no number, even where the total is idle.
   const total = await site.answer(ask({ types: [serum], minVolumeMl: 1, minTotalVolumeMl: 1 }));
   assert.ok(total.status === "answered" && total.specimens === null);

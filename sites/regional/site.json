@@ -11,7 +11,12 @@
   },
   "alwaysPermitted": ["genetic-research"],
   "collectingSince": 2012,
-  "recordsValues": { "tubeTypes": ["edta"] },
+  "recordsValues": {
+    "tubeTypes": [
+      { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "258580003" }], "values": ["edta"], "always": true },
+      { "values": [] }
+    ]
+  },
   "addOns": [
     { "id": "follow-up-1-year", "name": "One year of follow-up records", "description": "De-identified diagnoses, treatments and lab results, refreshed once.", "priceUsd": 90, "per": "patient", "turnaroundDays": 21 }
   ],

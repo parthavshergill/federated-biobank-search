@@ -9,7 +9,20 @@
     "diagnosis": [{ "system": "SNOMED", "code": "254637007" }, { "system": "SNOMED", "code": "254632001" }, { "system": "SNOMED", "code": "408643008" }]
   },
   "collectingSince": 2012,
-  "recordsValues": { "tubeTypes": ["edta", "cfdna-stabilizer", "heparin"], "preservations": ["frozen", "formalin-fixed"], "tissueStatuses": ["tumor", "normal-adjacent", "affected"] },
+  "recordsValues": {
+    "tubeTypes": [
+      { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }], "values": ["edta", "cfdna-stabilizer", "heparin"], "always": true },
+      { "values": [] }
+    ],
+    "preservations": [
+      { "specimenTypes": [{ "system": "SNOMED", "code": "441652008" }], "values": ["formalin-fixed"], "always": true },
+      { "values": ["frozen"], "always": true }
+    ],
+    "tissueStatuses": [
+      { "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }, { "system": "SNOMED", "code": "441652008" }], "values": ["tumor", "normal-adjacent", "affected"] },
+      { "values": [] }
+    ]
+  },
   "addOns": [
     { "id": "wgs-30x", "name": "Whole genome sequencing", "description": "30x coverage, delivered as aligned reads and variant calls.", "analysis": "whole-genome-sequencing", "specimenTypes": [{ "system": "SNOMED", "code": "258566005" }, { "system": "SNOMED", "code": "119297000" }], "priceUsd": 850, "per": "specimen", "turnaroundDays": 45 },
     { "id": "rna-seq", "name": "RNA sequencing", "description": "Bulk RNA sequencing of one tissue block.", "analysis": "rna-sequencing", "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }], "priceUsd": 420, "per": "specimen", "turnaroundDays": 40 },

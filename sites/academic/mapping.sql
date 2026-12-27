@@ -74,7 +74,8 @@ INSERT INTO specimen_inventory (specimen_id, parent_specimen_id, is_available, v
   SELECT l.specimen_id, parent.specimen_id, l.storage_status = 'Stored', l.volume_ul / 1000, l.thaw_count,
          CASE l.specimen_class WHEN 'Plasma (EDTA)' THEN 'edta' WHEN 'Plasma (Streck)' THEN 'cfdna-stabilizer' WHEN 'Plasma (Heparin)' THEN 'heparin' END,
          CASE WHEN l.specimen_class = 'FFPE Block' THEN 'formalin-fixed' ELSE 'frozen' END,
-         CASE l.pathology WHEN 'Tumor' THEN 'tumor' WHEN 'Adjacent normal' THEN 'normal-adjacent' WHEN 'Lesional' THEN 'affected' END
+         CASE WHEN l.pathology IS NULL THEN NULL WHEN l.pathology = 'Tumor' THEN 'tumor' WHEN l.pathology = 'Adjacent normal' THEN 'normal-adjacent' WHEN l.pathology = 'Lesional' THEN 'affected'
+              ELSE error('unknown pathology label: ' || l.pathology) END
   FROM linked l LEFT JOIN linked parent ON parent.label = l.parent_label;
 
 INSERT INTO specimen_analysis

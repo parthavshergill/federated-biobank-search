@@ -17,7 +17,22 @@
   },
   "alwaysPermitted": ["genetic-research"],
   "collectingSince": 2012,
-  "recordsValues": { "tubeTypes": ["edta", "cfdna-stabilizer", "acid-citrate-dextrose", "serum-separator", "heparin"], "preservations": ["frozen", "formalin-fixed"], "tissueStatuses": ["tumor", "normal-adjacent"] },
+  "recordsValues": {
+    "tubeTypes": [
+      { "specimenTypes": [{ "system": "SNOMED", "code": "119364003" }], "values": ["serum-separator"], "always": true },
+      { "specimenTypes": [{ "system": "SNOMED", "code": "119359002" }], "values": ["heparin"], "always": true },
+      { "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }, { "system": "SNOMED", "code": "441652008" }], "values": [] },
+      { "values": ["edta", "cfdna-stabilizer", "acid-citrate-dextrose"], "always": true }
+    ],
+    "preservations": [
+      { "specimenTypes": [{ "system": "SNOMED", "code": "441652008" }], "values": ["formalin-fixed"], "always": true },
+      { "values": ["frozen"], "always": true }
+    ],
+    "tissueStatuses": [
+      { "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }, { "system": "SNOMED", "code": "441652008" }], "values": ["tumor", "normal-adjacent"] },
+      { "values": [] }
+    ]
+  },
   "addOns": [
     { "id": "wes", "name": "Whole exome sequencing", "description": "Tumor exome at 200x, with variant calls.", "analysis": "whole-exome-sequencing", "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }], "priceUsd": 390, "per": "specimen", "turnaroundDays": 30 },
     { "id": "pathology-review", "name": "Pathology review", "description": "A pathologist confirms the diagnosis and estimates tumor content.", "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }], "priceUsd": 60, "per": "specimen", "turnaroundDays": 10 }

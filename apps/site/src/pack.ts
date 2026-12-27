@@ -4,6 +4,16 @@ import { AddOns, Capability, Code, EventType, LISTED_VALUES, SMALLEST_COUNT, Ter
 import { z } from "zod";
 import { rarelyShowsTen } from "./privacy.ts";
 
+/** Which values of a property the specimens of some types can have on record. */
+const recordedValues = <const T extends string>(options: readonly T[]) => z.array(z.strictObject({
+  /** These types and narrower ones. Every type that no other entry names, if left out. The first entry that fits a specimen counts. */
+  specimenTypes: z.array(Code).min(1).optional(),
+  /** Empty if the hospital has nowhere to record it for these types. */
+  values: z.array(z.enum(options)),
+  /** Every such specimen has a value on record, because the hospital's system demands one or its label for the specimen implies it. */
+  always: z.boolean().default(false),
+})).min(1).optional();
+
 /**
  * site.json: the per-hospital settings that sit beside mapping.sql in a site pack. After changing doesNotRecord, alwaysPermitted,
  * collectingSince or recordsValues, build the store again: only the build checks that they are true of the data, and the running site trusts them.
@@ -30,10 +40,14 @@ const SitePack = z.strictObject({
    */
   collectingSince: z.int().min(1900).max(2100).optional(),
   /**
-   * For a property with a fixed list of values, the ones that the hospital's records use at all. The build checks it. Naming another one
-   * in a question adds no specimens, so it gets the same noise. Without it, each such value is another look at one count.
+   * For a property with a fixed list of values, the ones that the hospital's system can record for each specimen type. A question that also names
+   * others, or that asks for what every such specimen has, gets the same noise as one that doesn't. Without it, each of those is another look at one count.
+   * Take it from the system, such as the choices in its form, and never from the rows: a list that grew with them
+   * would show when the first such specimen came in. The build checks that no row breaks it.
    */
-  recordsValues: z.partialRecord(z.enum(Object.keys(LISTED_VALUES) as [ListedField]), z.array(z.string()).min(1)).default({}),
+  recordsValues: z.strictObject({
+    tubeTypes: recordedValues(LISTED_VALUES.tubeTypes), preservations: recordedValues(LISTED_VALUES.preservations), tissueStatuses: recordedValues(LISTED_VALUES.tissueStatuses),
+  } satisfies Record<ListedField, z.ZodType>).default({}),
   /** What the hospital offers with its specimens at extra cost. Published as it stands. */
   addOns: AddOns.default([]),
   /** Prices, shipping time and permitted uses. Published as it stands. */

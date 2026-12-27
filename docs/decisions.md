@@ -32,8 +32,10 @@ record. The question format, the check for "indeterminate", the SQL, the check o
 the store with its mapping, and the column's name in the runner.
 
 **Values of a property are our own short names.** Tube type, preservation and tissue status come from lists in code, and each mapping translates the hospital's own labels.
-`recordsValues` in `site.json` says which of them a hospital uses at all, and the build checks it. A question can name any of them, and one that the hospital never uses changes nothing,
-not even the noise. Otherwise every unused name would be another free look at one count.
+Serum from a serum-separator tube is the same serum whether or not a question also says EDTA, or frozen. So `recordsValues` in `site.json` says which values the hospital's system
+can record for each specimen type, and whether it always does. A question that differs only in what that rules out gets the same noise. Otherwise each such
+wording would be another free look at one count. Take the list from the system, such as the choices in its form, never from the rows: a list that grew with
+them would show when the first such specimen came in. The build fails if a row breaks it.
 
 **A stage is a code, like any other finding.** SNOMED has one per clinical stage and per stage of kidney disease, so staging needs no field of its own. A cancer's stage
 is the one at diagnosis: it stays the same when the cancer spreads later, which is on record as distant metastasis.
