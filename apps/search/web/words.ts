@@ -1,3 +1,4 @@
+import { perPatient } from "../src/answer.ts";
 import type { Asked } from "./conversation.ts";
 
 export const number = (n: number) => n.toLocaleString("en-US");
@@ -15,7 +16,7 @@ export const inStockOnly = ({ search }: Asked) => search.query.specimenGroups.ev
 /** The one figure that answers "how many can I get from this hospital". null means too few to show. */
 export function available(asked: Asked, site: Site): number | null | undefined {
   if (site.status !== "answered") return undefined;
-  return wantsSets(asked) ? site.patients : site.availableSpecimens;
+  return wantsSets(asked) ? site.patients : site.patients * perPatient(asked.search.query);
 }
 
 /** A sum over the hospitals that gave a count. One that found too few to show makes it "at least". */

@@ -64,9 +64,12 @@ function siteField(site: SiteResult, field: string): string | undefined {
   return site.availableSpecimens === null ? STATUS_WORDS["too-few"] : about(site.availableSpecimens);
 }
 
+/** Physical specimens that fit the request: what each matching patient gives, over all of them. */
+export const perPatient = (query: Query) => query.specimenGroups.reduce((sum, g) => sum + (g.minDraws ?? 1), 0);
+
 /** The text a reference stands for, or undefined if it points at nothing. */
 export function resolve(searches: Search[], n: string, source: string, field: string): string | undefined {
-  const result = searches[Number(n) - 1]?.result;
+  const search = searches[Number(n) - 1], result = search && fitting(search);
   if (!result) return undefined;
   if (source === "total") {
     // Zero from nobody is not a count.
@@ -79,6 +82,15 @@ export function resolve(searches: Search[], n: string, source: string, field: st
   }
   const site = result.sites.find((s) => s.siteId === source);
   return site && siteField(site, field);
+}
+
+/** The result with only what fits the request counted as available. A stand-in until hospitals count it that way themselves. */
+export function fitting({ query, result }: Search): QueryResult {
+  const each = perPatient(query);
+  return {
+    ...result, total: { ...result.total, specimens: result.sites.reduce((sum, s) => sum + (s.status === "answered" ? s.patients * each : 0), 0) },
+    sites: result.sites.map((s) => { if (s.status !== "answered") return s; const { availableByGroup: _, ...rest } = s; return { ...rest, specimens: s.patients * each, availableSpecimens: s.patients * each }; }),
+  };
 }
 
 /** What is wrong with a draft, in words the model can act on. Empty when it may be shown. */

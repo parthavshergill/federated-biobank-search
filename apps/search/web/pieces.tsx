@@ -1,0 +1,286 @@
+import { defineRegistry, JSONUIProvider, Renderer } from "@json-render/react";
+import type { Query } from "@fbs/contracts";
+import { createContext, useContext, type CSSProperties, type ReactNode } from "react";
+import { catalog, change } from "../src/view.ts";
+import type { Asked, Entry } from "./conversation.ts";
+import { about, amount, available, inStockOnly, number, total, usd, waiting, wantsSets, type Site } from "./words.ts";
+
+type Finding = Extract<NonNullable<Entry["literature"]>, { state: "done" }>["findings"][number];
+
+/** What the pieces read. A piece only names a search or a finding, and the figures come from here. */
+interface Page {
+  entry: Entry;
+  /** Every search of the conversation, by its number. */
+  searches: Map<number, Asked>;
+  findings: Map<number, Finding>;
+  chosen?: number;
+  /** While something is running, or when the conversation is full. */
+  busy: boolean;
+  onChoose(search: number): void;
+  onChange(query: Query, text: string): void;
+  onAsk(text: string): void;
+}
+const PageContext = createContext<Page | undefined>(undefined);
+const usePage = () => useContext(PageContext)!;
+
+/** Built by the server, which escapes everything the model wrote. */
+export const Written = ({ html, className }: { html: string; className?: string }) => <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
+
+const nameOf = (asked: Asked, entry: Entry) => asked.change ?? (asked.search.label || entry.title);
+const unitOf = (asked: Asked) => (wantsSets(asked) ? (inStockOnly(asked) ? "Complete sets available" : "Patients") : "Specimens available");
+const Waiting = () => <p className="run">Asking the hospitals</p>;
+/** A figure, or the status a hospital gives instead of a small one. */
+const few = (n: number | null | undefined) => (n === undefined ? "" : n === null ? "too-few" : about(n));
+
+/** What a hospital said, as one figure or a reason. */
+function Said({ asked, site }: { asked: Asked; site: Site }) {
+  if (waiting(site)) return <span className="run">Searching</span>;
+  const n = available(asked, site);
+  if (n === undefined) return <span className={site.status === "failed" || site.status === "no-reply" ? "failed" : "muted small"}>{asked.sites!.rows.find((r) => r.siteId === site.siteId)?.reason}</span>;
+  return <>{few(n)}</>;
+}
+
+/** Searches side by side, with a hospital on each row. The picked one is in the fields and the request card. */
+export function Compare({ numbers }: { numbers: number[] }) {
+  const { entry, searches, chosen, onChoose } = usePage();
+  const asked = numbers.flatMap((n) => searches.get(n) ?? []);
+  if (asked.length < 2) return <Waiting />;
+  const { answer } = entry, sites = asked.find((a) => a.sites)?.sites?.result.sites ?? [];
+  const tradeoffs = new Map(answer?.options.map((o) => [o.search, o.html]));
+  const fill = (a: Asked) => (a.search.number === chosen ? "chosen" : undefined);
+  // Bars compare specimens with specimens and sets with sets.
+  const most = (sets: boolean) => Math.max(1, ...asked.filter((a) => wantsSets(a) === sets).flatMap((a) => (a.sites?.result.sites ?? []).map((s) => available(a, s) ?? 0)));
+  return (
+    <div className="scroll">
+      <table className="compare" style={{ "--searches": asked.length } as CSSProperties}>
+        <thead><tr><td />{asked.map((a) => (
+          <th key={a.search.number} className={fill(a)} scope="col">
+            <label><input type="radio" name={`search-${entry.key}-${numbers.join("-")}`} checked={a.search.number === chosen} onChange={() => onChoose(a.search.number)} /><span>{nameOf(a, entry)}</span></label>
+          </th>
+        ))}</tr></thead>
+        <tbody>
+          <tr className="unit"><td />{asked.map((a) => <td key={a.search.number} className={fill(a)}>{unitOf(a)}</td>)}</tr>
+          {sites.map((site) => (
+            <tr key={site.siteId}>
+              <th scope="row">{site.name}</th>
+              {asked.map((a) => {
+                const found = a.sites?.result.sites.find((s) => s.siteId === site.siteId), n = found && available(a, found);
+                return <td key={a.search.number} id={`s${a.search.number}-${site.siteId}`} className={fill(a)}>{found ? <Said asked={a} site={found} /> : <span className="run">Searching</span>}{n ? <i style={{ width: `${Math.max(1, n / most(wantsSets(a)) * 100)}%` }} /> : null}</td>;
+              })}
+            </tr>
+          ))}
+          <tr className="total"><th scope="row">Total</th>{asked.map((a) => {
+            const t = total(a, (s) => available(a, s));
+            return <td key={a.search.number} id={`s${a.search.number}-total`} className={fill(a)}>{!a.sites?.result.complete ? "" : t.sites === 0 ? "No count" : amount(t, wantsSets(a))}</td>;
+          })}</tr>
+          {numbers.some((n) => tradeoffs.has(n)) && <tr className="tradeoff"><td />{asked.map((a) => (
+            <td key={a.search.number} className={fill(a)}>{answer!.suggested === a.search.number && <strong>We suggest this one</strong>}<Written html={tradeoffs.get(a.search.number) ?? ""} /></td>
+          ))}</tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+type Column = "patients" | "groups" | "price" | "shipping";
+/** One search, a hospital on each row. */
+export function Hospitals({ search, columns, titled }: { search: number; columns: Column[]; titled?: boolean }) {
+  const { entry, searches } = usePage(), asked = searches.get(search);
+  if (!asked?.sites) return <Waiting />;
+  const sets = wantsSets(asked), { result, rows } = asked.sites, show = new Set(columns);
+  const groups = sets && show.has("groups") ? asked.search.groups : [], people = !sets && show.has("patients");
+  const supply = total(asked, (s) => available(asked, s)), patients = total(asked, (s) => (s.status === "answered" ? s.patients : undefined));
+  const width = 1 + groups.length + [people, show.has("price"), show.has("shipping")].filter(Boolean).length;
+  return (
+    <div>
+      {titled && <h3>{nameOf(asked, entry)}</h3>}
+      <div className="scroll"><table className="hospitals">
+        <thead><tr>
+          <th scope="col">Hospital</th><th scope="col" className="num">{unitOf(asked)}</th>
+          {groups.map((g) => <th key={g} scope="col" className="num">{g}</th>)}
+          {people && <th scope="col" className="num">Patients</th>}
+          {show.has("price") && <th scope="col" className="num">{sets ? "Price per set" : "Price each"}</th>}
+          {show.has("shipping") && <th scope="col" className="num">Ships in</th>}
+        </tr></thead>
+        <tbody>{result.sites.map((site) => {
+          const offer = rows.find((r) => r.siteId === site.siteId)?.offer;
+          return (
+            <tr key={site.siteId} id={`s${search}-${site.siteId}`}>
+              <th scope="row">{site.name}</th>
+              {site.status !== "answered" ? <td colSpan={width} className="why"><Said asked={asked} site={site} /></td> : <>
+                <td className="num lead"><Said asked={asked} site={site} /></td>
+                {groups.map((g) => <td key={g} className="num">{about(site.patients)}</td>)}
+                {people && <td className="num">{about(site.patients)}</td>}
+                {show.has("price") && <td className="num">{offer ? (sets ? usd(offer.perPatientUsd) : usd(offer.prices[0]!.priceUsd) + (offer.prices[0]!.per === "patient" ? " per patient" : "")) : <span className="muted">Ask the hospital</span>}</td>}
+                {show.has("shipping") && <td className="num">{offer ? `${offer.turnaroundDays} days` : ""}</td>}
+              </>}
+            </tr>
+          );
+        })}</tbody>
+        {result.complete && supply.sites > 1 && <tfoot><tr id={`s${search}-total`}>
+          <th scope="row">Total</th><td className="num">{amount(supply, sets)}</td>
+          {groups.map((g) => <td key={g} className="num">{about(patients.sum)}</td>)}
+          {people && <td className="num">{amount(patients, true)}</td>}
+          {show.has("price") && <td />}{show.has("shipping") && <td />}
+        </tr></tfoot>}
+      </table></div>
+    </div>
+  );
+}
+
+const SHADES = ["var(--ink)", "#77777f", "#b9b9c0"];
+/** Which hospital a part of a bar stands for. */
+const Key = ({ sites }: { sites: { siteId: string; name: string }[] }) => <p className="key small">{sites.map((s, i) => <span key={s.siteId}><i style={{ background: SHADES[i % SHADES.length] }} />{s.name}</span>)}</p>;
+
+/** One bar for each search, split by hospital, so the drop from bar to bar is what a limit costs. */
+function Funnel({ numbers }: { numbers: number[] }) {
+  const { entry, searches, chosen, onChoose } = usePage();
+  const asked = numbers.flatMap((n) => searches.get(n) ?? []), sites = asked.find((a) => a.sites)?.sites?.result.sites ?? [];
+  if (asked.length === 0) return <Waiting />;
+  const sum = (a: Asked) => total(a, (s) => available(a, s)), most = Math.max(1, ...asked.map((a) => sum(a).sum));
+  return (
+    <div>
+      <ol className="funnel">{asked.map((a) => {
+        const t = sum(a), silent = (a.sites?.result.sites ?? []).filter((s) => s.status !== "answered");
+        return (
+          <li key={a.search.number} id={`s${a.search.number}-total`} className={a.search.number === chosen ? "chosen" : undefined}>
+            <button type="button" aria-pressed={a.search.number === chosen} onClick={() => onChoose(a.search.number)}>
+              <span>{nameOf(a, entry)}</span>
+              <b>{!a.sites?.result.complete ? <span className="run">Searching</span> : t.sites === 0 ? "No count" : `${amount(t, wantsSets(a))} ${wantsSets(a) ? "sets" : "specimens"}`}</b>
+              <span className="bar">{sites.map((site, i) => {
+                const found = a.sites?.result.sites.find((s) => s.siteId === site.siteId), n = found && available(a, found);
+                return n ? <i key={site.siteId} title={`${site.name} ${about(n)}`} style={{ width: `${n / most * 100}%`, background: SHADES[i % SHADES.length] }} /> : null;
+              })}</span>
+            </button>
+            {silent.length > 0 && a.sites?.result.complete && <p className="small muted">{silent.map((s) => `${s.name} ${a.sites!.rows.find((r) => r.siteId === s.siteId)?.reason}`).join(". ")}</p>}
+          </li>
+        );
+      })}</ol>
+      <Key sites={sites} />
+    </div>
+  );
+}
+
+function Need({ search, count, of }: { search: number; count: number; of: "patients" | "specimens" }) {
+  const { searches } = usePage(), asked = searches.get(search);
+  if (!asked?.sites?.result.complete) return <Waiting />;
+  const { sites } = asked.sites.result, read = (s: Site) => (of === "patients" ? (s.status === "answered" ? s.patients : undefined) : available(asked, s));
+  const have = total(asked, read), scale = Math.max(count, have.sum);
+  return (
+    <div className="need">
+      <p><b>{have.sites === 0 ? "No count" : amount(have, of === "patients" || wantsSets(asked))}</b> of the {number(count)} {of} you need</p>
+      <span className="bar">{sites.map((s, i) => { const n = read(s); return n ? <i key={s.siteId} title={`${s.name} ${about(n)}`} style={{ width: `${n / scale * 100}%`, background: SHADES[i % SHADES.length] }} /> : null; })}<u style={{ left: `${count / scale * 100}%` }} /></span>
+      <Key sites={sites} />
+    </div>
+  );
+}
+
+function Breakdown({ search }: { search: number }) {
+  const { searches } = usePage(), sites = searches.get(search)?.sites;
+  if (!sites?.breakdown) return sites?.result.complete ? <p className="muted">No hospital could split this search.</p> : <Waiting />;
+  const { title, sites: names, groups, hidden } = sites.breakdown;
+  const most = Math.max(1, ...groups.flatMap((g) => g.patients.map((p) => p ?? 0)));
+  return (
+    <div className="scroll"><table className="groups">
+      <thead><tr><th scope="col">Patients by {title}</th>{names.map((s) => <th key={s} scope="col">{s}</th>)}</tr></thead>
+      <tbody>
+        {groups.map((g) => <tr key={g.name}><th scope="row">{g.name}</th>{g.patients.map((p, i) => <td key={names[i]}>{p === null ? <span className="muted">too-few</span> : <><i style={{ width: Math.max(1, p / most * 90) }} />{about(p)}</>}</td>)}</tr>)}
+        {hidden > 0 && <tr><td className="muted" colSpan={names.length + 1}>{groups.length ? `${hidden} other ${hidden === 1 ? "group has" : "groups have"}` : "Every group has"} too few patients to show</td></tr>}
+      </tbody>
+    </table></div>
+  );
+}
+
+/** Queries are the same whatever the order of their fields. */
+const same = (a: unknown, b: unknown) => {
+  const sorted = (_: string, v: unknown) => (typeof v === "object" && v !== null && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([x], [y]) => (x < y ? -1 : 1))) : v);
+  return JSON.stringify(a, sorted) === JSON.stringify(b, sorted);
+};
+
+function TryLimit({ search, path, values }: { search: number; path: string; values: (string | number | boolean | null)[] }) {
+  const { searches, busy, onChange } = usePage(), asked = searches.get(search);
+  if (!asked) return <Waiting />;
+  const field = path.split(".").at(-1)!, rows = values.map((value) => {
+    const query = change(asked.search.query, path, value);
+    return { value, query, found: [...searches.values()].findLast((a) => same(a.search.query, query)) };
+  });
+  const sum = (a: Asked) => total(a, (s) => available(a, s)), most = Math.max(1, ...rows.map((r) => (r.found ? sum(r.found).sum : 0)));
+  return (
+    <table className="try">
+      <thead><tr><th scope="col">{field}</th><th scope="col">{unitOf(asked)}</th></tr></thead>
+      <tbody>{rows.map(({ value, query, found }) => {
+        const text = value === null ? "any" : String(value), t = found && sum(found);
+        return <tr key={text}><th scope="row">{text}</th><td>{
+          !found ? <button type="button" className="link" disabled={busy || !query} onClick={() => onChange(query!, value === null ? `Any ${field}` : `${field}: ${text}`)}>Count</button>
+            : !found.sites?.result.complete ? <span className="run">Searching</span>
+              : <>{t!.sites > 0 && <i style={{ width: Math.max(1, t!.sum / most * 160) }} />}{t!.sites === 0 ? "No count" : amount(t!, wantsSets(found))}<span className="muted small"> {t!.sites} of {found.sites.result.sites.length} hospitals</span></>
+        }</td></tr>;
+      })}</tbody>
+    </table>
+  );
+}
+
+const PaperLink = ({ finding }: { finding: Finding }) => <a href={finding.url} target="_blank" rel="noopener" title={finding.paper.title}>{finding.name}</a>;
+/** Several findings can come from one paper. */
+const unique = (findings: Finding[]) => findings.filter((f, i) => findings.findIndex((g) => g.url === f.url) === i);
+
+const { registry } = defineRegistry(catalog, {
+  components: {
+    Stack: ({ children }) => <div className="stack">{children}</div>,
+    Columns: ({ children }) => <div className="columns">{children}</div>,
+    Text: ({ props }) => <Written className="text" html={props.text} />,
+    Hospitals: ({ props }) => <Hospitals {...props} titled={usePage().entry.asked.length > 1} />,
+    Compare: ({ props }) => <Compare numbers={props.searches} />,
+    Funnel: ({ props }) => <Funnel numbers={props.searches} />,
+    Need: ({ props }) => <Need {...props} />,
+    Breakdown: ({ props }) => <Breakdown {...props} />,
+    TryLimit: ({ props }) => <TryLimit {...props} />,
+    Design: ({ props }) => {
+      const { findings } = usePage();
+      return (
+        <table className="design">
+          <thead><tr><th scope="col" colSpan={2}>Study design</th><th scope="col">Why</th></tr></thead>
+          <tbody>{props.choices.map(({ topic, choice, why, papers, asked }, i, all) => (
+            <tr key={choice}>
+              <th scope="row">{all[i - 1]?.topic !== topic && topic}</th>
+              <td>{choice}{!asked && <div className="muted small">Ask the hospital. We can't search on this.</div>}</td>
+              <td>{why}{unique(papers.flatMap((n) => findings.get(n) ?? [])).map((f, j) => <span key={f.number}>{j ? ", " : " "}<PaperLink finding={f} /></span>)}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      );
+    },
+    Papers: ({ props }) => {
+      const { findings } = usePage();
+      return (
+        <table className="papers">
+          <thead><tr><th scope="col">What papers found</th><th scope="col">Quote from the abstract</th></tr></thead>
+          <tbody>{props.findings.flatMap((n) => findings.get(n) ?? []).map((f) => <tr key={f.number}><td>{f.claim} <PaperLink finding={f} /><span className="muted small">, {f.paper.journal}</span></td><td className="quote">“{f.quote}”</td></tr>)}</tbody>
+        </table>
+      );
+    },
+    Button: ({ props, emit }) => <button type="button" className="plain" disabled={usePage().busy} onClick={() => emit("press")}>{props.label}</button>,
+  },
+  actions: { ask: async () => {}, change: async () => {} },
+});
+
+/** The page as the model arranged it. Without one, a plain page of the same pieces. */
+export function Pieces({ page, children }: { page: Page; children?: ReactNode }) {
+  const { entry, searches, onAsk, onChange } = page;
+  const asked = entry.asked.filter((a) => !a.change).map((a) => a.search.number), one = asked[0];
+  const handlers = {
+    ask: (params: Record<string, unknown>) => onAsk(String(params["question"])),
+    change: (params: Record<string, unknown>) => {
+      const { search, path, value } = params as { search: number; path: string; value: string | number | boolean | null };
+      const query = searches.get(search) && change(searches.get(search)!.search.query, path, value);
+      if (query) onChange(query, value === null ? `Without ${path}` : `${path}: ${value}`);
+    },
+  };
+  return (
+    <PageContext value={page}>
+      {entry.view ? <JSONUIProvider key={JSON.stringify(entry.view.spec)} registry={registry} handlers={handlers}><Renderer spec={entry.view.spec} registry={registry} /></JSONUIProvider>
+        : asked.length > 1 ? <Compare numbers={asked} /> : one && <Hospitals search={one} columns={["patients", "groups", "price", "shipping"]} />}
+      {children}
+    </PageContext>
+  );
+}

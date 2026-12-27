@@ -1,0 +1,153 @@
+import { defineCatalog, validateSpec, type Spec } from "@json-render/core";
+import { schema } from "@json-render/react/schema";
+import { Query } from "@fbs/contracts";
+import { z } from "zod";
+
+const Search = z.int().positive().describe("A search number.");
+const Id = z.string().regex(/^[\w-]{1,30}$/);
+const Value = z.union([z.number(), z.string().max(40), z.boolean()]).nullable();
+
+/** One decision about the study, and why. */
+export const Choice = z.strictObject({
+  topic: z.enum(["Patients", "Specimen", "Timing", "Handling", "Comparison group", "Number of patients"]),
+  choice: z.string().min(1).max(100).describe("What you chose, in a few words, such as: Plasma processed within 4 hours."),
+  why: z.string().min(1).max(220).describe("Why it matters for this goal, in one plain sentence. No references."),
+  papers: z.array(z.int().positive()).max(5).describe("The numbers of the findings that support it. Empty if none does."),
+  asked: z.boolean().describe("true if a query you send now checks it. false if hospitals can't search on it, so the researcher has to ask them."),
+});
+export type Choice = z.infer<typeof Choice>;
+
+/** What a button does. Each one runs the real thing: a question to you, or a changed query to the hospitals. */
+const Press = z.discriminatedUnion("name", [
+  z.strictObject({ name: z.literal("ask"), question: z.string().min(1).max(200) }),
+  z.strictObject({ name: z.literal("change"), search: Search, path: z.string().max(80), value: Value }),
+]);
+
+/** The pieces a page can be made of. They hold no counts: a piece names a search, and the page fills in what the hospitals said. */
+const PIECES = {
+  Stack: { holds: true, props: z.strictObject({}), description: "Holds pieces one below the other." },
+  Columns: { holds: true, props: z.strictObject({}), description: "Holds two pieces side by side, such as Need beside Breakdown. Only for narrow ones, never Compare, Design or Papers." },
+  Text: { holds: false, props: z.strictObject({ text: z.string().min(1).max(300) }), description: "One or two sentences that the pieces around it can't say. Use at most one, and don't repeat your answer." },
+  Hospitals: {
+    holds: false,
+    props: z.strictObject({ search: Search, columns: z.array(z.enum(["patients", "groups", "price", "shipping"])).max(4).describe("What to show beside the specimens available. groups splits them by specimen group.") }),
+    description: "A table of one search, with a row for each hospital: how many specimens it can send, or why it gave no count.",
+  },
+  Compare: { holds: false, props: z.strictObject({ searches: z.array(Search).min(2).max(5) }), description: "Searches side by side, a column each, with bars and your trade-off below each. For options the researcher has to choose between." },
+  Funnel: { holds: false, props: z.strictObject({ searches: z.array(Search).min(2).max(5) }), description: "One bar for each search, from the loosest to the strictest, that shows what each added limit costs. Each search must add a limit to the one before it." },
+  Need: { holds: false, props: z.strictObject({ search: Search, count: z.int().positive().max(1_000_000), of: z.enum(["patients", "specimens"]) }), description: "How far the hospitals together get towards the number the researcher said they need. Only if they gave a number." },
+  Breakdown: { holds: false, props: z.strictObject({ search: Search }), description: "Bars for the breakdown a search asked for. Only if its query has one." },
+  TryLimit: {
+    holds: false,
+    props: z.strictObject({ search: Search, path: z.string().max(80).describe("Where the limit is in the query, such as specimenGroups[0].maxHoursToProcessing."), values: z.array(Value).min(2).max(5).describe("Allowed values to offer, loosest first. null means no limit.") }),
+    description: "Lets the researcher count the same search with other values of one limit, without you. For a limit whose right value is open, or that costs many specimens.",
+  },
+  Design: { holds: false, props: z.strictObject({ choices: z.array(Choice).min(1).max(6) }), description: "Which specimens the study needs and why." },
+  Papers: { holds: false, props: z.strictObject({ findings: z.array(z.int().positive()).min(1).max(6).describe("The numbers of the findings.") }), description: "Findings with their quotes and links." },
+  Button: { holds: false, props: z.strictObject({ label: z.string().min(1).max(60), press: Press }), description: "One click to a useful next step: ask you something, or run a search again with one field changed. value null removes the field." },
+} as const;
+type Name = keyof typeof PIECES;
+
+const piece = <N extends Name>(type: N) => z.strictObject({ id: Id, type: z.literal(type), props: PIECES[type].props as (typeof PIECES)[N]["props"], children: z.array(Id).max(8) });
+/**
+ * A page as the model writes it. json-render's own schema leaves the props open, lets any of them be an
+ * expression and adds actions of its own, so the model gets this stricter one, and code turns it into a spec.
+ */
+export const View = z.strictObject({
+  pieces: z.array(z.discriminatedUnion("type", [
+    piece("Stack"), piece("Columns"), piece("Text"), piece("Hospitals"), piece("Compare"), piece("Funnel"), piece("Need"), piece("Breakdown"), piece("TryLimit"), piece("Design"), piece("Papers"), piece("Button"),
+  ])).min(1).max(12).describe("The first piece holds the rest. Only Stack and Columns have children, by id. The others have an empty list."),
+});
+export type View = z.infer<typeof View>;
+
+export const catalog = defineCatalog(schema, {
+  components: Object.fromEntries(Object.entries(PIECES).map(([name, { holds, props, description }]) => [
+    // A button's action goes into "on", where json-render expects it.
+    name, { props: name === "Button" ? z.strictObject({ label: z.string() }) : props, description, ...(holds && { slots: ["default"] }), ...(name === "Button" && { events: ["press"] }) },
+  ])) as { [N in Name]: { props: N extends "Button" ? z.ZodObject<{ label: z.ZodString }> : (typeof PIECES)[N]["props"]; description: string; slots?: string[]; events?: string[] } },
+  actions: {
+    ask: { params: z.strictObject({ question: z.string() }), description: "Ask the assistant." },
+    change: { params: z.strictObject({ search: z.int(), path: z.string(), value: Value }), description: "Run a search again with one field changed." },
+  },
+});
+
+export const pieceList = Object.entries(PIECES).map(([name, { description }]) => `- ${name}: ${description}`).join("\n");
+
+/** The page as json-render draws it. */
+export function toSpec({ pieces }: View): Spec {
+  return {
+    root: pieces[0]!.id,
+    elements: Object.fromEntries(pieces.map(({ id, type, props, children }) => {
+      if (type !== "Button") return [id, { type, props, children }];
+      const { name: action, ...params } = props.press;
+      return [id, { type, props: { label: props.label }, children, on: { press: { action, params } } }];
+    })),
+  };
+}
+
+type Tree = { [key: string]: unknown } | unknown[];
+/** The query with one value put in or, with null, taken out. Undefined if the result can't be asked. */
+export function change(query: Query, path: string, value: z.infer<typeof Value>): Query | undefined {
+  const keys = path.replace(/\[(\d+)\]/g, ".$1").split(".");
+  if (keys.some((k) => !/^\w+$/.test(k) || k === "__proto__")) return undefined;
+  const copy = structuredClone(query) as unknown as { [key: string]: unknown };
+  let at: Tree = copy;
+  for (const key of keys.slice(0, -1)) {
+    const next: unknown = (at as { [key: string]: unknown })[key];
+    if (typeof next !== "object" || next === null) return undefined;
+    at = next as Tree;
+  }
+  const last = keys.at(-1)!;
+  if (value === null) delete (at as { [key: string]: unknown })[last];
+  else (at as { [key: string]: unknown })[last] = value;
+  const changed = Query.safeParse(copy);
+  return changed.success ? changed.data : undefined;
+}
+
+/** What code has to know to check a page before it is shown. */
+export interface Known {
+  /** Every query so far, and those sent along with the page. */
+  queries: Query[];
+  findings: number;
+  /** The researcher's own words. */
+  asked: string[];
+  /** Checks text for figures the model may not type. */
+  text(text: string): string[];
+}
+
+/** What is wrong with a page, in words the model can act on. */
+export function viewProblems(view: View, { queries, findings, asked, text }: Known): string[] {
+  const { pieces } = view, ids = pieces.map((p) => p.id), wrong: string[] = [];
+  const held = pieces.flatMap((p) => p.children);
+  if (new Set(ids).size < ids.length) wrong.push("Two pieces have the same id.");
+  // Every piece but the first held once, and none held by itself further down, makes a tree.
+  if (new Set(held).size < held.length || held.includes(ids[0]!)) wrong.push("Each piece can stand in one place only, and the first in none.");
+  for (const { id, type, children } of pieces) if (!PIECES[type].holds && children.length > 0) wrong.push(`${id} is a ${type}, which can't hold pieces.`);
+  const reached = new Set<string>(), walk = (id: string) => { if (!reached.has(id)) { reached.add(id); pieces.find((p) => p.id === id)?.children.forEach(walk); } };
+  walk(ids[0]!);
+  if (wrong.length === 0 && ids.some((id) => !reached.has(id))) wrong.push(`Nothing holds ${ids.filter((id) => !reached.has(id)).join(", ")}.`);
+  const spec = toSpec(view), checked = catalog.validate(spec);
+  if (!checked.success) wrong.push(z.prettifyError(checked.error!));
+  wrong.push(...validateSpec(spec).issues.filter((i) => i.severity === "error").map((i) => i.message));
+
+  const search = (n: number) => { if (!queries[n - 1]) wrong.push(`There is no search ${n}.`); return queries[n - 1]; };
+  for (const { type, props } of pieces) {
+    if (type === "Text") wrong.push(...text(props.text));
+    if (type === "Hospitals") search(props.search);
+    if (type === "Compare" || type === "Funnel") props.searches.forEach(search);
+    if (type === "Breakdown") { const query = search(props.search); if (query && !query.breakdown) wrong.push(`Search ${props.search} has no breakdown.`); }
+    if (type === "Need") { search(props.search); if (!asked.some((t) => t.replaceAll(",", "").includes(String(props.count)))) wrong.push(`The researcher never said they need ${props.count}. Leave Need out.`); }
+    if (type === "TryLimit") { const query = search(props.search); for (const v of props.values) if (query && !change(query, props.path, v)) wrong.push(`${props.path} can't be ${v === null ? "left out" : v} in search ${props.search}.`); }
+    if (type === "Papers") wrong.push(...props.findings.filter((n) => n > findings).map((n) => `There is no finding ${n}.`));
+    if (type === "Design") for (const c of props.choices) {
+      if (`${c.choice}${c.why}`.includes("[[")) wrong.push('Leave references out of "choice" and "why". Use "papers".');
+      wrong.push(...text(`${c.choice}\n${c.why}`), ...c.papers.filter((n) => n > findings).map((n) => `There is no finding ${n}.`));
+    }
+    if (type === "Button") {
+      wrong.push(...text(props.label));
+      if (props.press.name === "ask") wrong.push(...text(props.press.question));
+      else { const { search: n, path, value } = props.press, query = search(n); if (query && !change(query, path, value)) wrong.push(`${path} can't be ${value === null ? "left out" : value} in search ${n}.`); }
+    }
+  }
+  return [...new Set(wrong)];
+}

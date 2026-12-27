@@ -13,6 +13,7 @@ import { claude, type Model, type ModelRequest } from "../src/model.ts";
 import { breakdownTable, fitting, offer, type Catalogue } from "../src/offer.ts";
 import { memoryRequests, type SpecimenRequest } from "../src/requests.ts";
 import { describe, fields, unknownCodes } from "../src/vocabulary.ts";
+import { View, viewProblems } from "../src/view.ts";
 
 const plasma = { system: "SNOMED", code: "119361006" } as const;
 const query: Query = {
@@ -36,7 +37,7 @@ test("figures and citations come from the result, and the model's own markup is 
   assert.match(render("[[1.total.patients]]", [done]), /<a class="cite" href="#s1-total">≈1,770<\/a>/);
   const both: Search = { ...done, result: summarize(id, [sites[0]!, { ...sites[0]!, siteId: "south" }]) };
   assert.match(render("There are up to [[1.total.patients]].", [both]), /are <a[^>]*>up to ≈3,540/);
-  assert.match(render("Now: [[1.total.available]]", [done]), /at least ≈0</);
+  assert.match(render("Now: [[1.total.available]]", [done]), /≈3,540</);
   assert.doesNotMatch(html, /<img|<b>|javascript:/);
 });
 
@@ -300,7 +301,7 @@ test("limits hold per visitor and per day, and errors keep their detail on the s
     assert.equal(await res.text(), `file ${file}`);
     assert.match(res.headers.get("content-security-policy")!, /script-src 'self'/);
   }
-  const old = { question: "q", answer: "a", searches: [{ id, query: { version: 1 } }], findings: [], design: [] };
+  const old = { question: "q", answer: "a", searches: [{ id, query: { version: 1 } }], findings: [], view: null };
   assert.match(await (await off.post("q", [old])).text(), /reload the page/);
 
   t.mock.method(console, "error", () => {});
@@ -333,15 +334,41 @@ const choice = { topic: "Handling", choice: "Plasma within 6 hours", why: "Cells
 const call = (label: string) => ["search_hospitals", { query, label, assumed: [], need: null }];
 const closing = { answer: "About [[1.north.patients]] fit ([[paper.1]]).", options: [{ search: 1, tradeoff: "Stricter" }, { search: 2, tradeoff: "More patients" }], suggested: 1, next: [] };
 
+const page = { pieces: [
+  { id: "page", type: "Stack", props: {}, children: ["cost", "design", "more"] },
+  { id: "cost", type: "Funnel", props: { searches: [1, 2] }, children: [] },
+  { id: "design", type: "Design", props: { choices: [choice] }, children: [] },
+  { id: "more", type: "Button", props: { label: "Count any delay", press: { name: "change", search: 1, path: "specimenGroups[0].timing", value: null } }, children: [] },
+] };
+
+test("a page is refused unless every piece stands on something real", () => {
+  const known = { queries: [query], findings: 1, asked: ["I need 1,500 patients"], text: () => [] };
+  const wrong = (...pieces: [type: string, props: object, children?: string[]][]) =>
+    viewProblems(View.parse({ pieces: pieces.map(([type, props, children = []], i) => ({ id: `p${i}`, type, props, children })) }), known);
+  assert.deepEqual(wrong(["Stack", {}, ["p1", "p2"]], ["Hospitals", { search: 1, columns: ["price"] }], ["Need", { search: 1, count: 1500, of: "patients" }]), []);
+  assert.match(wrong(["Hospitals", { search: 2, columns: [] }])[0]!, /no search 2/);
+  assert.match(wrong(["Need", { search: 1, count: 300, of: "patients" }])[0]!, /never said they need 300/);
+  assert.match(wrong(["Breakdown", { search: 1 }])[0]!, /no breakdown/);
+  assert.match(wrong(["Papers", { findings: [2] }])[0]!, /no finding 2/);
+  assert.match(wrong(["TryLimit", { search: 1, path: "specimenGroups[0].maxHoursToProcessing", values: [4, 5] }]).join(), /can't be 5/);
+  assert.match(wrong(["Button", { label: "Go", press: { name: "change", search: 1, path: "specimenGroups", value: null } }])[0]!, /can't be left out/);
+  assert.match(wrong(["Hospitals", { search: 1, columns: [] }, ["p1"]], ["Hospitals", { search: 1, columns: [] }])[0]!, /can't hold/);
+  assert.match(wrong(["Stack", {}, ["p1"]], ["Stack", {}, ["p1"]])[0]!, /./);
+  assert.match(wrong(["Stack", {}, ["gone"]])[0]!, /gone/);
+  assert.match(wrong(["Stack", {}], ["Hospitals", { search: 1, columns: [] }])[0]!, /Nothing holds p1/);
+  // An expression in place of a value never gets this far.
+  assert.equal(View.safeParse({ pieces: [{ id: "a", type: "Hospitals", props: { search: { $state: "/x" }, columns: [] }, children: [] }] }).success, false);
+});
+
 test("a goal brings findings, a design and compared searches, each shown as soon as it is known", async () => {
   const { model, seen } = pair(
-    [[["find_literature", {}]], [["explain_design", { choices: [choice] }], call("Strict"), call("Relaxed")], closing, { ...closing, answer: "Still ([[paper.1]]).", options: [] }],
+    [[["find_literature", {}]], [["show_page", page], call("Strict"), call("Relaxed")], closing, { ...closing, answer: "Still ([[paper.1]]).", options: [] }],
     [[["search_literature", { terms: "plasma EDTA delay" }], ["search_literature", { terms: "ctDNA timing" }]], { findings: [good], unsettled: "Longer delays." }],
   );
   const searched: string[] = [];
   const { events, asked } = setup(model, undefined, { search: async (terms) => { searched.push(terms); return [paper]; } });
   const seenByPage = await events("I'm developing a plasma test");
-  assert.deepEqual(seenByPage.map((e) => (e.type === "literature" ? e.state : e.type)), ["searching", "done", "design", "search", "search", "sites", "sites", "sites", "answer"]);
+  assert.deepEqual(seenByPage.map((e) => (e.type === "literature" ? e.state : e.type)), ["searching", "done", "view", "search", "search", "sites", "sites", "sites", "answer"]);
   assert.deepEqual(searched, ["plasma EDTA delay", "ctDNA timing"]);
   assert.equal(asked.length, 2);
   const done = seenByPage[1]!, answer = seenByPage.at(-1)!;
@@ -354,7 +381,7 @@ test("a goal brings findings, a design and compared searches, each shown as soon
   const later = (await events("And now?", [answer.turn])).at(-1)!;
   assert.ok(later.type === "answer");
   assert.match(later.html, /van der Berg 2018/);
-  assert.match(seen.main.at(-1)!, /<findings>.*<design>.*<result>/);
+  assert.match(seen.main.at(-1)!, /<findings>.*<page>.*<result>/);
 });
 
 test("the literature step is given the researcher's words and nothing a hospital sent", async () => {
@@ -393,8 +420,8 @@ test("literature can be turned off, and a search that fails doesn't stop the ans
   assert.deepEqual(seen.map((e) => (e.type === "literature" ? e.state : e.type)), ["searching", "failed", "answer"]);
 });
 
-test("a design can't cite a missing finding or type a number nobody gave", async () => {
-  const { model, seen } = pair([[["explain_design", { choices: [{ ...choice, choice: "Plasma within 6 hours" }] }]], { ...closing, answer: "Fine.", options: [] }], []);
+test("a page can't cite a missing finding or type a number nobody gave", async () => {
+  const { model, seen } = pair([[["show_page", { pieces: [{ id: "a", type: "Design", props: { choices: [{ ...choice, choice: "Plasma within 6 hours" }] }, children: [] }] }]], { ...closing, answer: "Fine.", options: [] }], []);
   assert.deepEqual((await setup(model).events("goal")).map((e) => e.type), ["answer"]);
   assert.match(seen.main.at(-1)!, /typed out: 6\b.*There is no finding 1/);
 });

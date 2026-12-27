@@ -20,7 +20,7 @@ export interface Entry {
   /** Written by the researcher as a query, so there is no assistant to wait for. */
   direct: boolean;
   literature?: Of<"literature">;
-  design?: Of<"design">;
+  view?: Of<"view">;
   asked: Asked[];
   answer?: Of<"answer">;
   error?: string;
@@ -49,7 +49,7 @@ async function* read(body: object): AsyncGenerator<SearchEvent> {
 function add(entry: Entry, event: SearchEvent, change?: string): Entry {
   switch (event.type) {
     case "literature": return { ...entry, literature: event };
-    case "design": return { ...entry, design: event };
+    case "view": return { ...entry, view: event };
     case "search": return { ...entry, asked: [...entry.asked, { search: event, ...(change && { change }) }] };
     case "sites": return { ...entry, asked: entry.asked.map((a) => (a.search.number === event.number ? { ...a, sites: event } : a)) };
     // A changed query brings no answer of its own, so the one there stays.
