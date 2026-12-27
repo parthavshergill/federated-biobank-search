@@ -51,17 +51,18 @@ const date = (iso: string) =>
 /** What to say in place of a count. */
 export const STATUS_WORDS: Record<Exclude<SiteResult["status"], "answered">, string> = {
   waiting: "waiting", retrying: "trying again", "no-reply": "no reply", "too-few": "too few to show",
-  "cannot-answer": "cannot answer", declined: "declined", failed: "failed",
+  indeterminate: "indeterminate", declined: "declined", failed: "failed",
 };
 
 function siteField(site: SiteResult, field: string): string | undefined {
   if (field === "name") return site.name;
   if (!["patients", "specimens", "available", "date"].includes(field)) return undefined;
   if (field === "date" && "dataAsOf" in site) return date(site.dataAsOf);
-  if (site.status !== "answered") return STATUS_WORDS[site.status];
-  if (field === "patients") return about(site.patients);
-  if (field === "specimens") return about(site.specimens);
-  return site.availableSpecimens === null ? STATUS_WORDS["too-few"] : about(site.availableSpecimens);
+  if (field === "date" && site.status === "indeterminate" && site.upTo) return date(site.upTo.dataAsOf);
+  const counts = site.status === "answered" ? site : site.status === "indeterminate" ? site.upTo : null;
+  if (!counts) return STATUS_WORDS[site.status as keyof typeof STATUS_WORDS];
+  const n = { patients: counts.patients, specimens: counts.specimens, available: counts.availableSpecimens }[field as "patients" | "specimens" | "available"];
+  return n === null ? STATUS_WORDS["too-few"] : `${site.status === "answered" ? "" : "up to "}${about(n)}`;
 }
 
 /** The text a reference stands for, or undefined if it points at nothing. */
@@ -110,7 +111,7 @@ export function problems(markdown: string, searches: Search[], userText: string,
 export function reason(site: SiteResult): string | undefined {
   if (site.status === "answered") return undefined;
   const why = site.status === "declined" && site.why ? [site.why]
-    : site.status === "cannot-answer" ? [...site.missing, ...(site.codes ?? []).map((c) => `${c.why} ${codeText(c)}`)] : [];
+    : site.status === "indeterminate" ? site.undetermined.map((u) => [u.path, u.why, ...(u.code ? [codeText(u.code)] : [])].join(" ")) : [];
   return [site.status, ...(why.length > 0 ? [why.join(", ")] : [])].join(": ");
 }
 

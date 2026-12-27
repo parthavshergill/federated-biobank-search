@@ -26,8 +26,8 @@ question. "Can be sequenced for a price" is an add-on: a price list entry that a
 `site.json`, or the platform in `apps/hub/src/add-ons.ts`. It holds no patient data, so it skips the release gate. So do a hospital's
 `terms`: price, shipping time and permitted uses by specimen type.
 
-**Hospitals store one unit per test.** Mappings convert, and a question in another unit gets "cannot
-answer". Comparing numbers across units would give a count that looks fine and is wrong.
+**Hospitals store one unit per test.** Mappings convert, and a question in another unit is
+"indeterminate". Comparing numbers across units would give a count that looks fine and is wrong.
 
 **Age at collection, not birth dates.** The pipeline works out each donor's age and drops the birth date.
 Ages of 90 and over are one group. Questions use steps of 5 years, plus 18, because free choice of age
@@ -108,12 +108,22 @@ single `epsilon`. So an answer with a breakdown costs one `epsilon` more.
 different times by different people, so shared types alone prove nothing. Both
 ends parse every message and reject unknown keys.
 
-**"Cannot answer" is not zero.** A site that doesn't record something, or doesn't
-know a code, says so. `recordsOnly` in `site.json` covers the case in between: a cancer center has
-diagnoses, but only cancers, so asked about diabetes it can't answer, and asked for patients without
-diabetes it can't either. It names the codes it can't speak for. That comes from its vocabulary and
-settings, never its patients as long as the vocabulary is whole, and asking about one code at a time would show the same. Only real
-counts enter the total.
+**"Indeterminate" is neither zero nor a count.** A hospital that can't check a condition names it and leaves it
+out, or looks for the closest wider code it records, and says how many it has at most.
+
+- *The count has to stay an upper limit.* So a code that patients must have can be widened, but one they must not
+  have is left out: excluding more people could lose some who fit. An event that places specimens in time can be
+  widened only without the timing, because the first of a wider event may have come earlier.
+- *Sometimes there is no useful limit.* A cancer center asked about diabetes could only count everybody, so it gives no number.
+- *A breakdown isn't an upper limit, so there is none.* A patient counts in at most three groups, and fitting the
+  wider question with more specimens can move them out of one.
+- *The limit is about right, not exact.* Like every count it is noisy, rounded and capped per patient, so it can be a little below the true number.
+- *A code with two wider ones is replaced by both*, because its patients may be under either.
+- *It says nothing about patients.* What is indeterminate comes from the vocabulary and `site.json` alone, as long
+  as the vocabulary is whole. `recordsOnly` is for a hospital that has diagnoses but only cancers, and `doesNotRecord` for codes finer than its own.
+- *It costs no extra privacy.* The limit is exactly the answer to the wider question, with the same noise, key and charge.
+- *Limits stay out of the total*, which adds up only real counts.
+- *The site decides, not the hub.* The hub used to answer from the manifest, but only the site can give the limit.
 
 **Failures carry no detail.** Database errors can quote patient values. The
 detail stays in the site's log.

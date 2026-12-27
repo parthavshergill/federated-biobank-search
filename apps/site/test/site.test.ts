@@ -158,37 +158,70 @@ test("a tube that was split is not counted, its aliquots are, and nothing counts
   assert.deepEqual(await count({ version: 3, intendedUse: ["academic-research"], has: [breast], specimenGroups: [{ types: [plasma] }, { types: [plasma] }] }), [1, 2, 2]);
 });
 
-test("a site says so when it can't answer, instead of returning zero", async () => {
-  const noDates = await openSite([], { capabilities: ["diagnosis", "specimen-type", "specimen-date"] });
-  assert.deepEqual(await noDates.site.answer(beforeAndAfter), { status: "cannot-answer", missing: ["measurement"] });
-  const { site } = await openSite([]);
-  const noCode = (code: Code, why = "not-recorded") => ({ status: "cannot-answer", missing: ["code"], codes: [{ ...code, why }] });
-  const about = (e: RecordedEvent) => ask({}, { has: [e] });
-  assert.deepEqual(await site.answer(about(event("diagnosis", snomed("999999999")))), noCode(snomed("999999999")));
-  assert.deepEqual(await site.answer(about(event("diagnosis", plasma))), noCode(plasma), "a code of the wrong kind");
-  assert.deepEqual(await site.answer(about({ ...event("measurement", a1c), value: { min: 48, unit: "mmol/mol" } })), noCode(a1c, "other-unit"), "another unit");
-  assert.deepEqual(await site.answer(ask({ bodySites: [plasma] })), noCode(plasma));
-  assert.equal((await site.answer(beforeAndAfter)).status, "too-few"); // none at all, but the site won't say so
-});
+test("a condition the site can't check is named, and the count is an upper limit without it", async () => {
+  // Enough people to show: 1 to 5 as above, and 100 more with breast cancer, 40 of them smokers.
+  const { db } = await openSite([]);
+  await db.run(`
+    INSERT INTO person SELECT i, 8532 FROM range(100, 200) r(i);
+    INSERT INTO condition_occurrence SELECT i, i, concept_for('SNOMED', '254837009'), DATE '2019-01-01' FROM range(100, 200) r(i);
+    INSERT INTO observation SELECT i, i, concept_for('SNOMED', '77176002'), DATE '2019-01-01' FROM range(100, 140) r(i);
+    INSERT INTO measurement SELECT i, i, concept_for('LOINC', '4548-4'), DATE '2019-06-01', 7.0, NULL FROM range(100, 160) r(i);
+    INSERT INTO specimen SELECT i, i, concept_for('SNOMED', '119361006'), DATE '2020-01-01', NULL FROM range(100, 200) r(i);
+    INSERT INTO specimen_inventory SELECT specimen_id, NULL, true, NULL, NULL, NULL, NULL FROM specimen;
+    INSERT INTO specimen_permitted_use SELECT specimen_id, 'academic-research' FROM specimen`);
+  const charges: Charge[][] = [];
+  const open = (settings: Partial<SitePack>) => Site.open(db, { ...pack, ...settings }, { noise: () => 0.5, ledger: { spend: async (c) => { charges.push(c); return true; } } });
+  const all = pack.capabilities, without = (...gone: string[]) => ({ capabilities: all.filter((c) => !gone.includes(c)) });
+  const smoker = event("observation", snomed("77176002")), ductal = event("diagnosis", snomed("408643008")), lab = event("measurement", a1c);
+  /** What it couldn't check, and how many patients at most. */
+  const said = async (settings: Partial<SitePack>, query: Query) => {
+    const answer = await (await open(settings)).answer(query);
+    if (answer.status !== "indeterminate") return [answer.status, "patients" in answer ? answer.patients : null];
+    return [answer.undetermined.map((u) => [u.path, u.why, u.code?.code, ...(u.usedInstead ?? []).map((c) => c.code)].filter(Boolean).join(" ")), answer.upTo && answer.upTo.patients];
+  };
+  assert.deepEqual(await said({}, ask({}, { has: [breast], lacks: [smoker] })), ["answered", 60]);
 
-test("a site that records only some diagnoses won't speak for the others", async () => {
-  const { site } = await openSite([], { recordsOnly: { diagnosis: [snomed("363346000")] } });
-  const status = async (rest: Partial<Query>) => (await site.answer(ask({}, rest))).status;
-  assert.equal(await status({ has: [breast] }), "too-few");
-  assert.equal(await status({ has: [event("diagnosis", snomed("44054006"))] }), "cannot-answer");
-  assert.equal(await status({ has: [breast], lacks: [event("diagnosis", snomed("44054006"))] }), "cannot-answer");
-  // Names each one once, and not the codes it does record.
-  const [diabetes, unknown] = [snomed("44054006"), snomed("999999999")];
-  assert.deepEqual(await site.answer(ask({}, { has: [event("diagnosis", breast.codes[0]!, diabetes)], lacks: [event("diagnosis", diabetes), event("treatment", unknown)] })),
-    { status: "cannot-answer", missing: ["code"], codes: [diabetes, unknown].map((c) => ({ ...c, why: "not-recorded" })) });
-  assert.equal(await status({ has: [metastasis] }), "too-few"); // other kinds are unaffected
-});
+  // An exclusion or a detail that isn't recorded is left out.
+  assert.deepEqual(await said(without("observation"), ask({}, { has: [breast], lacks: [smoker] })), [["lacks[0].type not-recorded"], 100]);
+  assert.deepEqual(await said({ doesNotRecord: { observation: smoker.codes } }, ask({}, { has: [breast], lacks: [smoker] })), [["lacks[0].codes not-recorded 77176002"], 100]);
+  assert.deepEqual(await said({ ...without("sex", "volume", "body-site") }, ask({ minVolumeMl: 1, minTotalVolumeMl: 5, bodySites: [snomed("76752008")] }, { sex: "male", has: [breast] })),
+    [["sex not-recorded", "specimenGroups[0].bodySites not-recorded", "specimenGroups[0].minVolumeMl not-recorded", "specimenGroups[0].minTotalVolumeMl not-recorded"], 100]);
+  // With one code of an exclusion checked, that one still excludes.
+  assert.deepEqual(await said({}, ask({}, { has: [breast], lacks: [event("observation", smoker.codes[0]!, snomed("999999999"))] })), [["lacks[0].codes not-recorded 999999999"], 60]);
 
-test("a site that codes only the organ won't speak for the cell type", async () => {
-  const { site } = await openSite([], { doesNotRecord: { diagnosis: [snomed("254637007")] } });
-  const answer = (code: string) => site.answer(ask({}, { has: [event("diagnosis", snomed(code))] }));
-  assert.deepEqual(await answer("254637007"), { status: "cannot-answer", missing: ["code"], codes: [{ ...snomed("254637007"), why: "not-recorded" }] });
-  assert.equal((await answer("363358000")).status, "too-few");
+  // A code finer than the site's own is widened to the closest it has.
+  const organ = { doesNotRecord: { diagnosis: ductal.codes } };
+  assert.deepEqual(await said(organ, ask({}, { has: [ductal] })), [["has[0].codes not-recorded 408643008 254837009"], 100]);
+  assert.deepEqual(await said({}, ask({}, { has: [{ ...lab, value: { min: 48, unit: "mmol/mol" } }] })), [["has[0].value other-unit 4548-4"], 60]);
+  // Under both parents if it has two that don't cover each other, since its patients may be filed under either.
+  const lung = event("diagnosis", snomed("363358000"));
+  assert.deepEqual(await said({ doesNotRecord: { diagnosis: lung.codes } }, ask({}, { has: [lung] })), [["has[0].codes not-recorded 363358000 363346000 50043002"], 100]);
+  // Not in an exclusion: that would leave out people who fit.
+  assert.deepEqual(await said(organ, ask({}, { has: [lab], lacks: [ductal] })), [["lacks[0].codes not-recorded 408643008"], 60]);
+  // Nothing can be placed around a wider event, which may have come earlier.
+  assert.deepEqual(await said(organ, ask({ timing: { when: "before" } }, { indexEvent: ductal })), [["indexEvent.codes not-recorded 408643008 254837009", "specimenGroups[0].timing not-recorded"], 100]);
+
+  // If it can't tell who has the disease at all, any count would be about other people.
+  const cancerOnly = { recordsOnly: { diagnosis: [snomed("363346000")] } };
+  for (const [settings, code] of [[cancerOnly, "44054006"], [{}, "999999999"], [{}, plasma.code]] as const) {
+    assert.deepEqual(await said(settings, ask({}, { has: [event("diagnosis", snomed(code))] })), [[`has[0].codes not-recorded ${code}`], null]);
+  }
+  assert.deepEqual(await said(cancerOnly, ask({}, { has: [breast] })), ["answered", 100]);
+  assert.deepEqual(await said(without("measurement"), beforeAndAfter), [["indexEvent.type not-recorded", "specimenGroups[0].timing not-recorded", "specimenGroups[1].timing not-recorded"], null]);
+  assert.deepEqual(await said(without("specimen-type"), ask({})), [["specimenGroups[0].types not-recorded"], null]);
+  assert.deepEqual(await said({}, ask({ types: [snomed("999999999")] })), [["specimenGroups[0].types not-recorded 999999999"], null]);
+
+  // The same noise and the same charge as asking the wider question, so nothing more is given away.
+  charges.length = 0;
+  await said(organ, ask({}, { has: [ductal] }));
+  await said(organ, ask({}, { has: [breast] }));
+  assert.deepEqual(charges[0], charges[1]);
+  // A breakdown wouldn't be an upper limit, so there is none, and none is charged.
+  const split = await (await open(organ)).answer(ask({}, { has: [ductal], breakdown: "sex" }));
+  assert.ok(split.status === "indeterminate" && split.upTo && !("breakdown" in split.upTo));
+  assert.deepEqual(charges[2], charges[0]);
+  // Too few with fewer conditions is too few.
+  assert.deepEqual(await said(without("observation"), ask({ types: [serum] }, { has: [breast], lacks: [smoker] })), ["too-few", null]);
 });
 
 test("only specimens that may be used for all of the intended use count", async () => {

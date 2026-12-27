@@ -1,6 +1,6 @@
 import { createHash, randomUUID, type KeyObject } from "node:crypto";
 import {
-  missingCapabilities, signTask, summarize,
+  signTask, summarize,
   type AddOn, type Clock, type OfferedAddOn, type QueryRequest, type QueryResult, type QueryTimeline, type SignedTask,
   type SiteManifest, type SiteReply, type Trace,
 } from "@fbs/contracts";
@@ -92,16 +92,11 @@ export class Hub {
     const { store, doorbell, clock, deadlineSeconds } = this.#config;
     const id = randomUUID();
     const createdAt = clock.now();
-    const tasks = (await this.listSites()).map(({ siteId, manifest, connected }) => {
-      // The manifest already settles some answers; don't bother the site for those. A site that
-      // has been silent may come back with a new manifest, so it has to answer for itself.
-      const missing = connected ? missingCapabilities(request.query, manifest.capabilities) : [];
-      const answer = missing.length > 0 ? { status: "cannot-answer" as const, missing } : null;
-      return { id: randomUUID(), siteId, retries: 0, answer, answeredAt: answer && createdAt, claimedAt: null, trace: null, tracedAt: null };
-    });
+    const tasks = (await this.listSites()).map(({ siteId }) =>
+      ({ id: randomUUID(), siteId, retries: 0, answer: null, answeredAt: null, claimedAt: null, trace: null, tracedAt: null }));
     await store.saveQuery({ id, request, createdAt, expiresAt: new Date(createdAt.getTime() + deadlineSeconds * 1000), tasks });
     // The question is safely stored, so a bell that fails only delays the sites.
-    await Promise.allSettled(tasks.filter((t) => !t.answer).map((t) => doorbell.ring(t.siteId)));
+    await Promise.allSettled(tasks.map((t) => doorbell.ring(t.siteId)));
     return id;
   }
 

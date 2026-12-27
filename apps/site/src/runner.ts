@@ -1,5 +1,5 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { breakdownGroups, DOMAINS, eventsIn, type Breakdown, type Code, type EventType, type Query, type RecordedEvent, type SiteAnswer } from "@fbs/contracts";
+import { breakdownGroups, type Breakdown, type Code, type EventType, type Query, type RecordedEvent } from "@fbs/contracts";
 import { GROUPS_PER_PATIENT, perGroup } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
 import type { Step } from "./tracer.ts";
@@ -214,44 +214,6 @@ function readable(sql: string, params: Param[]): string {
     depth += line.split("(").length - line.split(")").length;
     return indented;
   }).join("\n");
-}
-
-/** One row if the code exists as this kind of thing, saying how it is measured and whether it falls under any of the given codes. */
-export const CODE_CHECK_SQL = `
-WITH wider AS (
-  SELECT a.descendant_concept_id AS concept_id, p.vocabulary_id || ':' || p.concept_code AS code
-  FROM concept_ancestor a JOIN concept p ON p.concept_id = a.ancestor_concept_id)
-SELECT (SELECT unit FROM measurement_unit WHERE measurement_concept_id = c.concept_id) AS unit,
-  EXISTS (FROM wider w WHERE w.concept_id = c.concept_id AND list_contains(string_split($4, ' '), w.code)) AS listed,
-  EXISTS (FROM wider w WHERE w.concept_id = c.concept_id AND list_contains(string_split($5, ' '), w.code)) AS left_out
-FROM concept c WHERE c.domain_id = $1 AND c.vocabulary_id = $2 AND c.concept_code = $3`.trim();
-
-export type UnansweredCode = NonNullable<Extract<SiteAnswer, { status: "cannot-answer" }>["codes"]>[number];
-
-/** The codes the site can't speak for: not in its vocabulary, not something it records, or in another unit. Looks at no patients. */
-export async function unansweredCodes(db: DuckDBConnection, query: Query, { recordsOnly, doesNotRecord }: Pick<SitePack, "recordsOnly" | "doesNotRecord">): Promise<UnansweredCode[]> {
-  const found = new Map<string, UnansweredCode>();
-  const add = ({ system, code }: Code, why: UnansweredCode["why"]) => {
-    const key = `${system}:${code}`;
-    if (found.get(key)?.why !== "not-recorded") found.set(key, { system, code, why });
-  };
-  const keys = (codes: Code[] = []) => codes.map((c) => `${c.system}:${c.code}`).join(" ");
-  const check = async (domain: string, { system, code }: Code, only?: Code[], not?: Code[]) =>
-    (await db.runAndReadAll(CODE_CHECK_SQL, [domain, system, code, keys(only), keys(not)]))
-      .getRowObjectsJS()[0] as { unit: string | null; listed: boolean; left_out: boolean } | undefined;
-
-  for (const { type, codes, value } of eventsIn(query)) {
-    for (const code of codes) {
-      const known = await check(DOMAINS[type], code, recordsOnly[type], doesNotRecord[type]);
-      if (!known || known.left_out || (recordsOnly[type] && !known.listed)) add(code, "not-recorded");
-      else if (value && value.unit !== known.unit) add(code, "other-unit");
-    }
-  }
-  for (const { types, bodySites } of query.specimenGroups) {
-    for (const code of types) if (!(await check("Specimen", code))) add(code, "not-recorded");
-    for (const code of bodySites ?? []) if (!(await check("Spec Anatomic Site", code))) add(code, "not-recorded");
-  }
-  return [...found.values()];
 }
 
 /**
