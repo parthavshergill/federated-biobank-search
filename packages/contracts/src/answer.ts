@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Code } from "./query.ts";
+import { Code } from "./code.ts";
 import type { Trace } from "./trace.ts";
 
 /** The smallest patient count any hospital may release. */
@@ -56,7 +56,7 @@ export const SiteAnswer = z.discriminatedUnion("status", [
    * breakdown, because a patient counts in only a few groups and a wider question could move them out of one.
    * null means that what is left would be about other people altogether.
    */
-  z.strictObject({ status: z.literal("indeterminate"), undetermined: z.array(Undetermined).min(1).max(400), upTo: Counts.omit({ breakdown: true }).nullable() }),
+  z.strictObject({ status: z.literal("indeterminate"), undetermined: z.array(Undetermined).min(1).max(1500), upTo: Counts.omit({ breakdown: true }).nullable() }),
   /**
    * The hospital won't answer, such as when its privacy budget is spent. "intended-use" means its
    * published terms don't offer these specimen types for that use, which says nothing about patients.

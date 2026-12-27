@@ -1,12 +1,9 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { DOMAINS, tubesFor, type Capability, type Code, type EventType, type Query, type RecordedEvent, type SpecimenGroup, type Undetermined } from "@fbs/contracts";
+import { DOMAINS, SPECIMEN_FIELDS, tubesFor, type Capability, type Code, type Query, type RecordedEvent, type SpecimenField, type SpecimenGroup, type TimedEvent, type Timing, type Undetermined } from "@fbs/contracts";
 import type { SitePack } from "./pack.ts";
 
-/** What a hospital has to record before a specimen condition can be checked. "types" is not here: without it there is nothing to count. */
-const NEEDS: Record<Exclude<keyof SpecimenGroup, "types">, Capability | undefined> = {
-  timing: "specimen-date", minDraws: "specimen-date", donorAge: "donor-age", bodySites: "body-site", minVolumeMl: "volume", minTotalVolumeMl: "volume",
-  maxFreezeThawCycles: "freeze-thaw-cycles", maxHoursToProcessing: "hours-to-processing", analyses: "analyses", tubes: undefined,
-};
+/** What a hospital has to record before it can check a condition on a patient's specimens together. A single specimen's are in SPECIMEN_FIELDS. */
+const NEEDS = { timing: "specimen-date", minDraws: "specimen-date", minTotalVolumeMl: "volume" } as const;
 
 /**
  * One row if the code exists as this kind of thing: how it is measured, whether the site records it, and if not,
@@ -63,8 +60,8 @@ export async function coverage(db: DuckDBConnection, query: Query, { capabilitie
   };
   const otherUnit = async ({ type, value }: RecordedEvent, code: Code) => value !== undefined && (await check(DOMAINS[type], code))?.unit !== value.unit;
 
-  /** Something a patient must have. Undefined if the site can't say who does, not even roughly. */
-  const must = async (event: RecordedEvent, path: string): Promise<RecordedEvent | undefined> => {
+  /** Something a patient must have, whenever it was. Undefined if the site can't say who does, not even roughly. */
+  const wider = async (event: RecordedEvent, path: string): Promise<RecordedEvent | undefined> => {
     if (!records(event.type)) { undetermined.push({ path: `${path}.type`, why: "not-recorded" }); return undefined; }
     const codes = await widen(`${path}.codes`, event.codes, DOMAINS[event.type], recordsOnly[event.type], doesNotRecord[event.type]);
     if (!codes) return undefined;
@@ -76,9 +73,37 @@ export async function coverage(db: DuckDBConnection, query: Query, { capabilitie
     }
     return { ...event, codes };
   };
+  /**
+   * When something was. If the site can only tell roughly which event that refers to, the timing goes and what is left is that the patient has the
+   * wider event: its first can be earlier than the first of the one asked for, and its last later. Around any of them still holds.
+   */
+  const place = async (timing: Timing, path: string, dated = true): Promise<{ timing?: Timing; has?: RecordedEvent } | undefined> => {
+    const before = undetermined.length;
+    const event = await wider(timing.event, `${path}.event`);
+    if (!event) return undefined;
+    if (dated && (undetermined.length === before || timing.occurrence === "any")) return { timing: { ...timing, event } };
+    undetermined.push({ path, why: "not-recorded" });
+    return { has: event };
+  };
+  const implied: RecordedEvent[] = [];
+  const must = async ({ timing, ...event }: TimedEvent, path: string, alone = true): Promise<TimedEvent | undefined> => {
+    const kept = await wider(event, path);
+    const placed = timing && await place(timing, `${path}.timing`);
+    if (!kept || (timing && !placed)) return undefined;
+    if (alone && placed?.has) implied.push(placed.has);
+    return { ...kept, ...(placed?.timing && { timing: placed.timing }) };
+  };
   /** Something a patient must not have. Here a wider code would leave out people who fit, so a code goes or stays. */
-  const mustNot = async (event: RecordedEvent, path: string): Promise<RecordedEvent | undefined> => {
+  const mustNot = async ({ timing, ...event }: TimedEvent, path: string): Promise<TimedEvent | undefined> => {
     if (!records(event.type)) { undetermined.push({ path: `${path}.type`, why: "not-recorded" }); return undefined; }
+    if (timing) {
+      const before = undetermined.length;
+      await wider(timing.event, `${path}.timing.event`);
+      if (undetermined.length > before) {
+        undetermined.push(...undetermined.splice(before).map(({ usedInstead: _, ...rest }) => rest), { path, why: "not-recorded" });
+        return undefined;
+      }
+    }
     const codes: Code[] = [];
     for (const code of event.codes) {
       const known = await check(DOMAINS[event.type], code, recordsOnly[event.type], doesNotRecord[event.type]);
@@ -86,22 +111,22 @@ export async function coverage(db: DuckDBConnection, query: Query, { capabilitie
       else if (await otherUnit(event, code)) undetermined.push({ path: `${path}.value`, why: "other-unit", code });
       else codes.push(code);
     }
-    return codes.length > 0 ? { ...event, codes } : undefined;
+    return codes.length > 0 ? { ...event, codes, ...(timing && { timing }) } : undefined;
   };
 
   // No breakdown: a patient counts in only a few groups, so a wider question can lower one.
-  const { breakdown: _, sex, has: wanted = [], lacks: unwanted = [], indexEvent: index, specimenGroups, ...rest } = query;
+  const { breakdown: _, sex, has: wanted = [], hasAnyOf: either = [], lacks: unwanted = [], specimenGroups, sameDay, ...rest } = query;
   if (sex && !records("sex")) undetermined.push({ path: "sex", why: "not-recorded" });
-  const has: (RecordedEvent | undefined)[] = [], lacks: RecordedEvent[] = [];
+  const has: (TimedEvent | undefined)[] = [], hasAnyOf: (TimedEvent | undefined)[][] = [], lacks: TimedEvent[] = [];
   for (const [i, event] of wanted.entries()) has.push(await must(event, `has[${i}]`));
+  for (const [i, events] of either.entries()) {
+    hasAnyOf.push([]);
+    for (const [j, event] of events.entries()) hasAnyOf[i]!.push(await must(event, `hasAnyOf[${i}][${j}]`, false));
+  }
   for (const [i, event] of unwanted.entries()) {
     const kept = await mustNot(event, `lacks[${i}]`);
     if (kept) lacks.push(kept);
   }
-  const exact = undetermined.length;
-  const indexEvent = index && await must(index, "indexEvent");
-  // The first of a wider event can be earlier than the one asked for, so nothing can be placed around it.
-  const placed = undetermined.length === exact;
 
   let countable = records("specimen-type");
   if (!countable) undetermined.push({ path: "specimenGroups[0].types", why: "not-recorded" });
@@ -109,30 +134,43 @@ export async function coverage(db: DuckDBConnection, query: Query, { capabilitie
   for (const [i, group] of specimenGroups.entries()) {
     const path = `specimenGroups[${i}]`;
     const kept = { ...group };
-    for (const field of Object.keys(NEEDS) as (keyof typeof NEEDS)[]) {
-      if (group[field] === undefined || (records(NEEDS[field]) && (field !== "timing" || placed))) continue;
-      undetermined.push({ path: `${path}.${field}`, why: "not-recorded" });
-      // Draws on so many days are at least that many specimens.
-      if (field === "minDraws" && tubesFor(group) > 1) kept.tubes = tubesFor(group) as NonNullable<SpecimenGroup["tubes"]>;
-      delete kept[field];
-    }
     for (const type of group.types) {
       if (await check("Specimen", type)) continue;
       undetermined.push({ path: `${path}.types`, why: "not-recorded", code: type });
       countable = false;
     }
-    if (kept.bodySites) {
-      const sites = await widen(`${path}.bodySites`, kept.bodySites, "Spec Anatomic Site");
-      if (sites) kept.bodySites = sites;
-      else delete kept.bodySites;
+    for (const name of Object.keys(SPECIMEN_FIELDS) as SpecimenField[]) {
+      const field = SPECIMEN_FIELDS[name];
+      if (group[name] === undefined) continue;
+      if (!records(field.needs)) { undetermined.push({ path: `${path}.${name}`, why: "not-recorded" }); delete kept[name]; continue; }
+      if (field.kind !== "codes") continue;
+      const codes = await widen(`${path}.${name}`, group[name] as Code[], field.domain);
+      if (codes) Object.assign(kept, { [name]: codes });
+      else delete kept[name];
+    }
+    if (group.timing) {
+      const placed = await place(group.timing, `${path}.timing`, records(NEEDS.timing));
+      if (!placed) countable = false;
+      if (placed?.has) implied.push(placed.has);
+      if (placed?.timing) kept.timing = placed.timing;
+      else delete kept.timing;
+    }
+    for (const name of ["minDraws", "minTotalVolumeMl"] as const) {
+      if (group[name] === undefined || records(NEEDS[name])) continue;
+      undetermined.push({ path: `${path}.${name}`, why: "not-recorded" });
+      delete kept[name];
+      // Draws on so many days are at least that many specimens.
+      if (name === "minDraws") kept.tubes = tubesFor(group) as NonNullable<SpecimenGroup["tubes"]>;
     }
     groups.push(kept);
   }
-  if (!countable || has.includes(undefined) || (index && !indexEvent)) return { checkable: undefined, undetermined };
+  if (sameDay && !records("specimen-date")) undetermined.push({ path: "sameDay", why: "not-recorded" });
+  if (!countable || has.includes(undefined) || hasAnyOf.some((events) => events.includes(undefined))) return { checkable: undefined, undetermined };
+  const required = [...has, ...implied] as TimedEvent[];
   return {
     checkable: {
-      ...rest, ...(sex && records("sex") && { sex }), ...(has.length > 0 && { has: has as RecordedEvent[] }), ...(lacks.length > 0 && { lacks }),
-      ...(indexEvent && { indexEvent }), specimenGroups: groups,
+      ...rest, ...(sex && records("sex") && { sex }), ...(required.length > 0 && { has: required }), ...(hasAnyOf.length > 0 && { hasAnyOf: hasAnyOf as TimedEvent[][] }), ...(lacks.length > 0 && { lacks }),
+      specimenGroups: groups, ...(sameDay && records("specimen-date") && { sameDay }),
     },
     undetermined,
   };

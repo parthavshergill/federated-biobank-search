@@ -1,16 +1,16 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
-import { openTask, Query, signTask, SiteAnswer, summarize, type Task } from "../src/index.ts";
+import { eventsIn, openTask, Query, signTask, SiteAnswer, summarize, type RecordedEvent, type Task } from "../src/index.ts";
 
 const plasma = { system: "SNOMED", code: "119361006" } as const;
+const start: RecordedEvent = { type: "treatment", codes: [{ system: "RxNorm", code: "224905" }] };
 const query: Query = {
-  version: 4, intendedUse: ["academic-research"],
+  version: 5, intendedUse: ["academic-research"],
   has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
-  indexEvent: { type: "treatment", codes: [{ system: "RxNorm", code: "224905" }] },
   specimenGroups: [
-    { types: [plasma], timing: { when: "before" } },
-    { types: [plasma], timing: { when: "after", withinDays: 90 } },
+    { types: [plasma], timing: { when: "before", event: start } },
+    { types: [plasma], timing: { when: "after", event: start, withinDays: 90 } },
   ],
 };
 const task: Task = {
@@ -20,11 +20,15 @@ const task: Task = {
   request: { query, requester: "r", purpose: "p" },
 };
 
-test("a question rejects unknown keys and timing without an index event", () => {
+test("a question rejects unknown keys, and timing that refers to nothing or has no limit", () => {
   assert.ok(Query.safeParse(query).success);
   assert.ok(!Query.safeParse({ ...query, sql: "select 1" }).success);
-  assert.ok(!Query.safeParse({ ...query, indexEvent: undefined }).success);
-  assert.ok(Query.safeParse({ version: 4, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma] }] }).success, "anyone, healthy donors included");
+  const timed = (timing: object) => Query.safeParse({ ...query, specimenGroups: [{ types: [plasma], timing }] }).success;
+  assert.deepEqual([timed({ when: "before" }), timed({ when: "around", event: start }), timed({ when: "around", event: start, withinDays: 7 })], [false, false, true]);
+  assert.ok(!Query.safeParse({ ...query, sameDay: true, specimenGroups: [{ types: [plasma], minDraws: 2 }] }).success);
+  assert.deepEqual(eventsIn({ ...query, hasAnyOf: [[query.has![0]!, { ...start, timing: { when: "after", event: start } }]] }).map((e) => e.type),
+    ["diagnosis", "diagnosis", "treatment", "treatment", "treatment", "treatment"]);
+  assert.ok(Query.safeParse({ version: 5, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma] }] }).success, "anyone, healthy donors included");
 });
 
 test("a question has to say what the specimens are for", () => {
@@ -41,10 +45,10 @@ test("values belong to measurements, and every limit comes in steps", () => {
   assert.ok(!has({ type: "diagnosis", codes: [plasma], result: "positive" }));
   const value = (min: number) => has({ type: "measurement", codes: [a1c], value: { min, unit: "%" } });
   assert.deepEqual([value(130), value(6.51), value(0.0001)], [true, false, false]);
-  const tube = (group: object) => Query.safeParse({ version: 4, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma], ...group }] }).success;
+  const tube = (group: object) => Query.safeParse({ version: 5, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma], ...group }] }).success;
   assert.deepEqual([tube({ minVolumeMl: 0.5 }), tube({ minVolumeMl: 0.0001 }), tube({ maxFreezeThawCycles: 50 }), tube({ maxHoursToProcessing: 5 })], [true, false, false, false]);
-  const aged = (donorAge: object) => Query.safeParse({ version: 4, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma], donorAge }] }).success;
-  assert.deepEqual([aged({ from: 18, under: 65 }), aged({ from: 47 }), aged({ under: 95 })], [true, false, false]);
+  const aged = (donorAge: object) => Query.safeParse({ version: 5, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma], donorAge }] }).success;
+  assert.deepEqual([aged({ from: 18, under: 65 }), aged({ from: 47 }), aged({ under: 95 }), aged({})], [true, false, false, false]);
 });
 
 test("an answer cannot carry anything beyond counts", () => {

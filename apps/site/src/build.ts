@@ -68,6 +68,7 @@ const identifiedChecks: Record<string, string> = {
 
 /** What must hold once the rest is left out. */
 const storeChecks: Record<string, string> = {
+  "specimens are no newer than the data": "SELECT count(*) FROM specimen WHERE specimen_date > (SELECT source_release_date FROM cdm_source)",
   "specimens may be used for something": "SELECT count(*) FROM specimen ANTI JOIN specimen_permitted_use USING (specimen_id)",
 };
 
@@ -134,7 +135,7 @@ export interface BuildSummary {
  * running site worker picks up the new store by itself.
  */
 export async function buildStore({ packDir, nativeDir, storePath, linkPath, vocabularyDir }: BuildPaths): Promise<BuildSummary> {
-  const { alwaysPermitted, doesNotRecord } = await loadPack(packDir);
+  const { alwaysPermitted, collectingSince, doesNotRecord } = await loadPack(packDir);
   const draft = `${storePath}.draft`;
   await rm(draft, { force: true });
   // Identified rows stay in memory: with no temp directory DuckDB can't spill them to disk.
@@ -149,7 +150,9 @@ export async function buildStore({ packDir, nativeDir, storePath, linkPath, voca
     await db.run(await readFile(join(packDir, "mapping.sql"), "utf8"));
     // A site says which codes it doesn't know. If the vocabulary followed its patients, that would say what they have.
     if (await vocabularyPrint(db) !== vocabulary) throw new Error("mapping.sql must not change the vocabulary");
-    await checkStore(db, { ...identifiedChecks, ...Object.fromEntries(Object.values(doesNotRecord).flat().map(({ system, code }) => [`${system} ${code} is not recorded`, `
+    await checkStore(db, { ...identifiedChecks,
+      ...(collectingSince && { [`specimens are from ${collectingSince} or later`]: `SELECT count(*) FROM specimen WHERE year(specimen_date) < ${collectingSince}` }),
+      ...Object.fromEntries(Object.values(doesNotRecord).flat().map(({ system, code }) => [`${system} ${code} is not recorded`, `
       SELECT count(*) FROM (
         SELECT condition_concept_id AS concept_id FROM condition_occurrence UNION ALL SELECT drug_concept_id FROM drug_exposure
         UNION ALL SELECT procedure_concept_id FROM procedure_occurrence UNION ALL SELECT measurement_concept_id FROM measurement

@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { Code, Use } from "./query.ts";
+import { Code } from "./code.ts";
+import { Use } from "./query.ts";
 
 /** What a hospital asks for its specimens of these types, and what they may be used for. Holds nothing about patients. */
 export const Terms = z.strictObject({

@@ -3,12 +3,10 @@ import type { Breakdown } from "./breakdown.ts";
 import { AddOns } from "./add-on.ts";
 import { TermsList } from "./terms.ts";
 import { EventType } from "./query.ts";
+import { SPECIMEN_FIELDS } from "./specimen-fields.ts";
 
 /** Something a site must record before it can check a condition that needs it. */
-export const Capability = z.enum([
-  ...EventType.options, "sex", "donor-age", "specimen-type", "specimen-date", "body-site",
-  "volume", "freeze-thaw-cycles", "hours-to-processing", "analyses",
-]);
+export const Capability = z.enum([...EventType.options, "sex", "specimen-type", "specimen-date", ...Object.values(SPECIMEN_FIELDS).map((f) => f.needs)]);
 export type Capability = z.infer<typeof Capability>;
 
 /** What a site tells the hub about itself. Contains no patient data. */

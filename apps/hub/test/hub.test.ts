@@ -13,10 +13,9 @@ const request: QueryRequest = {
   requester: "r@example.org",
   purpose: "feasibility",
   query: {
-    version: 4, intendedUse: ["academic-research"],
+    version: 5, intendedUse: ["academic-research"],
     has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
-    indexEvent: { type: "measurement", codes: [{ system: "SNOMED", code: "399409002" }] },
-    specimenGroups: [{ types: [plasma], timing: { when: "before" } }],
+      specimenGroups: [{ types: [plasma], timing: { when: "before", event: { type: "measurement", codes: [{ system: "SNOMED", code: "399409002" }] } } }],
   },
 };
 const manifest = (name: string, dated: boolean): SiteManifest => ({

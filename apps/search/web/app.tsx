@@ -11,7 +11,7 @@ const EXAMPLES = [
 ];
 /** A starting point for people who write their own. */
 const STARTER: Query = {
-  version: 4, intendedUse: ["academic-research"],
+  version: 5, intendedUse: ["academic-research"],
   has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
   specimenGroups: [{ types: [{ system: "SNOMED", code: "119361006" }] }],
   breakdown: "donor-age",
