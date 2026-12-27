@@ -14,6 +14,8 @@ const SitePack = z.strictObject({
    * diagnoses. A question about any other code gets "cannot answer", not a misleading "too few".
    */
   recordsOnly: z.partialRecord(EventType, z.array(Code).min(1)).default({}),
+  /** Codes finer than the hospital's own, such as a cancer's cell type where only the organ is coded. Same answer. */
+  doesNotRecord: z.partialRecord(EventType, z.array(Code).min(1)).default({}),
   /**
    * Uses that every patient here who allows anything also allows, because one agreement covers them. The build
    * checks it. Naming one can't change a count, so a question gets the same noise with it or without.

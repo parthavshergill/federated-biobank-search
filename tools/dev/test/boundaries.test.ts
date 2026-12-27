@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { breakdownGroups } from "@fbs/contracts";
-import { BODY_SITES, EVENTS, SPECIMEN_TYPES } from "@fbs/search/vocabulary";
+import { Code, DOMAINS, VOCABULARY } from "@fbs/contracts";
 
 const root = join(import.meta.dirname, "../../..");
 const text = (path: string) => readFileSync(join(root, path), "utf8");
@@ -29,24 +28,15 @@ test("platform code never names a hospital", () => {
   }
 });
 
-test("search offers exactly the codes that sites know, as the same kind of thing", () => {
-  const known = [...text("apps/site/schema/vocabulary.sql").matchAll(/\(\d+,\s+'((?:[^']|'')+)',\s+'([^']+)',\s+'(\w+)',\s+'([\d-]+)'\)/g)]
-    .map(([, name, domain, system, code]) => `${domain} ${system} ${code} ${name!.replaceAll("''", "'")}`);
-  const domains = { diagnosis: "Condition", treatment: "Drug", procedure: "Procedure", measurement: "Measurement", observation: "Observation" };
-  const offered = [
-    ...Object.entries(EVENTS).map(([type, list]) => [domains[type as keyof typeof domains], list] as const),
-    ["Specimen", SPECIMEN_TYPES] as const, ["Spec Anatomic Site", BODY_SITES] as const,
-  ].flatMap(([domain, list]) => list.map((e) => `${domain} ${e.system} ${e.code} ${e.name}`));
-  assert.deepEqual(offered.toSorted(), known.toSorted());
-});
-
-test("a breakdown by specimen type has a group for every type but the general one", () => {
-  assert.deepEqual(breakdownGroups("specimen-type", "2026-12-01").toSorted(), [...SPECIMEN_TYPES.map((e) => e.code).filter((c) => c !== "123038009"), "other"].toSorted());
-});
-
-test("search states the units that sites store", () => {
-  const sql = text("apps/site/schema/vocabulary.sql");
-  const units = sql.slice(sql.indexOf("INSERT INTO measurement_unit")).match(/^[^;]+/)![0];
-  const stored = [...units.matchAll(/\((\d+), '([^']+)'\)/g)].map(([, id, unit]) => `${sql.match(new RegExp(`\\(${id},.*'([\\d-]+)'\\)`))![1]} ${unit}`);
-  assert.deepEqual(EVENTS.measurement.flatMap((e) => (e.unit ? [`${e.code} ${e.unit}`] : [])).toSorted(), stored.toSorted());
+test("the vocabulary holds together", () => {
+  const key = (c: { system: string; code: string }) => `${c.system} ${c.code}`;
+  assert.equal(new Set(VOCABULARY.map(key)).size, VOCABULARY.length, "a code is listed twice");
+  for (const c of VOCABULARY) {
+    assert.ok(Code.safeParse({ system: c.system, code: c.code }).success, `${key(c)} can't be asked for`);
+    assert.ok([...Object.values(DOMAINS), "Specimen", "Spec Anatomic Site"].includes(c.domain), `${c.name} is of no known kind`);
+    for (const parent of c.parents ?? []) assert.ok(VOCABULARY.some((p) => p.system === c.system && p.code === parent && p.domain === c.domain), `${c.name} has an unlisted parent ${parent}`);
+  }
+  // With one prefix inside another, a diagnosis would get two concepts.
+  const prefixes = VOCABULARY.flatMap((c) => c.icd10cm ?? []);
+  for (const [i, a] of prefixes.entries()) for (const [j, b] of prefixes.entries()) assert.ok(i === j || !a.startsWith(b), `${a} and ${b} overlap`);
 });

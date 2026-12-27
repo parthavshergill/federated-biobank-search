@@ -7,3 +7,4 @@ export * from "./query.ts";
 export * from "./task.ts";
 export * from "./terms.ts";
 export * from "./trace.ts";
+export * from "./vocabulary.ts";

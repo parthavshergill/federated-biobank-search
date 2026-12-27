@@ -94,7 +94,7 @@ export class Site implements Answerer {
     const missing = missingCapabilities(query, this.#pack.capabilities);
     if (missing.length > 0) return { status: "cannot-answer", missing };
     const trace = step ?? untraced;
-    const codes = await trace("codes", "sql", CODE_CHECK_SQL, () => unansweredCodes(this.#db, query, this.#pack.recordsOnly));
+    const codes = await trace("codes", "sql", CODE_CHECK_SQL, () => unansweredCodes(this.#db, query, this.#pack));
     if (codes.length > 0) return { status: "cannot-answer", missing: ["code"], codes };
     const { notOffered, refused } = await termsFor(this.#db, query, this.#pack.terms);
     if (refused) return { status: "declined", why: "intended-use" };

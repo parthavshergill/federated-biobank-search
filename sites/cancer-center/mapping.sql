@@ -14,12 +14,14 @@ INSERT INTO observation
   SELECT row_number() OVER (), person_id, concept_for('SNOMED', '102512003'), day(date_enrolled) FROM people WHERE subject_type = 'Healthy control';
 
 -- Registry topography covers any tumor at that site. Keep malignant ones only
--- (behavior 3, so not in situ), and leave small cell out of non-small cell lung.
+-- (behavior 3, so not in situ). Histology says which kind of lung or breast cancer.
 CREATE TEMP TABLE tumors AS
-  SELECT r.*, row_number() OVER (ORDER BY person_id, date_dx) AS id, person_id, m.concept_id
+  SELECT r.*, row_number() OVER (ORDER BY person_id, date_dx) AS id, person_id,
+         CASE WHEN m.prefix = 'C34' THEN concept_for('SNOMED', CASE histology WHEN '8041' THEN '254632001' ELSE '254637007' END)
+              WHEN m.prefix = 'C50' AND histology = '8500' THEN concept_for('SNOMED', '408643008') ELSE m.concept_id END AS concept_id
   FROM native('registry') r JOIN people USING (mrn)
   JOIN icd10cm_map m ON starts_with(topography, m.prefix)
-  WHERE behavior = '3' AND NOT (topography LIKE 'C34%' AND histology = '8041');
+  WHERE behavior = '3';
 INSERT INTO condition_occurrence SELECT id, person_id, concept_id, day(date_dx) FROM tumors;
 
 INSERT INTO drug_exposure
@@ -29,7 +31,7 @@ INSERT INTO drug_exposure
 -- Surgery codes mean different things for each part of the body.
 INSERT INTO procedure_occurrence
   SELECT id, person_id, concept_for('SNOMED', snomed), day(date_surgery)
-  FROM tumors JOIN (VALUES ('C50', '41', '69031006'), ('C18', '30', '23968004')) t(organ, code, snomed)
+  FROM tumors JOIN (VALUES ('C50', '41', '172043006'), ('C18', '30', '23968004')) t(organ, code, snomed)
     ON organ = left(topography, 3) AND code = surgery_code;
 
 -- Metastatic at diagnosis, or the first distant recurrence. A recurrence with an

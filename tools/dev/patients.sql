@@ -46,7 +46,7 @@ CREATE TABLE disease_drug AS FROM (VALUES
 ) d(diagnosis, drug, rxnorm, share);
 
 CREATE TABLE disease_procedure AS FROM (VALUES
-  ('breast-cancer', '69031006', '19303', 0.40), ('ductal-breast-cancer', '69031006', '19303', 0.40),
+  ('breast-cancer', '172043006', '19303', 0.40), ('ductal-breast-cancer', '172043006', '19303', 0.40),
   ('colon-cancer', '23968004', '44140', 0.60), ('ulcerative-colitis', '23968004', '44140', 0.10),
   ('heart-failure', '232717009', '33533', 0.20), ('chronic-kidney-disease', '70536003', '50360', 0.10)
 ) d(diagnosis, snomed, cpt, share);

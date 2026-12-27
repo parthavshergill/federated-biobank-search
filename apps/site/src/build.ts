@@ -1,7 +1,7 @@
 import { readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { Analysis, Use } from "@fbs/contracts";
+import { Analysis, Use, VOCABULARY } from "@fbs/contracts";
 import { loadPack } from "./pack.ts";
 
 const schemaDir = join(import.meta.dirname, "../schema");
@@ -77,7 +77,12 @@ const runFile = async (db: DuckDBConnection, name: string) => {
 
 export async function createCanonicalSchema(db: DuckDBConnection): Promise<void> {
   await runFile(db, "canonical.sql");
+  await db.run(`CREATE TEMP TABLE vocabulary AS SELECT position, unnest(entry) FROM (
+    SELECT unnest(range(1, len(list) + 1)) AS position, unnest(list) AS entry FROM (
+      SELECT from_json($1::JSON, '[{"domain":"VARCHAR","system":"VARCHAR","code":"VARCHAR","name":"VARCHAR","unit":"VARCHAR","parents":["VARCHAR"],"icd10cm":["VARCHAR"]}]') AS list))`,
+  [JSON.stringify(VOCABULARY)]);
   await runFile(db, "vocabulary.sql");
+  await db.run("DROP TABLE vocabulary");
 }
 
 export async function checkStore(db: DuckDBConnection, extra: Record<string, string> = {}): Promise<void> {
@@ -117,7 +122,7 @@ export interface BuildSummary {
  * running site worker picks up the new store by itself.
  */
 export async function buildStore({ packDir, nativeDir, storePath, linkPath }: BuildPaths): Promise<BuildSummary> {
-  const { alwaysPermitted } = await loadPack(packDir);
+  const { alwaysPermitted, doesNotRecord } = await loadPack(packDir);
   const draft = `${storePath}.draft`;
   await rm(draft, { force: true });
   const quoted = (path: string) => `'${path.replaceAll("'", "''")}'`;
@@ -133,7 +138,13 @@ export async function buildStore({ packDir, nativeDir, storePath, linkPath }: Bu
     await db.run(await readFile(join(packDir, "mapping.sql"), "utf8"));
     // A site says which codes it doesn't know. If the vocabulary followed its patients, that would say what they have.
     if (await vocabularyPrint(db) !== vocabulary) throw new Error("mapping.sql must not change the vocabulary");
-    await checkStore(db, identifiedChecks);
+    await checkStore(db, { ...identifiedChecks, ...Object.fromEntries(Object.values(doesNotRecord).flat().map(({ system, code }) => [`${system} ${code} is not recorded`, `
+      SELECT count(*) FROM (
+        SELECT condition_concept_id AS concept_id FROM condition_occurrence UNION ALL SELECT drug_concept_id FROM drug_exposure
+        UNION ALL SELECT procedure_concept_id FROM procedure_occurrence UNION ALL SELECT measurement_concept_id FROM measurement
+        UNION ALL SELECT observation_concept_id FROM observation
+      ) e JOIN concept_ancestor a ON a.descendant_concept_id = e.concept_id JOIN concept c ON c.concept_id = a.ancestor_concept_id
+      WHERE c.vocabulary_id = '${system}' AND c.concept_code = '${code}'`])) });
 
     await db.run(`ATTACH ${quoted(draft)} AS store; ATTACH ${quoted(linkPath)} AS link; USE store`);
     await runFile(db, "canonical.sql");

@@ -8,7 +8,7 @@
   "recordsOnly": {
     "diagnosis": [{ "system": "SNOMED", "code": "363346000" }],
     "treatment": [{ "system": "RxNorm", "code": "224905" }, { "system": "RxNorm", "code": "1547545" }],
-    "procedure": [{ "system": "SNOMED", "code": "69031006" }, { "system": "SNOMED", "code": "23968004" }],
+    "procedure": [{ "system": "SNOMED", "code": "172043006" }, { "system": "SNOMED", "code": "23968004" }],
     "measurement": [{ "system": "SNOMED", "code": "399409002" }, { "system": "LOINC", "code": "16112-5" }],
     "observation": [{ "system": "SNOMED", "code": "102512003" }]
   },

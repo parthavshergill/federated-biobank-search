@@ -89,5 +89,9 @@ test("the pipeline removes identity and withdrawn consent, and a running site fo
   }
   await writeFile(join(changed.packDir, "mapping.sql"), `${mapping};\nDELETE FROM specimen_permitted_use WHERE permitted_use = 'genetic-research' AND specimen_id % 2 = 0;`);
   await assert.rejects(buildStore(changed), /genetic-research is always permitted/);
+  await writeFile(join(changed.packDir, "mapping.sql"), mapping);
+  const settings = JSON.parse(await readFile(join(packDir, "site.json"), "utf8"));
+  await writeFile(join(changed.packDir, "site.json"), JSON.stringify({ ...settings, doesNotRecord: { diagnosis: [{ system: "SNOMED", code: "363346000" }] } }));
+  await assert.rejects(buildStore(changed), /SNOMED 363346000 is not recorded/); // it has narrower ones
   assert.deepEqual((await ids()).flat(), idsAfter, "the old store stays");
 });
