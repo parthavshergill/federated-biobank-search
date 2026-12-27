@@ -10,6 +10,7 @@
       { "system": "LOINC", "code": "33762-6" }, { "system": "LOINC", "code": "3016-3" }, { "system": "LOINC", "code": "1742-6" }]
   },
   "alwaysPermitted": ["genetic-research"],
+  "collectingSince": 2012,
   "addOns": [
     { "id": "follow-up-1-year", "name": "One year of follow-up records", "description": "De-identified diagnoses, treatments and lab results, refreshed once.", "priceUsd": 90, "per": "patient", "turnaroundDays": 21 }
   ],

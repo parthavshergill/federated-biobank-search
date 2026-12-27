@@ -376,7 +376,7 @@ test("the same question gets the same noise and one charge, however it is writte
   await db.run("UPDATE specimen_inventory SET volume_ml = 1");
   await db.run("UPDATE cdm_source SET build_id = '00000000-0000-0000-0000-000000000001'");
   const charges: Charge[][] = [];
-  const site = await Site.open(db, { ...pack, alwaysPermitted: ["genetic-research"] }, { noise: keyedNoise("s"), ledger: { spend: async (c) => { charges.push(c); return true; } } });
+  const site = await Site.open(db, { ...pack, alwaysPermitted: ["genetic-research"], collectingSince: 2012 }, { noise: keyedNoise("s"), ledger: { spend: async (c) => { charges.push(c); return true; } } });
   /** Each question in turn, by the first one that it shares its noise with. */
   const same = async (...groups: Partial<SpecimenGroup>[][]) => {
     charges.length = 0;
@@ -411,6 +411,14 @@ test("the same question gets the same noise and one charge, however it is writte
   assert.deepEqual(await alike({ has: [either] }, { hasAnyOf: [[breast, hypertension]] }, { has: [either], hasAnyOf: [[either, smoker]] }, { hasAnyOf: [[breast, smoker, hypertension]] }, { hasAnyOf: [[smoker, either]] }), [0, 0, 0, 3, 3]);
   assert.deepEqual(await alike({ lacks: [breast, hypertension] }, { lacks: [either] }), [0, 0]);
   assert.deepEqual(await alike({ sameDay: true }, {}), [0, 0]);
+  // An event at some time adds nothing to the same event at any time, or the other way round.
+  const near = { ...breast, timing: { when: "after", event: smoker } } as const, nearAll = { ...either, timing: near.timing };
+  assert.deepEqual(await alike({ lacks: [breast] }, { lacks: [breast, near] }, { lacks: [near] }, { lacks: [either, near] }, { lacks: [nearAll, breast, hypertension] }), [0, 0, 2, 3, 3]);
+  assert.deepEqual(await alike({ hasAnyOf: [[breast, metastasis]] }, { hasAnyOf: [[near, breast, metastasis]] }, { hasAnyOf: [[near, metastasis]] }), [0, 0, 2]);
+  assert.deepEqual(await alike({ has: [near] }, { has: [near, breast] }, { has: [near, either, smoker] }, { has: [near], hasAnyOf: [[breast, metastasis]] }, { has: [breast] }), [0, 0, 0, 0, 4]);
+  // The data are from 2026-12-01, and the first specimen from 2012, which can read 2011.
+  const years = (from?: number, under?: number) => ({ specimenGroups: [{ types: [plasma], collectionYear: { ...(from && { from }), ...(under && { under }) } }] });
+  assert.deepEqual(await alike({}, years(2011), years(1990, 2027), years(undefined, 2030), years(2012), years(2012, 2027), years(2011, 2026)), [0, 0, 0, 0, 4, 4, 6]);
   const timed = (timing: Omit<Timing, "event">, rest: Partial<Query> = {}) => ({ specimenGroups: [{ types: [plasma], timing: { ...timing, event: smoker } }], ...rest });
   assert.deepEqual(await alike(timed({ when: "after" }), timed({ when: "after", occurrence: "any" }), timed({ when: "after" }, { has: [smoker] }), timed({ when: "after", occurrence: "last" })), [0, 0, 0, 3]);
   assert.deepEqual(await alike(timed({ when: "before", occurrence: "any" }), timed({ when: "before", occurrence: "last" }), timed({ when: "before" })), [0, 0, 2]);

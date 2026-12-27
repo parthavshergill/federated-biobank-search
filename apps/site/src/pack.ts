@@ -21,6 +21,11 @@ const SitePack = z.strictObject({
    * checks it. Naming one can't change a count, so a question gets the same noise with it or without.
    */
   alwaysPermitted: z.array(Use).default([]),
+  /**
+   * The year of the hospital's first specimen, or an earlier one. The build checks it. A question that asks for specimens
+   * from before that gets the same noise as one with no limit. Without it, each such year is another look at one count.
+   */
+  collectingSince: z.int().min(1900).max(2100).optional(),
   /** What the hospital offers with its specimens at extra cost. Published as it stands. */
   addOns: AddOns.default([]),
   /** Prices, shipping time and permitted uses. Published as it stands. */
