@@ -2,10 +2,10 @@ import { stat } from "node:fs/promises";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
 import { BREAKDOWN_NEEDS, breakdownGroups, missingCapabilities, type Query, type SiteAnswer, type SiteManifest } from "@fbs/contracts";
 import { TemporaryError, type Answerer } from "./agent.ts";
-import { COUNTS_PER_ANSWER, release, releaseBreakdown } from "./gate.ts";
+import { release, releaseBreakdown, releases } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
-import { normalize, type Ledger, type Noise } from "./privacy.ts";
-import { breakdownSql, CODE_CHECK_SQL, runBreakdown, runQuery, runQueryInSteps, unansweredCodes } from "./runner.ts";
+import { canonical, normalize, type Ledger, type Noise } from "./privacy.ts";
+import { breakdownSql, CODE_CHECK_SQL, runBreakdown, runQuery, runQueryInSteps, termsFor, unansweredCodes } from "./runner.ts";
 import { untraced, type Step } from "./tracer.ts";
 
 /** DuckDB problems that can pass: a busy machine, or a store file being replaced. */
@@ -90,24 +90,38 @@ export class Site implements Answerer {
     const trace = step ?? untraced;
     const codes = await trace("codes", "sql", CODE_CHECK_SQL, () => unansweredCodes(this.#db, query, this.#pack.recordsOnly));
     if (codes.length > 0) return { status: "cannot-answer", missing: ["code"], codes };
+    const { notOffered, refused } = await termsFor(this.#db, query, this.#pack.terms);
+    if (refused) return { status: "declined", why: "intended-use" };
     const rules = this.#pack.release;
     const { epsilon, minCount, maxSpecimensPerPatient } = rules;
     // The counts are the same, noise included, whichever breakdown comes with them. Otherwise
     // asking once per breakdown would give several noisy versions of one count.
-    const { breakdown: by, ...counted } = query;
-    const question = `${this.#buildId} ${normalize(counted)}`;
-    const split = `${this.#buildId} ${normalize(query)}`;
+    const { breakdown: by, ...rest } = query;
+    // A repeated group means nothing, so it must not change a count either.
+    const asked = query.specimenGroups.map(canonical), groups = [...new Set(asked)];
+    const counted = {
+      ...rest,
+      intendedUse: query.intendedUse.filter((use) => !this.#pack.alwaysPermitted.includes(use)),
+      specimenGroups: groups.map((g) => query.specimenGroups[asked.indexOf(g)]!),
+    };
+    const shape = { groups, allInStock: counted.specimenGroups.every((g) => g.availableNow) };
+    // Terms can leave out other types for another use, and that is another question.
+    const store = notOffered.length > 0 ? `${this.#buildId} without ${canonical(notOffered)}` : this.#buildId;
+    const question = `${store} ${normalize(counted)}`;
+    const split = `${question} by ${by}`;
     const splits = by && this.#pack.capabilities.includes(BREAKDOWN_NEEDS[by]);
-    const charges = [{ question, epsilon: COUNTS_PER_ANSWER * epsilon }, ...(splits ? [{ question: split, epsilon }] : [])];
+    const charges = [{ question, epsilon: releases(shape) * epsilon }, ...(splits ? [{ question: split, epsilon }] : [])];
     if (!(await this.#privacy.ledger.spend(charges))) return { status: "declined" };
     const raw = step
-      ? await runQueryInSteps(this.#db, counted, maxSpecimensPerPatient, step)
-      : await runQuery(this.#db, counted, maxSpecimensPerPatient);
-    const groups = splits && await trace("breakdown", "sql", breakdownSql(by, this.#dataAsOf).trim(), () => runBreakdown(this.#db, counted, by, this.#dataAsOf));
+      ? await runQueryInSteps(this.#db, counted, { maxPerPatient: maxSpecimensPerPatient, notOffered }, step)
+      : await runQuery(this.#db, counted, { maxPerPatient: maxSpecimensPerPatient, notOffered });
+    const byValue = splits && await trace("breakdown", "sql", breakdownSql(by, this.#dataAsOf).trim(), () => runBreakdown(this.#db, counted, notOffered, by, this.#dataAsOf));
     return trace("release", "code", `release(raw, { epsilon: ${epsilon}, minCount: ${minCount}, maxSpecimensPerPatient: ${maxSpecimensPerPatient} }, noise, question, dataAsOf)`, () => {
-      const answer = release(raw, rules, this.#privacy.noise, question, this.#dataAsOf);
-      if (!by || answer.status !== "answered") return answer;
-      return { ...answer, breakdown: groups ? releaseBreakdown(groups, breakdownGroups(by, this.#dataAsOf), by, rules, this.#privacy.noise, split) : null };
+      const answer = release(raw, rules, this.#privacy.noise, question, shape, this.#dataAsOf);
+      if (answer.status !== "answered") return answer;
+      answer.availableByGroup = asked.map((g) => answer.availableByGroup![groups.indexOf(g)]!);
+      if (!by) return answer;
+      return { ...answer, breakdown: byValue ? releaseBreakdown(byValue, breakdownGroups(by, this.#dataAsOf), by, rules, this.#privacy.noise, split) : null };
     });
   }
 }

@@ -4,4 +4,4 @@
 ALTER TABLE person ADD COLUMN person_source_value VARCHAR;     -- MRN or similar
 ALTER TABLE person ADD COLUMN birth_date DATE;
 ALTER TABLE specimen ADD COLUMN specimen_source_id VARCHAR;    -- the label in the freezer
-ALTER TABLE specimen_consent ADD COLUMN is_permitted BOOLEAN;  -- broad research use, as the site defines it
+-- Every specimen needs a specimen_consent row. One with no specimen_permitted_use row is withheld.

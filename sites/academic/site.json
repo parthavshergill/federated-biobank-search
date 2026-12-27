@@ -11,9 +11,9 @@
     { "id": "follow-up-5-years", "name": "Five years of follow-up records", "description": "De-identified diagnoses, treatments and outcomes, refreshed once a year.", "priceUsd": 175, "per": "patient", "turnaroundDays": 30 }
   ],
   "terms": [
-    { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "119364003" }], "priceUsd": 85, "per": "specimen", "turnaroundDays": 21, "permittedUses": ["academic-research", "commercial-research", "genetic-research"] },
+    { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "119364003" }], "priceUsd": 85, "per": "specimen", "turnaroundDays": 21, "permittedUses": ["academic-research", "commercial-research", "genetic-research", "ai-training"] },
     { "specimenTypes": [{ "system": "SNOMED", "code": "258566005" }], "priceUsd": 140, "per": "specimen", "turnaroundDays": 21, "permittedUses": ["academic-research", "genetic-research"] },
-    { "specimenTypes": [{ "system": "SNOMED", "code": "441652008" }], "priceUsd": 260, "per": "specimen", "turnaroundDays": 35, "permittedUses": ["academic-research", "commercial-research", "genetic-research"] },
+    { "specimenTypes": [{ "system": "SNOMED", "code": "441652008" }], "priceUsd": 260, "per": "specimen", "turnaroundDays": 35, "permittedUses": ["academic-research", "commercial-research", "genetic-research", "ai-training"] },
     { "specimenTypes": [{ "system": "SNOMED", "code": "119339001" }, { "system": "SNOMED", "code": "122575003" }, { "system": "SNOMED", "code": "258500001" }], "priceUsd": 60, "per": "specimen", "turnaroundDays": 21, "permittedUses": ["academic-research", "commercial-research"] },
     { "specimenTypes": [{ "system": "SNOMED", "code": "258450006" }, { "system": "SNOMED", "code": "119332005" }], "priceUsd": 320, "per": "specimen", "turnaroundDays": 35, "permittedUses": ["academic-research"] }
   ],

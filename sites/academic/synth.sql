@@ -24,12 +24,21 @@ CREATE TABLE warehouse_lab AS
   SELECT 500000 + i, 'ER IHC', CASE WHEN rnd(i, 'er') < 0.78 THEN 'Positive' ELSE 'Negative' END, (dx_date + days(7))::DATE FROM p WHERE diagnosis = 'breast-cancer';
 
 -- Specimen system: MRNs are padded text, and 1% were mistyped.
+-- Each new consent form asked more, and 3 in 10 earlier participants signed the latest one since.
+CREATE TABLE signed AS
+  SELECT i, CASE WHEN dx_date >= DATE '2024-01-01' OR rnd(i, 'signed again') < 0.3 THEN 2024 WHEN dx_date >= DATE '2018-01-01' THEN 2018 ELSE 2012 END AS form FROM p;
+CREATE MACRO answered(i, topic, share) AS CASE WHEN rnd(i, topic) < share THEN 'Yes' ELSE 'No' END;
 CREATE TABLE lims_participant AS
   SELECT 'BB' || i AS participant,
          'MRN-' || lpad((CASE WHEN rnd(i, 'typo') < 0.01 THEN i + 90000000 ELSE i END)::VARCHAR, 8, '0') AS mrn,
          CASE WHEN rnd(i, 'consent') < 0.04 THEN 'Withdrawn' ELSE 'Active' END AS consent,
-         CASE WHEN diagnosis = 'healthy-donor' THEN 'Healthy volunteer' ELSE 'Patient' END AS cohort, dx_date AS enrolled_on
-  FROM p;
+         CASE WHEN diagnosis = 'healthy-donor' THEN 'Healthy volunteer' ELSE 'Patient' END AS cohort, dx_date AS enrolled_on,
+         -- Empty if the form didn't ask.
+         form::VARCHAR AS consent_form,
+         CASE WHEN form >= 2018 THEN answered(i, 'industry', 0.75) END AS allows_industry,
+         CASE WHEN form >= 2018 THEN answered(i, 'genetics', 0.85) END AS allows_genetics,
+         CASE WHEN form >= 2024 THEN answered(i, 'ai', 0.6) END AS allows_ai
+  FROM p JOIN signed USING (i);
 CREATE TABLE draw AS
   SELECT i, d, (dx_date - days(200) + days(rnd(i, 'draw' || d) * 2400))::DATE AS drawn
   FROM p, range(1, 7) t(d) WHERE d <= 1 + (rnd(i, 'draws') * 5)::INT AND drawn < today();

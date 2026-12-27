@@ -47,9 +47,9 @@ way that hospital's systems would.
 
 ## What a question can ask
 
-`packages/contracts/src/query.ts` defines it. Patients: sex, and any diagnosis, treatment, procedure,
+`packages/contracts/src/query.ts` defines it. Every question says what the specimens are for. Patients: sex, and any diagnosis, treatment, procedure,
 measurement or observation they have or lack. Specimens: type, body site, before or after any such event,
-age at collection, volume, handling, and analyses already done. A question can
+age at collection, volume, handling, analyses already done, and in stock now. A question can
 also ask for one breakdown of the patient count: by specimen type, collection year, age or sex. To add a disease, drug or test, add it to
 `apps/site/schema/vocabulary.sql` and `apps/search/src/vocabulary.ts`. No code changes.
 
@@ -59,7 +59,9 @@ time and permitted uses by specimen type) are in its entry at `GET /api/sites`. 
 
 ## What a hospital protects, and how
 
-- **Consent.** `build` keeps only specimens the mapping marks as permitted, and logs how many it withheld. Run it again
+- **Consent.** The mapping lists what each specimen may be used for: academic, commercial or genetic research, and training AI.
+  `build` withholds a specimen with no permitted use and logs how many there were. Every question names its `intendedUse`, and
+  only specimens that allow all of it count. If a hospital's published `terms` never offer a specimen type for that use, it declines. Run `build` again
   to pick up withdrawals. A running site moves to the new store at its next question.
 - **De-identification.** The store has random patient and specimen ids, and each patient's dates are moved back by the
   same 1 to 365 days. The key back to the hospital's own ids goes to `LINK_PATH`, which `serve` never reads.
@@ -133,7 +135,7 @@ code ever names a hospital.
 
 - Researcher sign-in in the hub itself. The Cloudflare deployment can use Cloudflare Access, off for now. Anywhere else, put a login in front.
 - A privacy budget per researcher, which needs a login first. The demo hospitals have no budget at all, so someone who asks hundreds of overlapping questions can still average the noise away.
-- Checking a question's stated purpose against each patient's consent. Consent is yes or no today.
+- Checking that researchers' work matches the `intendedUse` they state, and checking consent again when specimens are released. Both need a login and an approval step.
 - Charts in answers, and anything a hospital could say beyond counts and one breakdown per question.
 - Matching the same patient across hospitals. Totals say "up to" for that reason.
 

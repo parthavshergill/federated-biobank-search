@@ -7,7 +7,8 @@ const request: QueryRequest = {
   requester: "dev@localhost",
   purpose: "local check",
   query: {
-    version: 2,
+    version: 3,
+    intendedUse: ["academic-research"],
     has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }], // breast cancer
     indexEvent: { type: "measurement", codes: [{ system: "SNOMED", code: "399409002" }] }, // distant metastasis
     specimenGroups: [

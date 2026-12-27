@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Code } from "./query.ts";
+import { Code, Use } from "./query.ts";
 
 /** What a hospital asks for its specimens of these types, and what they may be used for. Holds nothing about patients. */
 export const Terms = z.strictObject({
@@ -9,7 +9,7 @@ export const Terms = z.strictObject({
   per: z.enum(["specimen", "patient"]),
   /** From approval to shipping. */
   turnaroundDays: z.int().positive(),
-  permittedUses: z.array(z.enum(["academic-research", "commercial-research", "genetic-research"])).min(1).max(3),
+  permittedUses: z.array(Use).min(1).max(4),
 });
 export type Terms = z.infer<typeof Terms>;
 

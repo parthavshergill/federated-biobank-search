@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { Breakdown, breakdownGroups, type Code, type EventType, type Query, type RecordedEvent, type SiteAnswer, type SpecimenGroup } from "@fbs/contracts";
+import { Breakdown, breakdownGroups, type Code, type EventType, type Query, type RecordedEvent, type SiteAnswer, type SpecimenGroup, type Use } from "@fbs/contracts";
 import { checkStore, createCanonicalSchema } from "../src/build.ts";
 import type { SitePack } from "../src/pack.ts";
 import { TemporaryError } from "../src/agent.ts";
@@ -19,23 +19,24 @@ const metastasis = event("measurement", snomed("399409002"));
 const a1c: Code = { system: "LOINC", code: "4548-4" };
 
 const beforeAndAfter: Query = {
-  version: 2, has: [breast], indexEvent: metastasis,
+  version: 3, intendedUse: ["academic-research"], has: [breast], indexEvent: metastasis,
   specimenGroups: [{ types: [plasma], timing: { when: "before" } }, { types: [plasma], timing: { when: "after" } }],
 };
-const ask = (group: Partial<SpecimenGroup>, rest: Partial<Query> = {}): Query => ({ version: 2, specimenGroups: [{ types: [plasma], ...group }], ...rest });
+const ask = (group: Partial<SpecimenGroup>, rest: Partial<Query> = {}): Query => ({ version: 3, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma], ...group }], ...rest });
 
 const pack: SitePack = {
   siteId: "test",
   name: "Test",
   capabilities: ["diagnosis", "treatment", "procedure", "measurement", "observation", "sex", "donor-age", "specimen-type", "specimen-date", "body-site", "volume", "freeze-thaw-cycles", "hours-to-processing", "analyses"],
   recordsOnly: {},
+  alwaysPermitted: [],
   addOns: [],
   terms: [],
   synthetic: false,
   release: { epsilon: 0.5, minCount: 20, maxSpecimensPerPatient: 3, budget: null },
 };
 
-interface Tube { id: number; person: number; type?: string; on?: string; available?: boolean; parent?: number; site?: string; age?: number; ml?: number; thaws?: number; hours?: number; analyses?: string[] }
+interface Tube { id: number; person: number; type?: string; on?: string; available?: boolean; parent?: number; site?: string; age?: number; ml?: number; thaws?: number; hours?: number; analyses?: string[]; uses?: Use[] }
 
 /** People 1 to 5. 1, 2 and 4 have breast cancer, 3 lung cancer, 5 is a healthy donor. */
 async function openSite(tubes: Tube[], overrides: Partial<SitePack> = {}) {
@@ -60,10 +61,12 @@ async function openSite(tubes: Tube[], overrides: Partial<SitePack> = {}) {
       INSERT INTO specimen SELECT ${t.id}, ${t.person}, concept_for('SNOMED', '${t.type ?? plasma.code}'), '${t.on ?? "2020-01-01"}', concept_for('SNOMED', '${t.site ?? ""}');
       INSERT INTO specimen_inventory VALUES (${t.id}, ${or(t.parent)}, ${t.available ?? true}, ${or(t.age)}, ${or(t.ml)}, ${or(t.thaws)}, ${or(t.hours)})`);
     for (const a of t.analyses ?? []) await db.run(`INSERT INTO specimen_analysis VALUES (${t.id}, '${a}')`);
+    await db.run(`INSERT INTO specimen_consent VALUES (${t.id}, 'test', '2026-12-01')`);
+    for (const use of t.uses ?? ["academic-research"]) await db.run(`INSERT INTO specimen_permitted_use VALUES (${t.id}, '${use}')`);
   }
   const site = await Site.open(db, { ...pack, ...overrides }, { noise: () => 0.5, ledger: noLedger });
   /** The exact counts, before the release gate. */
-  const count = async (query: Query) => Object.values(await runQuery(db, query, pack.release.maxSpecimensPerPatient));
+  const count = async (query: Query) => Object.values(await runQuery(db, query, { maxPerPatient: 3, notOffered: [] })).slice(0, 3);
   const patients = async (query: Query) => (await count(query))[0];
   return { db, site, count, patients };
 }
@@ -144,14 +147,14 @@ test("working in traced steps gives the same answer, twice in a row, and shows t
     assert.match(cohort.text, /'SNOMED', '254837009'/);
     assert.doesNotMatch(trace.steps.slice(1).map((s) => s.text).join(), /\$\d/);
     assert.deepEqual([cohort.start, cohort.ms], [3, 1]);
-    assert.deepEqual(await runQueryInSteps(db, query, 3, trace.step), { patients: 1, specimens: 2, availableSpecimens: 1 });
+    assert.deepEqual(await runQueryInSteps(db, query, { maxPerPatient: 3, notOffered: [] }, trace.step), { patients: 1, specimens: 2, availableSpecimens: 1, byGroup: [1, 0] });
   }
 });
 
 test("a tube that was split is not counted, its aliquots are, and nothing counts twice", async () => {
   const { count } = await openSite([{ id: 1, person: 1 }, { id: 2, person: 1, parent: 1 }, { id: 3, person: 1, parent: 1 }, { id: 4, person: 1, type: "258580003" }]);
   assert.deepEqual(await count(ask({}, { has: [breast] })), [1, 2, 2]);
-  assert.deepEqual(await count({ version: 2, has: [breast], specimenGroups: [{ types: [plasma] }, { types: [plasma] }] }), [1, 2, 2]);
+  assert.deepEqual(await count({ version: 3, intendedUse: ["academic-research"], has: [breast], specimenGroups: [{ types: [plasma] }, { types: [plasma] }] }), [1, 2, 2]);
 });
 
 test("a site says so when it can't answer, instead of returning zero", async () => {
@@ -180,6 +183,101 @@ test("a site that records only some diagnoses won't speak for the others", async
   assert.equal(await status({ has: [metastasis] }), "too-few"); // other kinds are unaffected
 });
 
+test("only specimens that may be used for all of the intended use count", async () => {
+  const both: Use[] = ["academic-research", "commercial-research"];
+  const { db, site, count } = await openSite([
+    { id: 1, person: 1, uses: both }, { id: 2, person: 1, uses: ["academic-research"] },
+    { id: 3, person: 2, uses: ["academic-research", "ai-training"] }, { id: 4, person: 4, uses: [...both, "ai-training"], type: serum.code },
+  ]);
+  await checkStore(db);
+  const anyBlood = { types: [snomed("119297000")] };
+  const use = (...intendedUse: Use[]) => count(ask(anyBlood, { intendedUse }));
+  assert.deepEqual(await use("academic-research"), [3, 4, 4]);
+  assert.deepEqual(await use("commercial-research"), [2, 2, 2]);
+  assert.deepEqual(await use("commercial-research", "ai-training"), [1, 1, 1]);
+  assert.deepEqual(await use("commercial-research", "genetic-research"), [0, 0, 0]);
+  // Each group on its own: this patient's plasma allows commercial use only once.
+  assert.deepEqual(await count({ ...ask({}), intendedUse: ["commercial-research"], specimenGroups: [{ types: [plasma] }, { types: [serum] }] }), [0, 0, 0]);
+  // The hospital's own terms count too, for exactly the types they name.
+  const rules = { maxPerPatient: 3, notOffered: [serum] };
+  assert.deepEqual(Object.values(await runQuery(db, ask(anyBlood), rules)).slice(0, 3), [2, 3, 3]);
+  assert.deepEqual([...await runBreakdown(db, ask(anyBlood), rules.notOffered, "specimen-type", "2026-12-01")], [[plasma.code, 2]]);
+  assert.equal((await site.answer(ask({}, { intendedUse: ["ai-training", "commercial-research"] }))).status, "too-few");
+});
+
+test("a hospital declines a use its terms never offer, whoever its patients are", async () => {
+  const price = { priceUsd: 1, per: "specimen", turnaroundDays: 1 } as const;
+  const terms: SitePack["terms"] = [
+    { ...price, specimenTypes: [plasma], permittedUses: ["academic-research"] }, { ...price, specimenTypes: [serum], permittedUses: ["academic-research", "commercial-research"] },
+  ];
+  const { site } = await openSite([], { terms });
+  const status = async (...types: Code[]) => (await site.answer(ask({ types }, { intendedUse: ["commercial-research"] }))).status;
+  assert.deepEqual(await site.answer(ask({}, { intendedUse: ["commercial-research"] })), { status: "declined", why: "intended-use" });
+  assert.equal(await status(serum), "too-few");
+  assert.equal(await status(plasma, serum), "too-few");
+  assert.equal(await status(snomed("119297000")), "too-few", "blood covers serum");
+  assert.equal(await status(tissue), "too-few", "no terms for tissue");
+  assert.equal(await status(plasma, tissue), "declined", "tissue isn't on offer");
+  assert.equal((await site.answer(ask({}))).status, "too-few");
+});
+
+test("available now needs every group in stock, and each group is counted on its own", async () => {
+  const day = { before: "2020-01-01", after: "2021-01-01" };
+  const { db } = await openSite([
+    // 1 has both in stock. 2 has used up what came after.
+    ...[1, 2, 3, 4].map((id) => ({ id, person: 1, on: day.before })), { id: 5, person: 1, on: day.after }, { id: 6, person: 1, on: day.after, available: false },
+    { id: 7, person: 2, on: day.before }, { id: 8, person: 2, on: day.after, available: false },
+  ]);
+  const run = (query: Query, maxPerPatient = 8) => runQuery(db, query, { maxPerPatient, notOffered: [] });
+  assert.deepEqual(await run(beforeAndAfter), { patients: 2, specimens: 8, availableSpecimens: 6, byGroup: [5, 1] });
+  const inStock = { ...beforeAndAfter, specimenGroups: beforeAndAfter.specimenGroups.map((g) => ({ ...g, availableNow: true as const })) };
+  assert.deepEqual(await run(inStock), { patients: 1, specimens: 5, availableSpecimens: 5, byGroup: [4, 1] });
+  // The cap is shared between the groups, so one patient adds at most 4 to both together.
+  assert.deepEqual((await run(inStock, 4)).byGroup, [2, 1]);
+});
+
+test("counts per group follow the group, not its place, and a repeated group changes nothing", async () => {
+  const { db } = await openSite([]);
+  await db.run(`
+    INSERT INTO person SELECT i, 8532 FROM range(100, 300) r(i);
+    INSERT INTO specimen SELECT i * 10 + k, i, concept_for('SNOMED', CASE k WHEN 0 THEN '119361006' ELSE '119364003' END), DATE '2020-01-01', NULL FROM range(100, 300) r(i), range(0, 3) s(k);
+    INSERT INTO specimen_inventory SELECT specimen_id, NULL, true, NULL, NULL, NULL, NULL FROM specimen;
+    INSERT INTO specimen_permitted_use SELECT specimen_id, 'academic-research' FROM specimen`);
+  await db.run("UPDATE cdm_source SET build_id = '00000000-0000-0000-0000-000000000001'");
+  const charges: Charge[][] = [];
+  const site = await Site.open(db, { ...pack, alwaysPermitted: ["genetic-research"], release: { ...pack.release, maxSpecimensPerPatient: 4 } }, { noise: keyedNoise("s"), ledger: { spend: async (c) => { charges.push(c); return true; } } });
+  const answer = async (...types: Code[]) => {
+    const a = await site.answer({ ...ask({}), specimenGroups: types.map((t) => ({ types: [t] })) });
+    assert.ok(a.status === "answered");
+    return a;
+  };
+  const both = await answer(plasma, serum), one = await answer(plasma);
+  assert.ok(both.availableByGroup![0]! < both.availableByGroup![1]!);
+  assert.deepEqual(await answer(serum, plasma), { ...both, availableByGroup: both.availableByGroup!.toReversed() });
+  assert.deepEqual(await answer(plasma, serum, plasma), { ...both, availableByGroup: [...both.availableByGroup!, both.availableByGroup![0]] });
+  assert.deepEqual(one.availableByGroup, [one.availableSpecimens]);
+  assert.deepEqual(await answer(plasma, plasma), { ...one, availableByGroup: [one.availableSpecimens, one.availableSpecimens] });
+  assert.deepEqual(charges.map((c) => c[0]!.epsilon), [2, 1.5, 2, 2, 1.5]);
+  assert.equal(new Set(charges.map((c) => c[0]!.question)).size, 2);
+  // All in stock: matching and available specimens are the same count, so they get the same noise, once.
+  const stocked = await site.answer(ask({ availableNow: true }));
+  assert.ok(stocked.status === "answered" && stocked.specimens === stocked.availableSpecimens);
+  assert.equal(charges.at(-1)![0]!.epsilon, 1);
+  // A use everyone here allows is no reason for a second look at the same count.
+  assert.deepEqual(await site.answer(ask({}, { intendedUse: ["academic-research", "genetic-research"] })), await site.answer(ask({})));
+  assert.equal(charges.at(-1)![0]!.question, charges.at(-2)![0]!.question);
+  // Unless the terms then leave out a type it asks for. A type it doesn't ask for makes no difference.
+  const price = { priceUsd: 1, per: "specimen", turnaroundDays: 1 } as const;
+  const priced = await Site.open(db, { ...pack, alwaysPermitted: ["genetic-research"], terms: [
+    { ...price, specimenTypes: [plasma], permittedUses: ["academic-research", "genetic-research"] }, { ...price, specimenTypes: [serum], permittedUses: ["academic-research"] },
+  ] }, { noise: keyedNoise("s"), ledger: { spend: async (c) => { charges.push(c); return true; } } });
+  const keys = async (...types: Code[]) => {
+    for (const intendedUse of [["academic-research"], ["academic-research", "genetic-research"]] as Use[][]) await priced.answer(ask({ types }, { intendedUse }));
+    return new Set(charges.slice(-2).map((c) => c[0]!.question)).size;
+  };
+  assert.deepEqual([await keys(plasma), await keys(plasma, serum)], [1, 2]);
+});
+
 test("one patient adds only so many specimens", async () => {
   const { count } = await openSite([1, 2, 3, 4, 5].map((id) => ({ id, person: 1, available: id > 1 })));
   assert.deepEqual(await count(ask({})), [1, 3, 3]);
@@ -193,7 +291,7 @@ test("a breakdown counts patients per group, each in only so many", async () => 
     { id: 11, person: 5, on: "1999-01-01" },
     { id: 12, person: 5, on: "1998-01-01", type: serum.code },
   ]);
-  const split = async (by: Breakdown, query = ask({ types: [snomed("123038009")] })) => Object.fromEntries([...await runBreakdown(db, query, by, "2026-12-01")].sort());
+  const split = async (by: Breakdown, query = ask({ types: [snomed("123038009")] })) => Object.fromEntries([...await runBreakdown(db, query, [], by, "2026-12-01")].sort());
   const mine = await split("collection-year", ask({}, { has: [breast] }));
   assert.equal(Object.keys(mine).length, 3);
   assert.deepEqual(await split("collection-year", ask({}, { has: [breast] })), mine);
@@ -213,7 +311,7 @@ test("one patient moves a breakdown by at most the number of groups the noise co
   for (const without of [1, 2, 3, 4, 5]) {
     const others = await openSite(tubes.filter((t) => t.person !== without));
     for (const by of Breakdown.options) {
-      const [a, b] = [await runBreakdown(everyone.db, query, by, "2026-12-01"), await runBreakdown(others.db, query, by, "2026-12-01")];
+      const [a, b] = [await runBreakdown(everyone.db, query, [], by, "2026-12-01"), await runBreakdown(others.db, query, [], by, "2026-12-01")];
       const groups = breakdownGroups(by, "2026-12-01");
       assert.ok([...a.keys()].every((g) => groups.includes(g)));
       const moved = groups.reduce((sum, g) => sum + Math.abs((a.get(g) ?? 0) - (b.get(g) ?? 0)), 0);
@@ -224,10 +322,13 @@ test("one patient moves a breakdown by at most the number of groups the noise co
 
 test("a breakdown never changes the main counts, and is charged on its own", async () => {
   const { db } = await openSite([]);
+  // Noise follows the build, so a random one would fail now and then.
+  await db.run("UPDATE cdm_source SET build_id = '00000000-0000-0000-0000-000000000001'");
   await db.run(`
     INSERT INTO person SELECT i, 8532 FROM range(100, 200) r(i);
     INSERT INTO specimen SELECT i, i, concept_for('SNOMED', '119361006'), DATE '2020-01-01', NULL FROM range(100, 200) r(i);
-    INSERT INTO specimen_inventory SELECT i, NULL, true, 50, NULL, NULL, NULL FROM range(100, 200) r(i)`);
+    INSERT INTO specimen_inventory SELECT i, NULL, true, 50, NULL, NULL, NULL FROM range(100, 200) r(i);
+    INSERT INTO specimen_permitted_use SELECT i, 'academic-research' FROM range(100, 200) r(i)`);
   const charges: Charge[][] = [];
   const open = (capabilities = pack.capabilities, open = true) =>
     Site.open(db, { ...pack, capabilities }, { noise: keyedNoise("s"), ledger: { spend: async (c) => { charges.push(c); return open; } } });

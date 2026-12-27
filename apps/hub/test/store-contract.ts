@@ -8,7 +8,7 @@ const request: QueryRequest = {
   requester: "r@example.org",
   purpose: "feasibility",
   query: {
-    version: 2,
+    version: 3, intendedUse: ["academic-research"],
     has: [{ type: "diagnosis", codes: [{ system: "SNOMED", code: "254837009" }] }],
     specimenGroups: [{ types: [{ system: "SNOMED", code: "119361006" }] }],
   },

@@ -1,4 +1,4 @@
-import type { Analysis, Code, EventType, Query, RecordedEvent, SpecimenGroup } from "@fbs/contracts";
+import { Query, type Code, type EventType, type Use } from "@fbs/contracts";
 
 type System = Code["system"];
 interface Entry { system: System; code: string; name: string; /** What a measurement's numbers are in. */ unit?: string }
@@ -78,10 +78,7 @@ export const SPECIMEN_TYPES = list("SNOMED", {
 /** The specimen types that others belong to, apart from "Specimen", which every one does. */
 const WIDER: Record<string, string[]> = { "119297000": ["119361006", "119364003", "258580003"], "119376003": ["441652008"] };
 export const covers = (wide: Code, type: Code) => wide.code === type.code || wide.code === "123038009" || (WIDER[wide.code]?.includes(type.code) ?? false);
-export function specimenName(code: string): string {
-  const type = SPECIMEN_TYPES.find((t) => t.code === code);
-  return type ? capital(plain(type)) : code;
-}
+export const specimenName = (code: string) => SPECIMEN_TYPES.find((t) => t.code === code)?.name ?? code;
 export const BODY_SITES = list("SNOMED", {
   "76752008": "Breast structure", "39607008": "Lung structure", "71854001": "Colon structure",
   "41216001": "Prostate", "64033007": "Kidney structure", "80891009": "Heart structure",
@@ -104,107 +101,69 @@ export function unknownCodes(query: Query): string[] {
   ];
 }
 
-const ANALYSES: Record<Analysis, string> = {
-  "whole-genome-sequencing": "whole genome sequencing", "whole-exome-sequencing": "whole exome sequencing",
-  "genotyping-array": "genotyping", "rna-sequencing": "RNA sequencing", proteomics: "proteomics",
-};
+/** A code's official name, if it is listed. */
+const codeName = (code: Code) => find([...Object.values(EVENTS).flat(), ...SPECIMEN_TYPES, ...BODY_SITES], code)?.name;
+export const codeText = (code: Code) => [codeName(code), code.system, code.code].filter(Boolean).join(" ");
 
-/** Everyday names for the page, where the official one is hard to read. */
-const PLAIN: Record<string, string> = {
-  "363346000": "cancer", "254837009": "breast cancer", "254637007": "non-small cell lung cancer", "363406005": "colon cancer",
-  "38341003": "high blood pressure", "408643008": "invasive ductal breast cancer", "399068003": "prostate cancer", "73211009": "diabetes",
-  "46635009": "type 1 diabetes", "44054006": "type 2 diabetes", "49601007": "cardiovascular disease", "118940003": "neurological disease",
-  "69896004": "rheumatoid arthritis", "55464009": "lupus", "50043002": "respiratory disease",
-  "26929004": "Alzheimer's disease", "49049000": "Parkinson's disease", "34000006": "Crohn's disease", "840539006": "COVID-19",
-  "70536003": "kidney transplant", "232717009": "coronary artery bypass", "69031006": "breast tissue removal", "23968004": "colon removal",
-  "399409002": "distant metastasis", "4548-4": "HbA1c", "1988-5": "C-reactive protein", "2857-1": "PSA", "13457-7": "LDL cholesterol",
-  "98979-8": "eGFR", "16112-5": "estrogen receptor", "102512003": "healthy adult",
-  "123038009": "any specimen", "119297000": "blood", "119361006": "plasma", "119364003": "serum", "119376003": "tissue", "258566005": "DNA",
-  "258580003": "whole blood", "441652008": "fixed tissue block (FFPE)", "122575003": "urine", "258450006": "cerebrospinal fluid",
-  "119339001": "stool", "119332005": "synovial fluid",
-  "76752008": "breast", "39607008": "lung", "71854001": "colon", "64033007": "kidney", "80891009": "heart",
-};
-const plain = ({ code, name }: Entry) => PLAIN[code] ?? name[0]!.toLowerCase() + name.slice(1);
-const UNITS: Record<string, string> = { "mL/min/{1.73_m2}": "mL/min/1.73 m²" };
-const capital = (text: string) => text[0]!.toUpperCase() + text.slice(1);
-const METASTASIS = "399409002";
-
-/** One condition of a query in words. `without` is the query that asks for everything else, if that can be asked. */
-export interface Condition { text: string; without?: Query }
-export interface Profile { patients: Condition[]; /** Per specimen group, the type first. */ specimens: Condition[][] }
-
-const names = (codes: Code[], entries: Entry[]) => codes.map((c) => { const e = find(entries, c); return e ? plain(e) : c.code; }).join(" or ");
-
-/** The everyday name of any listed code. */
-export const codeName = (code: Code) => names([code], [...Object.values(EVENTS).flat(), ...SPECIMEN_TYPES, ...BODY_SITES]);
-export const eventName = ({ type, codes }: RecordedEvent) => names(codes, EVENTS[type]);
-
-/** What a patient has or did, as in "Has breast cancer". */
-function eventText({ type, codes, value, result }: RecordedEvent): string {
-  const what = names(codes, EVENTS[type]);
-  if (value) {
-    const { min, max } = value, unit = value.unit === "%" ? "%" : ` ${UNITS[value.unit] ?? value.unit}`;
-    return `Has ${what} of ${min !== undefined && max !== undefined ? `${min} to ${max}${unit}` : min !== undefined ? `${min}${unit} or more` : `${max}${unit} or less`}`;
-  }
-  switch (type) {
-    case "diagnosis": return `Has ${what}`;
-    case "treatment": return `Took ${what}`;
-    case "procedure": return `Had ${what}`;
-    case "measurement": return result ? `Tested ${result} for ${what}` : codes.every((c) => c.code === METASTASIS) ? `Has ${what}` : `Has a result for ${what}`;
-    case "observation": return `Is a ${what}`;
-  }
+/** One field of a query as it is, such as specimenGroups[0].timing.withinDays with 90. */
+export interface Field {
+  path: string;
+  value: string;
+  /** The query without this field, or without the object that starts with it. Missing if that can't be asked. */
+  without?: { path: string; query: Query };
+  /** The query for the other kind of researcher, on intendedUse only, where exactly one of the two is needed. */
+  swap?: { value: Use; query: Query };
 }
-/** The same as a moment in time, as in "the first metformin dose". */
-function momentText(event: RecordedEvent): string {
-  const { type, codes, value, result } = event;
-  const what = names(codes, EVENTS[type]);
-  if (value || result) return `the patient first ${eventText(event).replace(/^(\w)/, (c) => c.toLowerCase())}`;
-  switch (type) {
-    case "diagnosis": return `the first ${what} diagnosis`;
-    case "treatment": return `the first ${what} dose`;
-    case "procedure": return `the first ${what}`;
-    case "measurement": return codes.every((c) => c.code === METASTASIS) ? `the first ${what}` : `the first ${what} result`;
-    case "observation": return `the first record as a ${what}`;
-  }
-}
-/** The query with these fields replaced. A field set to undefined, or to an empty list, is left out. */
-const replace = <T extends object>(from: T, fields: { [K in keyof T]?: T[K] | undefined }): T =>
-  Object.fromEntries(Object.entries({ ...from, ...fields }).filter(([, v]) => v !== undefined && !(Array.isArray(v) && v.length === 0))) as T;
 
-/** A query in words, written by code and not by the model, so a reader can check what was really asked. Covers every field. */
-export function profile(query: Query): Profile {
-  const { sex, has = [], lacks = [], indexEvent, specimenGroups: groups } = query;
-  const drop = <T>(list: T[], i: number) => list.toSpliced(i, 1);
-  const patients: Condition[] = [
-    ...(sex ? [{ text: `Is ${sex}`, without: replace(query, { sex: undefined }) }] : []),
-    ...has.map((e, i) => ({ text: eventText(e), without: replace(query, { has: drop(has, i) }) })),
-    ...lacks.map((e, i) => ({ text: `${e.type === "observation" ? "Has no record of being a" : "Has no record of"} ${names(e.codes, EVENTS[e.type])}${e.value || e.result ? ` (${eventText(e).toLowerCase()})` : ""}`, without: replace(query, { lacks: drop(lacks, i) }) })),
-    // When a group refers to the event, the group says so.
-    ...(indexEvent && groups.every((g) => !g.timing) ? [{ text: eventText(indexEvent), without: replace(query, { indexEvent: undefined }) }] : []),
-  ];
-  const specimens = groups.map((g, i) => {
-    const less = (field: keyof SpecimenGroup) => replace(query, { specimenGroups: groups.with(i, replace(g, { [field]: undefined })) });
-    const { timing, donorAge } = g;
-    const optional: [keyof SpecimenGroup, string | undefined][] = [
-      ["bodySites", g.bodySites && `Comes from ${names(g.bodySites, BODY_SITES)}`],
-      ["timing", timing && `Collected ${timing.withinDays ? `within ${timing.withinDays} days ` : ""}${timing.when} ${momentText(indexEvent!)}`],
-      ["donorAge", donorAge && `Donor was ${[donorAge.from !== undefined && `${donorAge.from} or older`, donorAge.under !== undefined && `under ${donorAge.under}`].filter(Boolean).join(" and ") || "any age"}`],
-      ["minVolumeMl", g.minVolumeMl === undefined ? undefined : `Holds at least ${g.minVolumeMl} mL`],
-      ["maxFreezeThawCycles", g.maxFreezeThawCycles === undefined ? undefined : g.maxFreezeThawCycles === 0 ? "Never thawed" : `Thawed at most ${g.maxFreezeThawCycles === 1 ? "once" : `${g.maxFreezeThawCycles} times`}`],
-      ["maxHoursToProcessing", g.maxHoursToProcessing === undefined ? undefined : `Processed within ${g.maxHoursToProcessing} ${g.maxHoursToProcessing === 1 ? "hour" : "hours"}`],
-      ["analyses", g.analyses && `Already has ${g.analyses.map((a) => ANALYSES[a]).join(" and ")}`],
-    ];
-    return [
-      { text: capital(names(g.types, SPECIMEN_TYPES)), ...(groups.length > 1 && { without: replace(query, { specimenGroups: drop(groups, i) }) }) },
-      ...optional.flatMap(([field, text]) => (text ? [{ text, without: less(field) }] : [])),
-    ];
+type Path = (string | number)[];
+const isCode = (value: unknown): value is Code => typeof value === "object" && value !== null && "system" in value;
+const written = (path: Path) => path.reduce<string>((text, key) => (typeof key === "number" ? `${text}[${key}]` : text ? `${text}.${key}` : key), "");
+
+/** Every value in a query with where it is. A list of plain values or codes is one value. */
+function* leaves(value: unknown, path: Path = []): Generator<{ path: Path; values: unknown[] }> {
+  if (typeof value !== "object" || value === null || isCode(value)) yield { path, values: [value] };
+  else if (Array.isArray(value) && value.every((v) => typeof v !== "object" || isCode(v))) yield { path, values: value };
+  else for (const [key, v] of Object.entries(value)) yield* leaves(v, [...path, Array.isArray(value) ? Number(key) : key]);
+}
+
+/** The value without what is at the path, and without anything that leaves empty. */
+function remove(value: unknown, [key, ...rest]: Path): unknown {
+  if (key === undefined) return undefined;
+  const left = Object.entries(value as object).flatMap(([k, v]) => {
+    const kept = k === String(key) ? remove(v, rest) : v;
+    return kept === undefined ? [] : [[k, kept] as const];
   });
-  return { patients, specimens };
+  if (left.length === 0) return undefined;
+  return Array.isArray(value) ? left.map(([, v]) => v) : Object.fromEntries(left);
+}
+
+/**
+ * A query as rows of field and value, so a reader can check what was really asked. It knows none of the
+ * fields by name except version and intendedUse, so a new field or value needs no change here or on the page.
+ */
+export function fields(query: Query): Field[] {
+  const { version: _, ...asked } = query;
+  const all = [...leaves(asked)];
+  return all.map(({ path, values }, i): Field => {
+    // The first row of an object also stands for the object, when the row can't go on its own.
+    const without = path.map((_, up) => path.slice(0, path.length - up))
+      .filter((part) => all.findIndex((l) => part.every((key, k) => l.path[k] === key)) === i)
+      .flatMap((part) => {
+        const left = Query.safeParse(remove(query, part));
+        return left.success ? [{ path: written(part), query: left.data }] : [];
+      })[0];
+    return { path: written(path), value: values.map((v) => (isCode(v) ? codeText(v) : String(v))).join(", "), ...(without && { without }), ...(path[0] === "intendedUse" && { swap: swapped(query) }) };
+  });
+}
+
+function swapped(query: Query): NonNullable<Field["swap"]> {
+  const [from, to] = query.intendedUse.includes("commercial-research") ? ["commercial-research", "academic-research"] as const : ["academic-research", "commercial-research"] as const;
+  return { value: to, query: { ...query, intendedUse: query.intendedUse.map((use) => (use === from ? to : use)) } };
 }
 
 /** The same on one line. */
-export function describe(query: Query): string {
-  const { patients, specimens } = profile(query);
-  const all = (conditions: Condition[], by: string) => conditions.map((c) => c.text).join(by);
-  return `Patients: ${all(patients, "; ") || "anyone"}. Specimens: ${specimens.map((g) => all(g, ", ")).join("; and ")}`;
-}
+export const describe = (query: Query) => fields(query).map(({ path, value }) => `${path}: ${value}`).join("; ");
+
+/** The numbers someone may repeat from a query: its values and the names of its codes, but not the codes themselves. */
+export const wording = ({ version: _, ...asked }: Query) =>
+  [...leaves(asked)].flatMap(({ values }) => values.map((v) => (isCode(v) ? codeName(v) ?? "" : String(v)))).join("\n");
