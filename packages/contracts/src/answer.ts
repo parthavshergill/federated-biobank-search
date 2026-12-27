@@ -41,8 +41,8 @@ export const Undetermined = z.strictObject({
   why: z.enum(["not-recorded", "other-unit"]),
   /** Which of the codes there, if it is about one. */
   code: Code.optional(),
-  /** The wider code it looked for in place of that one. Without this, the condition was left out. */
-  usedInstead: Code.optional(),
+  /** The closest wider codes, any of which it looked for in place of that one. Without this, the condition was left out. */
+  usedInstead: z.array(Code).min(1).max(20).optional(),
 });
 export type Undetermined = z.infer<typeof Undetermined>;
 
@@ -58,9 +58,11 @@ export const SiteAnswer = z.discriminatedUnion("status", [
   /**
    * The hospital can't check every condition. Which ones is decided by its vocabulary and settings alone, never by
    * its patients. upTo is the answer to the same question without those conditions, or with a wider code, so the
-   * true number is at most that. null means that what is left would be about other people altogether.
+   * true number is about that at most: like every count it is noisy, rounded and capped per patient. There is no
+   * breakdown, because a patient counts in only a few groups and a wider question could move them out of one.
+   * null means that what is left would be about other people altogether.
    */
-  z.strictObject({ status: z.literal("indeterminate"), undetermined: z.array(Undetermined).min(1).max(400), upTo: Counts.nullable() }),
+  z.strictObject({ status: z.literal("indeterminate"), undetermined: z.array(Undetermined).min(1).max(400), upTo: Counts.omit({ breakdown: true }).nullable() }),
   /**
    * The hospital won't answer, such as when its privacy budget is spent. "intended-use" means its
    * published terms don't offer these specimen types for that use, which says nothing about patients.

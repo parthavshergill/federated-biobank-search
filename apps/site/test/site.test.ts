@@ -177,7 +177,7 @@ test("a condition the site can't check is named, and the count is an upper limit
   const said = async (settings: Partial<SitePack>, query: Query) => {
     const answer = await (await open(settings)).answer(query);
     if (answer.status !== "indeterminate") return [answer.status, "patients" in answer ? answer.patients : null];
-    return [answer.undetermined.map((u) => [u.path, u.why, u.code?.code, u.usedInstead?.code].filter(Boolean).join(" ")), answer.upTo && answer.upTo.patients];
+    return [answer.undetermined.map((u) => [u.path, u.why, u.code?.code, ...(u.usedInstead ?? []).map((c) => c.code)].filter(Boolean).join(" ")), answer.upTo && answer.upTo.patients];
   };
   assert.deepEqual(await said({}, ask({}, { has: [breast], lacks: [smoker] })), ["answered", 60]);
 
@@ -193,6 +193,9 @@ test("a condition the site can't check is named, and the count is an upper limit
   const organ = { doesNotRecord: { diagnosis: ductal.codes } };
   assert.deepEqual(await said(organ, ask({}, { has: [ductal] })), [["has[0].codes not-recorded 408643008 254837009"], 100]);
   assert.deepEqual(await said({}, ask({}, { has: [{ ...lab, value: { min: 48, unit: "mmol/mol" } }] })), [["has[0].value other-unit 4548-4"], 60]);
+  // Under both parents if it has two that don't cover each other, since its patients may be filed under either.
+  const lung = event("diagnosis", snomed("363358000"));
+  assert.deepEqual(await said({ doesNotRecord: { diagnosis: lung.codes } }, ask({}, { has: [lung] })), [["has[0].codes not-recorded 363358000 363346000 50043002"], 100]);
   // Not in an exclusion: that would leave out people who fit.
   assert.deepEqual(await said(organ, ask({}, { has: [lab], lacks: [ductal] })), [["lacks[0].codes not-recorded 408643008"], 60]);
   // Nothing can be placed around a wider event, which may have come earlier.
@@ -213,6 +216,10 @@ test("a condition the site can't check is named, and the count is an upper limit
   await said(organ, ask({}, { has: [ductal] }));
   await said(organ, ask({}, { has: [breast] }));
   assert.deepEqual(charges[0], charges[1]);
+  // A breakdown wouldn't be an upper limit, so there is none, and none is charged.
+  const split = await (await open(organ)).answer(ask({}, { has: [ductal], breakdown: "sex" }));
+  assert.ok(split.status === "indeterminate" && split.upTo && !("breakdown" in split.upTo));
+  assert.deepEqual(charges[2], charges[0]);
   // Too few with fewer conditions is too few.
   assert.deepEqual(await said(without("observation"), ask({ types: [serum] }, { has: [breast], lacks: [smoker] })), ["too-few", null]);
 });

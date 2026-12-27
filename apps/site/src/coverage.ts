@@ -10,7 +10,7 @@ const NEEDS: Record<Exclude<keyof SpecimenGroup, "types">, Capability | undefine
 
 /**
  * One row if the code exists as this kind of thing: how it is measured, whether the site records it, and if not,
- * the most specific wider code that it does record. $4 lists what a site records of this kind (empty for
+ * the closest wider codes that it does record: a patient could be under any of them. $4 lists what a site records of this kind (empty for
  * everything) and $5 what it doesn't.
  */
 export const CODE_CHECK_SQL = `
@@ -22,11 +22,12 @@ recorded AS (
     AND NOT EXISTS (FROM wider w WHERE w.id = c.concept_id AND list_contains(string_split($5, ' '), w.key)) AS recorded
   FROM concept c WHERE c.domain_id = $1)
 SELECT (SELECT unit FROM measurement_unit WHERE measurement_concept_id = c.concept_id) AS unit, r.recorded,
-  (SELECT {'system': w.system, 'code': w.code} FROM wider w JOIN recorded o ON o.concept_id = w.wider_id AND o.recorded WHERE w.id = c.concept_id
-   ORDER BY (SELECT count(*) FROM concept_ancestor n WHERE n.ancestor_concept_id = w.wider_id), w.code LIMIT 1) AS instead
+  (SELECT list({'system': w.system, 'code': w.code} ORDER BY w.code) FROM wider w JOIN recorded o ON o.concept_id = w.wider_id AND o.recorded
+   WHERE w.id = c.concept_id AND NOT EXISTS (FROM wider n JOIN recorded r ON r.concept_id = n.wider_id AND r.recorded JOIN concept_ancestor a ON a.descendant_concept_id = n.wider_id
+     WHERE n.id = w.id AND a.ancestor_concept_id = w.wider_id AND n.wider_id != w.wider_id)) AS instead
 FROM concept c JOIN recorded r USING (concept_id) WHERE c.vocabulary_id = $2 AND c.concept_code = $3`.trim();
 
-interface Checked { unit: string | null; recorded: boolean; instead: Code | null }
+interface Checked { unit: string | null; recorded: boolean; instead: Code[] | null }
 
 export interface Coverage {
   /** The question with every condition the site can't check left out or widened. Undefined if what remains would be about other people. */
@@ -55,7 +56,7 @@ export async function coverage(db: DuckDBConnection, query: Query, { capabilitie
       const known = await check(domain, code, only, not);
       if (known?.recorded) { found.push(code); continue; }
       undetermined.push({ path, why: "not-recorded", code, ...(known?.instead && { usedInstead: known.instead }) });
-      if (known?.instead) found.push(known.instead);
+      if (known?.instead) found.push(...known.instead);
       else whole = false;
     }
     return whole ? unique(found) : undefined;
@@ -88,7 +89,8 @@ export async function coverage(db: DuckDBConnection, query: Query, { capabilitie
     return codes.length > 0 ? { ...event, codes } : undefined;
   };
 
-  const { sex, has: wanted = [], lacks: unwanted = [], indexEvent: index, specimenGroups, ...rest } = query;
+  // No breakdown: a patient counts in only a few groups, so a wider question can lower one.
+  const { breakdown: _, sex, has: wanted = [], lacks: unwanted = [], indexEvent: index, specimenGroups, ...rest } = query;
   if (sex && !records("sex")) undetermined.push({ path: "sex", why: "not-recorded" });
   const has: (RecordedEvent | undefined)[] = [], lacks: RecordedEvent[] = [];
   for (const [i, event] of wanted.entries()) has.push(await must(event, `has[${i}]`));

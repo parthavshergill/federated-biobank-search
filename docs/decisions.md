@@ -115,6 +115,10 @@ out, or looks for the closest wider code it records, and says how many it has at
   have is left out: excluding more people could lose some who fit. An event that places specimens in time can be
   widened only without the timing, because the first of a wider event may have come earlier.
 - *Sometimes there is no useful limit.* A cancer center asked about diabetes could only count everybody, so it gives no number.
+- *A breakdown isn't an upper limit, so there is none.* A patient counts in at most three groups, and fitting the
+  wider question with more specimens can move them out of one.
+- *The limit is about right, not exact.* Like every count it is noisy, rounded and capped per patient, so it can be a little below the true number.
+- *A code with two wider ones is replaced by both*, because its patients may be under either.
 - *It says nothing about patients.* What is indeterminate comes from the vocabulary and `site.json` alone, as long
   as the vocabulary is whole. `recordsOnly` is for a hospital that has diagnoses but only cancers, and `doesNotRecord` for codes finer than its own.
 - *It costs no extra privacy.* The limit is exactly the answer to the wider question, with the same noise, key and charge.
