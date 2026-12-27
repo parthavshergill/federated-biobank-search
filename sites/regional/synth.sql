@@ -66,7 +66,8 @@ CREATE TABLE fhir_observation AS
                ('6098-8', 'k[IU]/L'), ('6096-2', 'k[IU]/L'), ('6265-3', 'k[IU]/L'), ('6085-5', 'k[IU]/L'), ('15283-5', 'k[IU]/L'),
                ('789-8', '10*6/uL'), ('13945-1', '/[HPF]'), ('5821-4', '/[HPF]'), ('2161-8', 'mg/dL'), ('2336-6', 'g/dL'), ('27811-9', '%'), ('2639-3', 'ng/mL'), ('74103-3', 'ng/mL'), ('15069-8', 'umol/L'), ('25907-7', 'ug/g'),
                ('2668-2', 'ug/(24.h)'), ('38494-1', 'pg/mL'), ('2756-5', '[pH]'), ('2889-4', 'mg/(24.h)'), ('9279-1', '/min'), ('72514-3', '{score}'), ('8280-0', 'cm'), ('2703-7', 'mm[Hg]'), ('2019-8', 'mm[Hg]'), ('28542-9', 'fL'),
-               ('74117-3', 'ug/mL'), ('14836-1', 'umol/L')) u(loinc, unit) USING (loinc)
+               ('74117-3', 'ug/mL'), ('14836-1', 'umol/L'),
+               ('48498-0', 'mg/L'), ('14628-2', 'umol/L'), ('2338-2', 'pg/mL'), ('27882-0', 'pmol/L'), ('32554-8', 'nmol/L'), ('30552-4', 'ng/mL'), ('62419-7', 'ng/mL')) u(loinc, unit) USING (loinc)
   UNION ALL -- smoking status, asked of four in five
   SELECT 'Observation', patient(i), coding('http://loinc.org', '72166-2'), dx_date::VARCHAR, NULL, snomed(CASE WHEN is_smoker THEN '77176002' WHEN rnd(i, 'smoked') < 0.2 THEN '8517006' ELSE '266919005' END)
   FROM p WHERE rnd(i, 'social') < 0.8 AND dx_date - birth_date > 15 * 365
