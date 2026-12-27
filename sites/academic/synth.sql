@@ -70,7 +70,8 @@ CREATE TABLE warehouse_lab AS
                ('3968-5', 'PHENYTOIN'), ('3432-2', 'CARBAMAZEPINE'), ('6948-4', 'LAMOTRIGINE'), ('6833-8', 'CAT IGE'), ('6098-8', 'DOG IGE'), ('6096-2', 'DUST MITE IGE'), ('6265-3', 'GRASS IGE'), ('6085-5', 'RAGWEED IGE'), ('15283-5', 'BIRCH IGE'),
                ('789-8', 'RBC'), ('13945-1', 'UR RBC'), ('5821-4', 'UR WBC'), ('2161-8', 'UR CREAT'), ('2336-6', 'GLOBULIN'), ('27811-9', 'ANTITHROMBIN'), ('2639-3', 'MYOGLOBIN'), ('74103-3', 'NGAL'), ('15069-8', 'FRUCTOSAMINE'),
                ('25907-7', 'STOOL ELASTASE'), ('2668-2', 'UR NOREPI 24H'), ('38494-1', 'METANEPHRINE'), ('2756-5', 'UR PH'), ('2889-4', 'UR PROT 24H'), ('9279-1', 'RESP RATE'), ('72514-3', 'PAIN SCORE'), ('8280-0', 'WAIST'), ('2703-7', 'PO2 ART'),
-               ('2019-8', 'PCO2 ART'), ('28542-9', 'MPV'), ('74117-3', 'ADALIMUMAB'), ('14836-1', 'METHOTREXATE')) n(loinc, test_name) USING (loinc)
+               ('2019-8', 'PCO2 ART'), ('28542-9', 'MPV'), ('74117-3', 'ADALIMUMAB'), ('14836-1', 'METHOTREXATE'),
+               ('48498-0', 'SAA'), ('14628-2', 'BILE ACIDS'), ('2338-2', 'GLUCAGON'), ('27882-0', 'PROINSULIN'), ('32554-8', 'THIAMINE'), ('30552-4', 'VITAMIN B6'), ('62419-7', 'GALECTIN 3')) n(loinc, test_name) USING (loinc)
   UNION ALL
   SELECT 500000 + i, test_name, CASE WHEN is_positive THEN 'Positive' ELSE 'Negative' END, on_date
   FROM marker JOIN (VALUES ('16112-5', 'ER IHC'), ('16113-3', 'PR IHC'), ('85319-2', 'HER2 IHC'), ('92843-2', 'FLT3 D835'), ('100022-3', 'IDH1 MUT'), ('100023-1', 'IDH2 MUT'), ('49556-4', 'P16 IHC'),
@@ -92,7 +93,8 @@ CREATE TABLE warehouse_lab AS
                ('20479-2', 'MEASLES IGG'), ('22415-4', 'MUMPS IGG'), ('25514-1', 'RUBELLA IGG'), ('19162-7', 'VZV IGG'), ('630-4', 'URINE CULTURE'), ('624-7', 'SPUTUM CULTURE'), ('5816-4', 'URATE CRYSTALS'), ('43689-9', 'HLA-DQ2/DQ8'),
                ('10438-0', 'CD20 IHC'), ('10432-3', 'CD30 IHC'), ('29770-5', 'KARYOTYPE'),
                ('17850-9', 'HSV1 IGG'), ('17851-7', 'HSV2 IGG'), ('92130-4', 'RHINOVIRUS PCR'), ('92134-6', 'HMPV PCR'), ('96503-8', 'ADENOVIRUS PCR'), ('79210-1', 'FLT3 ITD'), ('95778-7', 'TERT PROMOTER'),
-               ('17547-1', 'ROTAVIRUS AG'), ('14211-7', 'HEV IGG'), ('2349-9', 'UR GLUCOSE')) n(loinc, test_name) USING (loinc);
+               ('17547-1', 'ROTAVIRUS AG'), ('14211-7', 'HEV IGG'), ('2349-9', 'UR GLUCOSE'),
+               ('30246-3', 'CMV PCR'), ('15210-8', 'THYROGLOBULIN AB'), ('43914-1', 'B2GP1 IGG'), ('8076-2', 'JO1 AB')) n(loinc, test_name) USING (loinc);
 -- What people said about smoking, drinking and periods, for seven in ten.
 CREATE TABLE warehouse_social AS
   SELECT 500000 + i AS person_id, CASE WHEN is_smoker THEN 'Current' WHEN rnd(i, 'smoked') < 0.2 THEN 'Former' ELSE 'Never' END AS tobacco,
@@ -159,12 +161,16 @@ CREATE TABLE extra AS
     AND (again = 1 OR (rnd(i, 'collects again') < CASE WHEN material = 'tissue' AND last_on > first_on THEN 0.75 ELSE 0.35 END AND coalesce(organ, '') NOT IN ('brain', 'hippocampus', 'spinal cord', 'retina', 'placenta', 'appendix', 'gallbladder') AND material NOT IN ('cord blood', 'amniotic fluid', 'umbilical cord', 'meconium')))
     AND (is_first OR (organ IS NULL AND again = 1))
     AND collected_on < today() AND collected_on <= coalesce(died_on, today());
--- Tissue left over from other operations, and biopsies of a metastasis. 400: from the cancer, 450: not.
+-- Tissue left over from other operations, benign growths that were taken out, and biopsies of a metastasis. 400: from the cancer, 450: not.
 CREATE TABLE leftover AS
   SELECT i, CASE WHEN is_cancer AND diagnosis = first_diagnosis THEN 400 ELSE 450 END + row_number() OVER (PARTITION BY i ORDER BY organ) AS a, organ, on_date AS collected_on
-  FROM (SELECT i, organ, arg_min(diagnosis, on_date) AS diagnosis, min(on_date) AS on_date FROM procedure JOIN procedure_tissue USING (snomed) WHERE on_date >= DATE '2012-06-01' GROUP BY ALL)
+  FROM (SELECT i, organ, arg_min(diagnosis, on_date) AS diagnosis, min(on_date) AS on_date FROM (
+          SELECT i, organ, diagnosis, on_date FROM procedure JOIN procedure_tissue USING (snomed) WHERE rnd(i, 'leftover' || organ) < 0.35
+          UNION ALL
+          SELECT i, organ, diagnosis, (dx_date + days(rnd(i, 'removed on ' || diagnosis) * 40))::DATE FROM has_disease JOIN disease_removed USING (diagnosis) WHERE rnd(i, 'removed ' || diagnosis) < share)
+        LEFT JOIN death USING (i) WHERE on_date BETWEEN DATE '2012-06-01' AND coalesce(died_on, today()) - 1 GROUP BY ALL)
     JOIN (SELECT i, is_cancer, diagnosis AS first_diagnosis FROM p) USING (i) ANTI JOIN (FROM extra WHERE material = 'tissue') USING (i, organ)
-  WHERE rnd(i, 'leftover' || organ) < 0.35 AND (organ != 'brain' OR is_cancer)
+  WHERE organ != 'brain' OR is_cancer
   UNION ALL
   SELECT i, 500, site, (on_date + days(rnd(i, 'metastasis biopsy') * 21))::DATE AS taken_on FROM mets LEFT JOIN death USING (i) WHERE rnd(i, 'biopsied metastasis') < 0.35 AND taken_on < coalesce(died_on, today());
 CREATE TABLE tube AS
