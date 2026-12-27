@@ -18,6 +18,7 @@ const command = process.argv[2];
 if (command === "build") {
   const loaded = await buildStore({
     packDir: env("PACK_DIR"), nativeDir: env("NATIVE_DIR"), storePath: env("STORE_PATH"), linkPath: env("LINK_PATH"),
+    vocabularyDir: process.env.VOCABULARY_DIR,
   });
   if (process.env.AUDIT_PATH) await fileAuditLog(process.env.AUDIT_PATH).append({ at: new Date().toISOString(), loaded });
   console.log(`store built, all checks passed: ${loaded.specimens} specimens, ${loaded.withheld} withheld for consent`);

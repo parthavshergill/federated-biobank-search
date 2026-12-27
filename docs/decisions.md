@@ -37,7 +37,10 @@ cheap way to ask one thing many times. Many different overlapping questions are 
 the first, count the same or nearly the same people with new noise. Only a budget stops those.
 
 **Vocabulary is a small stand-in.** Concept ids are local (2 billion and up).
-Loading an Athena export replaces `vocabulary.sql`. One data file, `vocabulary.json`, feeds the hospitals, search and the breakdown groups. Questions carry codes, not ids.
+A hospital with its own copy of the OMOP vocabulary sets `VOCABULARY_DIR` for the build, which then reads the files Athena
+exports (`CONCEPT`, `CONCEPT_ANCESTOR` and `CONCEPT_RELATIONSHIP`) in place of our list. They stay out of the repo and the images, because their licences
+limit sharing. The build stops if they lack a code that search offers. Units still come from our list, since OMOP doesn't fix them. A diagnosis code
+takes the closest "Maps to" there is, and one with none is left out. One data file, `vocabulary.json`, feeds the hospitals, search and the breakdown groups. Questions carry codes, not ids.
 *Never cut the vocabulary down to what patients have.* A site says which codes it doesn't know, with no noise, so
 a trimmed one would say exactly which diagnoses nobody there has, and so which ones somebody does. Load whole
 vocabularies, and use `recordsOnly` or `doesNotRecord` for what a hospital doesn't record. List a code because of how the

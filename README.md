@@ -52,6 +52,7 @@ measurement or observation they have or lack. Specimens: type, body site, before
 age at collection, volume per tube or in total per patient, separate draws, handling, analyses already done, and in stock now. A question can
 also ask for one breakdown of the patient count: by specimen type, collection year, age or sex. To add a disease, drug, test or
 specimen type, add a line to `packages/contracts/src/vocabulary.json`, which hospitals and search both read. No code changes.
+To build a hospital with a full OMOP vocabulary instead, put the files Athena exports in a directory and set `VOCABULARY_DIR` to it.
 
 `GET /api/add-ons` lists what can be ordered at extra cost, such as sequencing or follow-up records: each hospital's
 `addOns` from its `site.json`, and the platform's own from `apps/hub/src/add-ons.ts`. A hospital's `terms` (price, shipping

@@ -71,17 +71,27 @@ const storeChecks: Record<string, string> = {
   "specimens may be used for something": "SELECT count(*) FROM specimen ANTI JOIN specimen_permitted_use USING (specimen_id)",
 };
 
+const quoted = (path: string) => `'${path.replaceAll("'", "''")}'`;
+
 const runFile = async (db: DuckDBConnection, name: string) => {
   await db.run(await readFile(join(schemaDir, name), "utf8"));
 };
 
-export async function createCanonicalSchema(db: DuckDBConnection): Promise<void> {
+/** Without a directory of OMOP vocabulary files, the store knows only the codes in vocabulary.json. */
+export async function createCanonicalSchema(db: DuckDBConnection, vocabularyDir?: string): Promise<void> {
   await runFile(db, "canonical.sql");
   await db.run(`CREATE TEMP TABLE vocabulary AS SELECT position, unnest(entry) FROM (
     SELECT unnest(range(1, len(list) + 1)) AS position, unnest(list) AS entry FROM (
       SELECT from_json($1::JSON, '[{"domain":"VARCHAR","system":"VARCHAR","code":"VARCHAR","name":"VARCHAR","unit":"VARCHAR","parents":["VARCHAR"],"icd10cm":["VARCHAR"]}]') AS list))`,
   [JSON.stringify(VOCABULARY)]);
-  await runFile(db, "vocabulary.sql");
+  if (vocabularyDir) {
+    await db.run(`SET VARIABLE vocabulary_dir = ${quoted(vocabularyDir)}`);
+    await runFile(db, "omop-vocabulary.sql");
+    // Search offers these, so a hospital that doesn't know one would look like a hospital that doesn't record it.
+    const missing = (await db.runAndReadAll(`SELECT name FROM vocabulary v ANTI JOIN concept ON vocabulary_id = v."system" AND concept_code = v.code AND domain_id = v.domain`)).getRows();
+    if (missing.length > 0) throw new Error(`the vocabulary files lack ${missing.length} codes the platform uses, such as ${missing[0]![0]}`);
+  } else await runFile(db, "vocabulary.sql");
+  await runFile(db, "mapping-helpers.sql");
   await db.run("DROP TABLE vocabulary");
 }
 
@@ -106,6 +116,8 @@ export interface BuildPaths {
   storePath: string;
   /** Source ids to random ids. Belongs to the hospital: keep it where the site worker can't reach it. */
   linkPath: string;
+  /** The hospital's copy of the OMOP vocabulary, as Athena exports it. */
+  vocabularyDir?: string | undefined;
 }
 
 export interface BuildSummary {
@@ -121,17 +133,16 @@ export interface BuildSummary {
  * old store is replaced only if every check passes. Run it again to refresh: a
  * running site worker picks up the new store by itself.
  */
-export async function buildStore({ packDir, nativeDir, storePath, linkPath }: BuildPaths): Promise<BuildSummary> {
+export async function buildStore({ packDir, nativeDir, storePath, linkPath, vocabularyDir }: BuildPaths): Promise<BuildSummary> {
   const { alwaysPermitted, doesNotRecord } = await loadPack(packDir);
   const draft = `${storePath}.draft`;
   await rm(draft, { force: true });
-  const quoted = (path: string) => `'${path.replaceAll("'", "''")}'`;
   // Identified rows stay in memory: with no temp directory DuckDB can't spill them to disk.
   const instance = await DuckDBInstance.create(":memory:", { temp_directory: "" });
   const db = await instance.connect();
   let summary: BuildSummary;
   try {
-    await createCanonicalSchema(db);
+    await createCanonicalSchema(db, vocabularyDir);
     await runFile(db, "identified.sql");
     await db.run(`SET VARIABLE native_dir = ${quoted(nativeDir)}`);
     const vocabulary = await vocabularyPrint(db);
