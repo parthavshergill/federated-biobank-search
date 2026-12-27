@@ -21,6 +21,14 @@ export function d1Store(db: D1Database): DataStore {
       const { results } = await db.prepare("SELECT id, manifest, last_seen_at FROM sites ORDER BY id").all<Row>();
       return results.map((r) => ({ siteId: r.id!, manifest: JSON.parse(r.manifest!), lastSeenAt: new Date(r.last_seen_at!) }));
     },
+    async saveStock(siteId, stock) {
+      if (!stock) await db.prepare("DELETE FROM site_stock WHERE site_id = ?").bind(siteId).run();
+      else await db.prepare("INSERT INTO site_stock (site_id, stock) VALUES (?, ?) ON CONFLICT (site_id) DO UPDATE SET stock = excluded.stock").bind(siteId, json(stock)).run();
+    },
+    async listStock() {
+      const { results } = await db.prepare("SELECT site_id, stock FROM site_stock ORDER BY site_id").all<Row>();
+      return results.map((r) => ({ siteId: r.site_id!, stock: JSON.parse(r.stock!) }));
+    },
     async saveQuery({ id, request, createdAt, expiresAt, tasks }) {
       const [created, expires] = [createdAt.toISOString(), expiresAt.toISOString()];
       const addTask = db.prepare(

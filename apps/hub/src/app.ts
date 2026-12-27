@@ -1,4 +1,4 @@
-import { QueryRequest, SiteManifest, SiteReply, Trace } from "@fbs/contracts";
+import { QueryRequest, SiteManifest, SiteReply, Stock, Trace } from "@fbs/contracts";
 import { Hono } from "hono";
 import { z } from "zod";
 import { Hub, type HubConfig } from "./hub.ts";
@@ -13,6 +13,8 @@ export function createApp(config: HubConfig): Hono {
   app.get("/console", (c) => c.html(page));
   app.get("/healthz", (c) => c.text("ok"));
   app.get("/api/sites", async (c) => c.json(await hub.listSites()));
+
+  app.get("/api/stock", async (c) => c.json(await hub.listStock()));
 
   app.get("/api/add-ons", async (c) => c.json(await hub.listAddOns()));
 
@@ -48,6 +50,12 @@ export function createApp(config: HubConfig): Hono {
 
   site.put("/manifest", async (c) => {
     await hub.connect(c.get("siteId"), SiteManifest.parse(await c.req.json()));
+    return c.body(null, 204);
+  });
+
+  site.get("/stock/version", async (c) => c.json({ version: await hub.stockVersion(c.get("siteId")) }));
+  site.put("/stock", async (c) => {
+    await hub.publishStock(c.get("siteId"), Stock.nullable().parse(await c.req.json()));
     return c.body(null, 204);
   });
 

@@ -1,4 +1,4 @@
-import { SignedTask, type SiteManifest, type SiteReply, type Trace } from "@fbs/contracts";
+import { SignedTask, type SiteManifest, type SiteReply, type Stock, type Trace } from "@fbs/contracts";
 
 /** The site's side of the hub's mailbox. */
 export interface HubClient {
@@ -7,6 +7,10 @@ export interface HubClient {
   nextTask(): Promise<SignedTask | undefined>;
   reply(taskId: string, reply: SiteReply): Promise<void>;
   sendTrace(taskId: string, trace: Trace): Promise<void>;
+  /** The version of the stock summary that the hub has from this hospital. */
+  stockVersion(): Promise<string | undefined>;
+  /** null takes back what is there. */
+  sendStock(stock: Stock | null): Promise<void>;
 }
 
 export interface HttpHubConfig {
@@ -40,6 +44,13 @@ export function httpHubClient({ url, token, stop, fetch }: HttpHubConfig): HubCl
     },
     async sendTrace(taskId, trace) {
       await call("POST", `/site/tasks/${taskId}/trace`, trace);
+    },
+    async stockVersion() {
+      const { version } = await (await call("GET", "/site/stock/version")).json() as { version: string | null };
+      return version ?? undefined;
+    },
+    async sendStock(stock) {
+      await call("PUT", "/site/stock", stock);
     },
   };
 }

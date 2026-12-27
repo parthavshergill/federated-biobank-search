@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DuckDBInstance } from "@duckdb/node-api";
-import { Breakdown, breakdownGroups, type Code, type EventType, type Query, type RecordedEvent, type SiteAnswer, type SpecimenGroup, type Timing, type Use } from "@fbs/contracts";
+import { ANY_SPECIMEN, Breakdown, breakdownGroups, Stock, stockQuery, type Code, type EventType, type Query, type RecordedEvent, type SiteAnswer, type SpecimenGroup, type Timing, type Use } from "@fbs/contracts";
 import { checkStore, createCanonicalSchema } from "../src/build.ts";
 import type { SitePack } from "../src/pack.ts";
 import { TemporaryError } from "../src/agent.ts";
@@ -561,4 +561,51 @@ test("running out of memory is temporary, a broken store is not", async () => {
   await assert.rejects(site.answer(beforeAndAfter), (error) => !(error instanceof TemporaryError));
   db.runAndReadAll = () => Promise.reject(new Error("Out of Memory Error: failed to allocate block"));
   await assert.rejects(site.answer(beforeAndAfter), TemporaryError);
+});
+
+test("a stock summary gives what asking gives, for one charge each, and all or nothing", async () => {
+  const price = { priceUsd: 1, per: "specimen", turnaroundDays: 1 } as const;
+  const { db } = await openSite([]);
+  // Everyone has plasma. Half have breast cancer, and only those have serum. Every third allows commercial use, and every tenth tube of plasma is used up.
+  await db.run(`
+    INSERT INTO person SELECT i, 8532 FROM range(100, 700) r(i);
+    INSERT INTO condition_occurrence SELECT i, i, concept_for('SNOMED', '254837009'), DATE '2019-01-01' FROM range(100, 700) r(i) WHERE i % 2 = 0;
+    INSERT INTO specimen SELECT i * 10 + k, i, concept_for('SNOMED', CASE k WHEN 0 THEN '119361006' ELSE '119364003' END), DATE '2020-01-01', NULL FROM range(100, 700) r(i), range(0, 2) s(k) WHERE k = 0 OR i % 2 = 0;
+    INSERT INTO specimen_inventory SELECT specimen_id, NULL, specimen_id % 100 != 0, 40, NULL, NULL, NULL, NULL, NULL, NULL FROM specimen;
+    INSERT INTO specimen_permitted_use SELECT specimen_id, 'academic-research' FROM specimen;
+    INSERT INTO specimen_permitted_use SELECT specimen_id, 'commercial-research' FROM specimen WHERE person_id % 3 = 0`);
+  const settings: SitePack = {
+    ...pack, recordsOnly: { diagnosis: [snomed("363346000")] },
+    terms: [{ ...price, specimenTypes: [plasma], permittedUses: ["academic-research", "commercial-research"] }, { ...price, specimenTypes: [serum], permittedUses: ["academic-research"] }],
+    stock: { cohorts: [breast, event("diagnosis", snomed("44054006"))], uses: [["academic-research"], ["commercial-research"]] },
+  };
+  const charges: Charge[][] = [];
+  const open = (overrides: Partial<SitePack> = {}, enough = true) =>
+    Site.open(db, { ...settings, ...overrides }, { noise: keyedNoise("s"), ledger: { spend: async (c) => { charges.push(c); return enough; } } });
+  const site = await open();
+  const stock = Stock.parse(await site.stock());
+
+  const summed = charges[0]!.map((c) => c.question);
+  assert.equal(new Set(summed).size, summed.length);
+  const [everyone, cancer, diabetes] = stock.cohorts;
+  assert.equal(diabetes!.patients, null, "not recorded here, and not a zero");
+  assert.ok(everyone!.patients![0]![1]! > 400 && cancer!.patients![0]![2]! > 200);
+  assert.equal(cancer!.patients![1]![2], null, "serum isn't offered for commercial use");
+  charges.length = 0;
+  for (const { event, patients } of [everyone!, cancer!]) for (const [u, use] of stock.uses.entries()) for (const [t, type] of stock.specimenTypes.entries()) {
+    const answer = await site.answer(stockQuery(event, type, use));
+    assert.equal(answer.status === "answered" ? answer.patients : null, patients![u]![t]);
+  }
+  for (const { by, patients } of stock.breakdowns) for (const [u, use] of stock.uses.entries()) {
+    const answer = await site.answer({ ...stockQuery(null, ANY_SPECIMEN, use), breakdown: by });
+    assert.deepEqual(answer.status === "answered" && answer.breakdown?.map((g) => g.patients), patients[u]);
+  }
+  assert.deepEqual([...new Set(charges.flat().map((c) => c.question))].toSorted(), summed.toSorted(), "asking is charged for exactly what the summary was");
+
+  assert.equal(await site.stock(stock.version), undefined, "already out");
+  assert.notEqual((await (await open({ alwaysPermitted: ["genetic-research"] })).stock())!.version, stock.version);
+  assert.equal(await (await open({ stock: undefined })).stock(stock.version), null);
+  charges.length = 0;
+  const poor = await open({}, false);
+  assert.deepEqual([await poor.stock(), await poor.stock(), charges.length], [null, null, 1], "tried once, then left alone");
 });

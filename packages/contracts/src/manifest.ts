@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Breakdown } from "./breakdown.ts";
 import { AddOns } from "./add-on.ts";
+import { Service } from "./service.ts";
 import { TermsList } from "./terms.ts";
 import { EventType } from "./query.ts";
 import { SPECIMEN_FIELDS } from "./specimen-fields.ts";
@@ -18,6 +19,8 @@ export const SiteManifest = z.strictObject({
   addOns: AddOns,
   /** Prices, shipping time and permitted uses for its specimens. */
   terms: TermsList,
+  /** How it handles orders. */
+  service: Service.optional(),
   dataAsOf: z.iso.date(),
 });
 export type SiteManifest = z.infer<typeof SiteManifest>;

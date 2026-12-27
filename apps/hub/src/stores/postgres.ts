@@ -20,6 +20,13 @@ export async function postgresStore(pool: Pool): Promise<DataStore> {
     async listSites() {
       return (await pool.query(`SELECT id AS "siteId", manifest, last_seen_at AS "lastSeenAt" FROM sites ORDER BY id`)).rows;
     },
+    async saveStock(siteId, stock) {
+      if (!stock) await pool.query("DELETE FROM site_stock WHERE site_id = $1", [siteId]);
+      else await pool.query("INSERT INTO site_stock (site_id, stock) VALUES ($1, $2) ON CONFLICT (site_id) DO UPDATE SET stock = EXCLUDED.stock", [siteId, stock]);
+    },
+    async listStock() {
+      return (await pool.query(`SELECT site_id AS "siteId", stock FROM site_stock ORDER BY site_id`)).rows;
+    },
     async saveQuery({ id, request, createdAt, expiresAt, tasks }) {
       // One statement, so it is saved whole or not at all.
       await pool.query(

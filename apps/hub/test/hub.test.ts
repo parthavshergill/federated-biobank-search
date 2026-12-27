@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { before, test } from "node:test";
-import { openTask, type QueryRequest, type QueryResult, type QueryTimeline, type SiteManifest } from "@fbs/contracts";
+import { openTask, type QueryRequest, type QueryResult, type QueryTimeline, type SiteManifest, type Stock } from "@fbs/contracts";
 import { platformAddOns } from "../src/add-ons.ts";
 import { createApp } from "../src/app.ts";
 import type { SiteStatus } from "../src/hub.ts";
@@ -162,6 +162,23 @@ test("hub", async (t) => {
     assert.equal((await smaller.request("/site/tasks/next", { headers: { authorization: "Bearer token-a" } })).status, 401);
     const listed = (await (await smaller.request("/api/sites")).json()) as { siteId: string }[];
     assert.deepEqual(listed.map((s) => s.siteId), ["b", "c"]);
+  });
+
+  await t.test("stock can be browsed without asking a hospital, and only that hospital can change it", async () => {
+    const stock: Stock = { version: "0000000000000001", dataAsOf: "2026-12-01", uses: [["academic-research"]], specimenTypes: [plasma], cohorts: [{ event: null, patients: [[40]] }], breakdowns: [] };
+    const listed = async () => (await call("GET", "/api/stock")).json();
+    const version = async () => (await call("GET", "/site/stock/version", "token-a")).json();
+    assert.deepEqual([await listed(), await version()], [[], { version: null }]);
+    assert.equal((await call("PUT", "/site/stock", "wrong", stock)).status, 401);
+    // An exact count, or anything about one patient.
+    assert.equal((await call("PUT", "/site/stock", "token-a", { ...stock, cohorts: [{ event: null, patients: [[41]] }] })).status, 400);
+    assert.equal((await call("PUT", "/site/stock", "token-a", { ...stock, mrns: [1] })).status, 400);
+    assert.equal((await call("PUT", "/site/stock", "token-a", stock)).status, 204);
+    assert.deepEqual([await listed(), await version()], [[{ siteId: "a", stock }], { version: stock.version }]);
+    const { a: _, ...rest } = sites;
+    assert.deepEqual(await (await createApp({ ...config, sites: rest }).request("/api/stock")).json(), []);
+    await call("PUT", "/site/stock", "token-a", null);
+    assert.deepEqual(await listed(), []);
   });
 
   await t.test("a malformed question is refused", async () => {

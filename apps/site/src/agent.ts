@@ -1,5 +1,5 @@
 import type { KeyObject } from "node:crypto";
-import { openTask, TaskRefused, type Clock, type Query, type SignedTask, type SiteAnswer, type SiteManifest, type SiteReply, type Task } from "@fbs/contracts";
+import { openTask, TaskRefused, type Clock, type Query, type SignedTask, type SiteAnswer, type SiteManifest, type SiteReply, type Stock, type Task } from "@fbs/contracts";
 import type { AuditLog } from "./audit.ts";
 import type { HubClient } from "./hub-client.ts";
 import { tracer, untraced, type Step } from "./tracer.ts";
@@ -12,6 +12,8 @@ export interface Answerer {
   readonly manifest: SiteManifest;
   /** With `step`, the work is done one traced step at a time. The answer is the same. */
   answer(query: Query, step?: Step): Promise<SiteAnswer>;
+  /** What to publish for browsing. null for nothing, undefined if that version is still right. */
+  stock?(published?: string): Promise<Stock | null | undefined>;
 }
 
 export interface AgentConfig {
@@ -31,6 +33,9 @@ export interface AgentConfig {
  */
 export async function runAgent({ siteId, answerer, hub, hubPublicKey, audit, clock, traceTimer }: AgentConfig, stop: AbortSignal): Promise<void> {
   let introduced: string | undefined;
+  /** What the hub has of this hospital's stock. Undefined until asked. */
+  let onHub: { version: string | undefined } | undefined;
+  let publishing: Promise<void> | undefined;
   while (!stop.aborted) {
     try {
       // Again after a data refresh, which changes the date in the manifest.
@@ -42,12 +47,25 @@ export async function runAgent({ siteId, answerer, hub, hubPublicKey, audit, clo
       }
       const signed = await hub.nextTask();
       if (signed) await handle(signed);
+      // Only once it is quiet, and beside the wait for questions, because it can take a while.
+      else publishing ??= publishStock().catch((error: Error) => console.error(`${siteId}: stock not published: ${error.message}`)).finally(() => (publishing = undefined));
     } catch (error) {
       if (stop.aborted) return;
       console.error(`${siteId}: ${(error as Error).message}; retrying`);
-      introduced = undefined;
+      introduced = onHub = undefined;
       await clock.sleep(2_000, stop);
     }
+  }
+
+  async function publishStock() {
+    onHub ??= { version: await hub.stockVersion() };
+    const stock = answerer.stock ? await answerer.stock(onHub.version) : null;
+    // A hospital that stops publishing also takes back what is out.
+    if (stock === undefined || stock === null && !onHub.version || stop.aborted) return;
+    await audit.append({ at: clock.now().toISOString(), stock });
+    await hub.sendStock(stock);
+    onHub = { version: stock?.version };
+    console.log(`${siteId}: ${stock ? "published" : "withdrew"} its stock`);
   }
 
   async function handle(signed: SignedTask) {

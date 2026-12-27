@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { AddOns, Capability, Code, EventType, LISTED_VALUES, SMALLEST_COUNT, TermsList, Use, type ListedField } from "@fbs/contracts";
+import { AddOns, Capability, Code, EventType, IntendedUse, LISTED_VALUES, RecordedEvent, Service, SMALLEST_COUNT, TermsList, Use, type ListedField } from "@fbs/contracts";
 import { z } from "zod";
 import { rarelyShowsTen } from "./privacy.ts";
 
@@ -57,6 +57,14 @@ const SitePack = z.strictObject({
   addOns: AddOns.default([]),
   /** Prices, shipping time and permitted uses. Published as it stands. */
   terms: TermsList.default([]),
+  /** Order handling, for the catalog. Published as it stands. */
+  service: Service.optional(),
+  /**
+   * What to publish approximate stock counts for, so that people can browse without asking: each of these groups of patients, and all of them together,
+   * for each of these uses and each specimen type in the terms. Without it, the hospital publishes none. Every number is an ordinary question and is charged
+   * like one, again after each build, so with real data keep this short. If the whole summary doesn't fit in the budget, none of it is published.
+   */
+  stock: z.strictObject({ cohorts: z.array(RecordedEvent).max(50), uses: z.array(IntendedUse).min(1).max(8) }).optional(),
   /**
    * True only if every patient in the store is made up. The site then sends the hub
    * a trace of how it worked on each question, which a real hospital must never do.
