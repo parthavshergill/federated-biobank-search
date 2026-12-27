@@ -37,11 +37,11 @@ database in `TEST_DATABASE_URL` and are skipped without it. CI runs everything.
 
 | Site | Patients | Specimens in the native data | Native data | Doesn't record |
 | --- | --- | --- | --- | --- |
-| `academic` | 60,000 | 1.34M | OMOP-like warehouse and a lab system export, Parquet | Hours to processing |
-| `regional` | 100,000 | 238,000 | FHIR NDJSON and an inventory CSV | Healthy donors, smoking, body site, volume, handling, analyses done, some lab tests |
-| `cancer-center` | 25,000 | 107,000 | Tumor registry CSV and a freezer inventory | Any diagnosis or treatment outside cancer |
+| `academic` | 60,000 | 1.61M | OMOP-like warehouse and a lab system export, Parquet | Hours to processing, cell types of lung and breast cancer, some old volumes |
+| `regional` | 100,000 | 253,000 | FHIR NDJSON and an inventory CSV | Healthy donors, smoking, body site, volume, handling, analyses done, some lab tests |
+| `cancer-center` | 25,000 | 147,000 | Tumor registry CSV and a freezer inventory | Any diagnosis or treatment outside cancer |
 
-Between them they cover 19 diseases and healthy donors. `tools/dev/patients.sql` makes the people,
+Between them they cover 41 diagnoses, often several in one patient, and healthy donors. `tools/dev/patients.sql` makes the people,
 `sites/<id>/synth.json` says how many and with what, and `sites/<id>/synth.sql` writes them out the
 way that hospital's systems would.
 

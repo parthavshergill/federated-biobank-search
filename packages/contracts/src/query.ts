@@ -42,7 +42,7 @@ export const RecordedEvent = z.strictObject({
 export type RecordedEvent = z.infer<typeof RecordedEvent>;
 
 /** Analyses that may already have been run on a specimen. */
-export const Analysis = z.enum(["whole-genome-sequencing", "whole-exome-sequencing", "genotyping-array", "rna-sequencing", "proteomics"]);
+export const Analysis = z.enum(["whole-genome-sequencing", "whole-exome-sequencing", "genotyping-array", "targeted-sequencing", "dna-methylation", "rna-sequencing", "single-cell-rna-sequencing", "proteomics", "metabolomics"]);
 export type Analysis = z.infer<typeof Analysis>;
 
 // Steps of 5 years, plus 18 for adults. The store groups 90 and over.
