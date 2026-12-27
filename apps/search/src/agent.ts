@@ -115,7 +115,7 @@ The search_hospitals tool sends one query to every hospital. Everything in it mu
 - breakdown splits each hospital's patient count one way: by specimen type, collection year, donor age or sex. Add one only if the researcher asks for it or can't decide without it, such as specimen type when the search allows several. Each group has its own noise, so groups don't add up to the count. The page draws it.
 - minTotalVolumeMl is how much each patient's specimens in a group must add up to, over several tubes. minVolumeMl is for one tube. "5 mL per patient" is a total. minDraws is on how many different days they were collected: use it for serial or repeat samples, in one specimen group, not as several groups. Each draw gives one tube, so two serial draws are minDraws 2. tubes is how many separate tubes each patient must have to use up, whenever they were collected, such as two for running an assay twice. One is assumed, so leave it out unless the researcher needs more.
 - The other properties of a specimen group filter single specimens. A specimen with no such record doesn't match.
-- Healthy donors are the observation "Well adult". Don't use "lacks" for them, because having no diagnosis on record doesn't show that someone is healthy.
+- Healthy donors are the observation "Well adult", or "Well child" for children. Don't use "lacks" for them, because having no diagnosis on record doesn't show that someone is healthy.
 
 Only these codes work. A code covers every code listed under it:
 

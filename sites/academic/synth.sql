@@ -12,7 +12,7 @@ CREATE TABLE warehouse_condition AS
   SELECT 500000 + i, CASE site WHEN 'liver' THEN 'C78.7' WHEN 'bone' THEN 'C79.51' WHEN 'lung' THEN 'C78.00' ELSE 'C79.31' END, on_date FROM mets
   UNION ALL -- lymph node spread, which is not distant metastasis
   SELECT 500000 + i, 'C77.3', (dx_date + days(10))::DATE FROM p WHERE spreads AND rnd(i, 'node') < 0.3
-  UNION ALL -- smoking, vaping, contraception, pregnancy, menopause and family history are recorded as diagnosis codes here
+  UNION ALL -- smoking, vaping, contraception, pregnancy, breastfeeding, menopause, exercise and family history are recorded as diagnosis codes here
   SELECT 500000 + i, 'F17.210', dx_date FROM p WHERE is_smoker
   UNION ALL
   SELECT 500000 + i, 'F17.290', dx_date FROM p WHERE dx_date > DATE '2015-01-01' AND dx_date - birth_date BETWEEN 15 * 365 AND 45 * 365 AND rnd(i, 'vapes') < 0.1
@@ -21,13 +21,15 @@ CREATE TABLE warehouse_condition AS
   UNION ALL
   SELECT 500000 + i, 'Z87.891', dx_date FROM p WHERE NOT is_smoker AND rnd(i, 'smoked') < 0.2 AND dx_date - birth_date > 30 * 365
   UNION ALL
-  SELECT 500000 + i, 'Z34.90', dx_date FROM p WHERE diagnosis IN ('pregnancy', 'preeclampsia', 'preterm-labor', 'gestational-diabetes', 'miscarriage', 'gestational-hypertension', 'fetal-growth-restriction', 'ectopic-pregnancy', 'twin-pregnancy', 'stillbirth')
+  SELECT 500000 + i, 'Z34.90', dx_date FROM p WHERE diagnosis IN ('pregnancy', 'preeclampsia', 'preterm-labor', 'gestational-diabetes', 'miscarriage', 'gestational-hypertension', 'fetal-growth-restriction', 'ectopic-pregnancy', 'twin-pregnancy', 'stillbirth', 'placenta-previa', 'placental-abruption', 'postpartum-hemorrhage', 'ruptured-membranes', 'chorioamnionitis', 'hyperemesis', 'hellp')
+  UNION ALL
+  SELECT 500000 + i, 'Z39.1', (dx_date + days(280))::DATE AS nursing_on FROM p WHERE diagnosis IN ('pregnancy', 'gestational-diabetes', 'gestational-hypertension', 'postpartum-depression') AND rnd(i, 'nursing') < 0.4 AND nursing_on < today()
   UNION ALL
   SELECT 500000 + i, 'Z78.0', dx_date FROM p WHERE is_female AND dx_date - birth_date > 55 * 365 AND rnd(i, 'menopause') < 0.4
   UNION ALL
   SELECT 500000 + i, 'Z80.3', dx_date FROM p WHERE rnd(i, 'family') < CASE WHEN diagnosis = 'breast-cancer' THEN 0.2 ELSE 0.04 END
   UNION ALL
-  SELECT 500000 + i, code, dx_date FROM p, (VALUES ('Z80.9', 0.12), ('Z83.3', 0.15), ('Z82.0', 0.03)) t(code, share) WHERE rnd(i, 'family ' || code) < share AND dx_date - birth_date > 18 * 365;
+  SELECT 500000 + i, code, dx_date FROM p, (VALUES ('Z80.9', 0.12), ('Z83.3', 0.15), ('Z82.0', 0.03), ('Z82.49', 0.18), ('Z72.3', 0.08)) t(code, share) WHERE rnd(i, 'family ' || code) < share AND dx_date - birth_date > 18 * 365;
 CREATE TABLE warehouse_medication AS
   SELECT 500000 + i AS person_id, upper(drug) || ' INJ/TAB' AS drug_name, on_date AS start_date FROM drug;
 CREATE TABLE warehouse_procedure AS SELECT 500000 + i AS person_id, cpt, on_date AS performed_on FROM procedure;
@@ -58,7 +60,12 @@ CREATE TABLE warehouse_lab AS
                ('2991-8', 'FREE T'),
                ('14135-8', 'CD8 ABS'), ('20402-4', 'NK ABS'), ('82334-4', 'IL-17A'), ('2466-1', 'IGG1'), ('2467-9', 'IGG2'), ('2469-5', 'IGG4'), ('5640-8', 'ETHANOL'),
                ('1518-0', 'GLUC 2H OGTT'), ('13969-1', 'CK-MB'), ('5763-8', 'ZINC'), ('2923-1', 'VIT A'), ('41171-0', 'CTX'), ('6874-2', 'UR CA 24H'), ('2701-1', 'UR OXALATE 24H'), ('30471-7', 'LEVETIRACETAM'), ('9780-8', 'SPERM CONC'),
-               ('6106-9', 'EGG IGE'), ('7258-7', 'MILK IGE'), ('6718-1', 'CASHEW IGE'), ('69990-0', 'AHI')) n(loinc, test_name) USING (loinc)
+               ('6106-9', 'EGG IGE'), ('7258-7', 'MILK IGE'), ('6718-1', 'CASHEW IGE'), ('69990-0', 'AHI'),
+               ('706-2', 'BASO PCT'), ('770-8', 'NEUT PCT'), ('788-0', 'RDW'), ('785-6', 'MCH'), ('27819-2', 'PROTEIN C ACT'), ('27822-6', 'PROTEIN S ACT'), ('3034-6', 'TRANSFERRIN'), ('2500-7', 'TIBC'), ('8122-4', 'CD3 ABS'),
+               ('80700-8', 'TREG PCT'), ('13629-1', 'IL-1B'), ('33939-0', 'IL-2'), ('27161-9', 'IL-4'), ('33938-2', 'IL-5'), ('33822-8', 'IL-13'), ('33823-6', 'IL-18'), ('1903-4', 'VIT C'), ('1823-4', 'VIT E'), ('9622-2', 'VIT K'),
+               ('5631-7', 'COPPER'), ('5724-0', 'SELENIUM'), ('77307-7', 'LEAD'), ('97605-0', 'UCH-L1'), ('77194-9', 'ABI'), ('8664-5', 'PACK YEARS'), ('20563-3', 'COHB'), ('3051-0', 'FT3'), ('13967-5', 'SHBG'), ('1968-7', 'DBILI'),
+               ('14338-8', 'PREALBUMIN'), ('2692-2', 'OSMO'), ('33037-3', 'ANION GAP'), ('6873-4', 'BHB'), ('2744-1', 'ART PH'), ('2963-7', 'GH'), ('10365-5', 'COTININE'), ('26465-5', 'CSF WBC'), ('2342-4', 'CSF GLUC'), ('3298-7', 'ACETAMINOPHEN'),
+               ('3968-5', 'PHENYTOIN'), ('3432-2', 'CARBAMAZEPINE'), ('6948-4', 'LAMOTRIGINE'), ('6833-8', 'CAT IGE'), ('6098-8', 'DOG IGE'), ('6096-2', 'DUST MITE IGE'), ('6265-3', 'GRASS IGE'), ('6085-5', 'RAGWEED IGE'), ('15283-5', 'BIRCH IGE')) n(loinc, test_name) USING (loinc)
   UNION ALL
   SELECT 500000 + i, test_name, CASE WHEN is_positive THEN 'Positive' ELSE 'Negative' END, on_date
   FROM marker JOIN (VALUES ('16112-5', 'ER IHC'), ('16113-3', 'PR IHC'), ('85319-2', 'HER2 IHC'), ('92843-2', 'FLT3 D835'), ('100022-3', 'IDH1 MUT'), ('100023-1', 'IDH2 MUT'), ('49556-4', 'P16 IHC'),
@@ -78,7 +85,8 @@ CREATE TABLE warehouse_lab AS
                ('21717-4', 'NF1 MUT'), ('48980-7', 'TSC2 MUT'), ('46207-7', 'PKD MUT'), ('21689-5', 'HBB MUT'), ('48033-5', 'TTR MUT'), ('56159-7', 'LDLR MUT'), ('21723-2', 'SERPINA1 MUT'), ('21247-2', 'DMD MUT'), ('35137-9', 'MECP2 MUT'),
                ('21759-6', 'FMR1 CGG'), ('21667-1', 'F5 MUT'), ('24475-6', 'F2 MUT'), ('50956-2', 'HLA-B5701'), ('45284-7', 'DPYD MUT'), ('1007-4', 'DAT POLY'), ('29771-3', 'FIT'), ('32358-4', 'CSF OCB'), ('107925-0', 'EBV DNA'),
                ('20479-2', 'MEASLES IGG'), ('22415-4', 'MUMPS IGG'), ('25514-1', 'RUBELLA IGG'), ('19162-7', 'VZV IGG'), ('630-4', 'URINE CULTURE'), ('624-7', 'SPUTUM CULTURE'), ('5816-4', 'URATE CRYSTALS'), ('43689-9', 'HLA-DQ2/DQ8'),
-               ('10438-0', 'CD20 IHC'), ('10432-3', 'CD30 IHC'), ('29770-5', 'KARYOTYPE')) n(loinc, test_name) USING (loinc);
+               ('10438-0', 'CD20 IHC'), ('10432-3', 'CD30 IHC'), ('29770-5', 'KARYOTYPE'),
+               ('17850-9', 'HSV1 IGG'), ('17851-7', 'HSV2 IGG'), ('92130-4', 'RHINOVIRUS PCR'), ('92134-6', 'HMPV PCR'), ('96503-8', 'ADENOVIRUS PCR'), ('79210-1', 'FLT3 ITD'), ('95778-7', 'TERT PROMOTER')) n(loinc, test_name) USING (loinc);
 -- What people said about smoking, drinking and periods, for seven in ten.
 CREATE TABLE warehouse_social AS
   SELECT 500000 + i AS person_id, CASE WHEN is_smoker THEN 'Current' WHEN rnd(i, 'smoked') < 0.2 THEN 'Former' ELSE 'Never' END AS tobacco,

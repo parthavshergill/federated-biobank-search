@@ -39,11 +39,11 @@ INSERT INTO observation
     JOIN concept c ON c.domain_id = 'Observation' AND c.vocabulary_id = 'SNOMED' AND c.concept_code = snomed
     UNION ALL
     SELECT person_id, concept_for('SNOMED', '419099009'), first_day("deceasedDateTime") FROM people WHERE "deceasedDateTime" IS NOT NULL
-    UNION ALL -- smoking status
+    UNION ALL -- smoking and exercise
     SELECT person_id, concept_for('SNOMED', code_in("valueCodeableConcept", 'http://snomed.info/sct')), first_day("effectiveDateTime")
     FROM read_json(getvariable('native_dir') || '/Observation.ndjson', columns = {
       subject: 'STRUCT(reference VARCHAR)', code: 'STRUCT(coding STRUCT("system" VARCHAR, code VARCHAR)[])', "effectiveDateTime": 'VARCHAR', "valueCodeableConcept": 'STRUCT(coding STRUCT("system" VARCHAR, code VARCHAR)[])'})
-    JOIN people ON id = patient_id(subject) WHERE code_in(code, 'http://loinc.org') = '72166-2');
+    JOIN people ON id = patient_id(subject) WHERE code_in(code, 'http://loinc.org') IN ('72166-2', '73985-4'));
 
 INSERT INTO drug_exposure
   SELECT row_number() OVER (), person_id, c.concept_id, first_day("authoredOn")

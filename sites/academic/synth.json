@@ -22,7 +22,7 @@
     "pulmonary-hypertension": 0.4, "aortic-stenosis": 0.5, "deep-vein-thrombosis": 0.6, "pulmonary-embolism": 0.5,
     "aortic-aneurysm": 0.3, "peripheral-artery-disease": 0.6, "myocarditis": 0.25, "congenital-heart-disease": 0.6,
     "kawasaki-disease": 0.25, "prediabetes": 1, "metabolic-syndrome": 0.3, "gestational-diabetes": 0.4,
-    "neuropathy": 0.4, "gout": 0.5, "polycystic-ovary-syndrome": 0.5, "graves-disease": 0.35,
+    "neuropathy": 0.4, "gout": 1.1, "polycystic-ovary-syndrome": 0.5, "graves-disease": 0.35,
     "hashimoto-thyroiditis": 0.35, "cushing-syndrome": 0.22, "addison-disease": 0.22, "hyperparathyroidism": 0.3,
     "acromegaly": 0.22, "vitamin-d-deficiency": 0.8, "polycystic-kidney-disease": 0.35, "iga-nephropathy": 0.3,
     "lupus-nephritis": 0.4, "nephrotic-syndrome": 0.25, "focal-segmental-glomerulosclerosis": 0.25,
@@ -120,6 +120,9 @@
     "oral-cancer": 0.45, "small-bowel-cancer": 0.25, "lynch-syndrome": 0.25, "tonsillitis": 0.6,
     "carotid-stenosis": 0.4, "copd-exacerbation": 0.5, "latent-tb": 0.3, "chronic-pain": 0.9,
     "febrile-neutropenia": 0.25, "nausea-vomiting": 0.5, "mis-c": 0.22, "multiple-trauma": 0.35,
-    "twin-pregnancy": 0.3, "stillbirth": 0.22, "cannabis-use-disorder": 0.35
+    "twin-pregnancy": 0.3, "stillbirth": 0.22, "cannabis-use-disorder": 0.35, "placenta-previa": 0.22,
+    "placental-abruption": 0.22, "postpartum-hemorrhage": 0.22, "ruptured-membranes": 0.22, "chorioamnionitis": 0.22,
+    "hyperemesis": 0.22, "hellp": 0.22, "undescended-testis": 0.15, "cleft-palate": 0.15, "croup": 0.15,
+    "spina-bifida": 0.12
   }
 }
