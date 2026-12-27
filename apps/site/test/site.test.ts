@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DuckDBInstance } from "@duckdb/node-api";
+import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
 import { Breakdown, breakdownGroups, type Code, type EventType, type Query, type RecordedEvent, type SiteAnswer, type SpecimenGroup, type Timing, type Use } from "@fbs/contracts";
 import { checkStore, createCanonicalSchema } from "../src/build.ts";
 import type { SitePack } from "../src/pack.ts";
 import { TemporaryError } from "../src/agent.ts";
 import { keyedNoise, noLedger, type Charge } from "../src/privacy.ts";
-import { runBreakdown, runQuery, runQueryInSteps } from "../src/runner.ts";
+import { runQuery } from "../src/runner.ts";
 import { GROUPS_PER_PATIENT } from "../src/gate.ts";
 import { plainGroups, Site } from "../src/site.ts";
-import { tracer } from "../src/tracer.ts";
+import { tracer, untraced } from "../src/tracer.ts";
 
 const snomed = (code: string): Code => ({ system: "SNOMED", code });
 const plasma = snomed("119361006"), serum = snomed("119364003"), tissue = snomed("119376003");
@@ -23,6 +23,8 @@ const beforeAndAfter: Query = {
   specimenGroups: [{ types: [plasma], timing: { when: "before", event: metastasis } }, { types: [plasma], timing: { when: "after", event: metastasis } }],
 };
 const ask = (group: Partial<SpecimenGroup>, rest: Partial<Query> = {}): Query => ({ version: 5, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma], ...group }], ...rest });
+
+const runSplit = async (db: DuckDBConnection, query: Query, notOffered: Code[], by: Breakdown, dataAsOf: string) => (await runQuery(db, query, notOffered, untraced, { by, dataAsOf })).byValue!;
 
 const pack: SitePack = {
   siteId: "test",
@@ -69,7 +71,7 @@ async function openSite(tubes: Tube[], overrides: Partial<SitePack> = {}) {
   }
   const site = await Site.open(db, { ...pack, ...overrides }, { noise: () => 0.5, ledger: noLedger });
   /** The exact number, before the release gate. */
-  const patients = (query: Query) => runQuery(db, query, []);
+  const patients = async (query: Query) => (await runQuery(db, query, [])).patients;
   return { db, site, patients };
 }
 
@@ -191,7 +193,7 @@ test("working in traced steps gives the same answer, twice in a row, and shows t
     assert.match(cohort.text, /'SNOMED', '254837009'/);
     assert.doesNotMatch(trace.steps.slice(1).map((s) => s.text).join(), /\$\d/);
     assert.deepEqual([cohort.start, cohort.ms], [3, 1]);
-    assert.deepEqual(await runQueryInSteps(db, query, [], trace.step), 1);
+    assert.deepEqual(await runQuery(db, query, [], trace.step), { patients: 1 });
   }
 });
 
@@ -327,8 +329,8 @@ test("only specimens that may be used for all of the intended use count", async 
   // Each group on its own: this patient's plasma allows commercial use only once.
   assert.deepEqual(await patients({ ...ask({}), intendedUse: ["commercial-research"], specimenGroups: [{ types: [plasma] }, { types: [serum] }] }), 0);
   // The hospital's own terms count too, for exactly the types they name.
-  assert.equal(await runQuery(db, ask(anyBlood), [serum]), 2);
-  assert.deepEqual([...await runBreakdown(db, ask(anyBlood), [serum], "specimen-type", "2026-12-01")], [[plasma.code, 2]]);
+  assert.deepEqual(await runQuery(db, ask(anyBlood), [serum]), { patients: 2 });
+  assert.deepEqual([...await runSplit(db, ask(anyBlood), [serum], "specimen-type", "2026-12-01")], [[plasma.code, 2]]);
   assert.equal((await site.answer(ask({}, { intendedUse: ["ai-training", "commercial-research"] }))).status, "too-few");
 });
 
@@ -366,7 +368,7 @@ test("a patient's specimens can add up to a volume, or to separate days", async 
   assert.equal(await drops.patients(ask({ minTotalVolumeMl: 5 })), 1);
   // Traced in steps, it is the same.
   const query = ask({ minTotalVolumeMl: 2, minDraws: 2 });
-  assert.deepEqual(await runQueryInSteps(db, query, [], tracer(() => 0).step), await runQuery(db, query, []));
+  assert.deepEqual(await runQuery(db, query, [], tracer(() => 0).step), await runQuery(db, query, []));
   assert.equal(await patients(query), 1);
 });
 
@@ -483,7 +485,7 @@ test("a breakdown counts patients per group, each in only so many", async () => 
     { id: 11, person: 5, on: "1999-01-01" },
     { id: 12, person: 5, on: "1998-01-01", type: serum.code },
   ]);
-  const split = async (by: Breakdown, query = ask({ types: [snomed("123038009")] })) => Object.fromEntries([...await runBreakdown(db, query, [], by, "2026-12-01")].sort());
+  const split = async (by: Breakdown, query = ask({ types: [snomed("123038009")] })) => Object.fromEntries([...await runSplit(db, query, [], by, "2026-12-01")].sort());
   const mine = await split("collection-year", ask({}, { has: [breast] }));
   assert.equal(Object.keys(mine).length, 3);
   assert.deepEqual(await split("collection-year", ask({}, { has: [breast] })), mine);
@@ -503,7 +505,7 @@ test("one patient moves a breakdown by at most the number of groups the noise co
   for (const without of [1, 2, 3, 4, 5]) {
     const others = await openSite(tubes.filter((t) => t.person !== without));
     for (const by of Breakdown.options) {
-      const [a, b] = [await runBreakdown(everyone.db, query, [], by, "2026-12-01"), await runBreakdown(others.db, query, [], by, "2026-12-01")];
+      const [a, b] = [await runSplit(everyone.db, query, [], by, "2026-12-01"), await runSplit(others.db, query, [], by, "2026-12-01")];
       const groups = breakdownGroups(by, "2026-12-01");
       assert.ok([...a.keys()].every((g) => groups.includes(g)));
       const moved = groups.reduce((sum, g) => sum + Math.abs((a.get(g) ?? 0) - (b.get(g) ?? 0)), 0);
