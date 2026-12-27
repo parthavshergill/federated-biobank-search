@@ -2,7 +2,7 @@ import type { Query } from "@fbs/contracts";
 import { useState, type MouseEvent, type ReactNode } from "react";
 import type { Asked, Entry } from "./conversation.ts";
 import { Path } from "./path.tsx";
-import { Compare, Pieces, Written } from "./pieces.tsx";
+import { Compare, Pieces, triedIn, Written } from "./pieces.tsx";
 import { QueryEditor } from "./query.tsx";
 import { RequestCard } from "./request.tsx";
 import { capital } from "./words.ts";
@@ -72,6 +72,9 @@ export function Result({ entry, entries, first, busy, full, onAsk, onChange }: {
     findings: new Map(entries.flatMap(({ literature: l }) => (l?.state === "done" ? l.findings : [])).map((f) => [f.number, f])),
   };
 
+  // A limit tried on the page shows its count there, so it needs no second table.
+  const elsewhere = changes.filter((a) => !triedIn(entry, page.searches, a));
+
   /** A figure in the answer leads to the figure on the page. */
   const jump = (event: MouseEvent) => {
     const link = (event.target as HTMLElement).closest("a.cite");
@@ -85,7 +88,7 @@ export function Result({ entry, entries, first, busy, full, onAsk, onChange }: {
         <Step entry={entry} />
         {answer?.html && <Written className="answer" html={answer.html} />}
         <Pieces page={page}>
-          {changes.length > 0 && base && <Compare numbers={[base, ...changes.slice(-4)].map((a) => a.search.number)} />}
+          {elsewhere.length > 0 && base && <Compare numbers={[base, ...elsewhere.slice(-4)].map((a) => a.search.number)} />}
         </Pieces>
         {chosen && <section>
           {asked.some((a) => a.sites?.result.total.sitesCounted) && <p className="small muted">≈ Hospitals add a little random noise to each count, then round it to the nearest 10. A change of 10 patients may be noise alone.</p>}

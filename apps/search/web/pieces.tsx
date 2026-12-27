@@ -56,8 +56,8 @@ export function Compare({ numbers }: { numbers: number[] }) {
   const { answer } = entry, sites = asked.find((a) => a.sites)?.sites?.result.sites ?? [];
   const tradeoffs = new Map(answer?.options.map((o) => [o.search, o.html]));
   const fill = (a: Asked) => (a.search.number === chosen ? "chosen" : undefined);
-  // Bars compare specimens with specimens and patients with patients.
-  const most = (people: boolean) => Math.max(1, ...asked.filter((a) => countsPeople(a) === people).flatMap((a) => (a.sites?.result.sites ?? []).map((s) => available(a, s) ?? 0)));
+  // One scale for the whole table, so a longer bar is always a larger number.
+  const most = Math.max(1, ...asked.flatMap((a) => (a.sites?.result.sites ?? []).map((s) => available(a, s) ?? 0)));
   return (
     <div className="scroll">
       <table className="compare" style={{ "--searches": asked.length } as CSSProperties}>
@@ -73,7 +73,7 @@ export function Compare({ numbers }: { numbers: number[] }) {
               <th scope="row">{site.name}</th>
               {asked.map((a) => {
                 const found = a.sites?.result.sites.find((s) => s.siteId === site.siteId), n = found && available(a, found);
-                return <td key={a.search.number} id={`s${a.search.number}-${site.siteId}`} className={fill(a)}>{found ? <Said asked={a} site={found} /> : <span className="run">Searching</span>}{n ? <i style={{ width: `${Math.max(1, n / most(countsPeople(a)) * 100)}%` }} /> : null}</td>;
+                return <td key={a.search.number} id={`s${a.search.number}-${site.siteId}`} className={fill(a)}>{found ? <Said asked={a} site={found} /> : <span className="run">Searching</span>}{n ? <i style={{ width: `${Math.max(1, n / most * 100)}%` }} /> : null}</td>;
               })}
             </tr>
           ))}
@@ -203,8 +203,16 @@ const same = (a: unknown, b: unknown) => {
   return JSON.stringify(a, sorted) === JSON.stringify(b, sorted);
 };
 
-function TryLimit({ search, path, values }: { search: number; path: string; values: (string | number | boolean | null)[] }) {
-  const { searches, busy, onChange } = usePage(), asked = searches.get(search);
+interface Limit { search: number; path: string; values: (string | number | boolean | null)[] }
+/** Whether a changed query belongs to a row of a TryLimit, which already shows its count. */
+export const triedIn = ({ view }: Entry, searches: Map<number, Asked>, { search: { query } }: Asked) =>
+  Object.values(view?.spec.elements ?? {}).filter((e) => e.type === "TryLimit").some(({ props }) => {
+    const { search, path, values } = props as unknown as Limit, from = searches.get(search);
+    return from && values.some((value) => same(change(from.search.query, path, value), query));
+  });
+
+function TryLimit({ search, path, values }: Limit) {
+  const { entry, searches, chosen, busy, onChoose, onChange } = usePage(), asked = searches.get(search);
   if (!asked) return <Waiting />;
   const field = path.split(".").at(-1)!, rows = values.map((value) => {
     const query = change(asked.search.query, path, value);
@@ -216,7 +224,8 @@ function TryLimit({ search, path, values }: { search: number; path: string; valu
       <thead><tr><th scope="col">{field}</th><th scope="col">{unitOf(asked)}</th></tr></thead>
       <tbody>{rows.map(({ value, query, found }) => {
         const text = value === null ? "any" : String(value), t = found && sum(found);
-        return <tr key={text}><th scope="row">{text}</th><td>{
+        const pick = found && entry.asked.includes(found);
+        return <tr key={text} className={pick && found.search.number === chosen ? "chosen" : undefined}><th scope="row">{pick ? <label><input type="radio" name={`try-${entry.key}-${path}`} checked={found.search.number === chosen} onChange={() => onChoose(found.search.number)} />{text}</label> : text}</th><td>{
           !found ? <button type="button" className="link" disabled={busy || !query} onClick={() => onChange(query!, value === null ? `Any ${field}` : `${field}: ${text}`)}>Count</button>
             : !found.sites?.result.complete ? <span className="run">Searching</span>
               : <>{t!.sites > 0 && <i style={{ width: Math.max(1, t!.sum / most * 160) }} />}{t!.sites === 0 ? "No count" : amount(t!, countsPeople(found))}<span className="muted small">{t!.sites} of {found.sites.result.sites.length} hospitals</span></>
