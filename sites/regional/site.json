@@ -6,7 +6,8 @@
     "specimen-date"
   ],
   "recordsOnly": {
-    "measurement": [{ "system": "SNOMED", "code": "399409002" }, { "system": "LOINC", "code": "4548-4" }, { "system": "LOINC", "code": "13457-7" }, { "system": "LOINC", "code": "98979-8" }, { "system": "LOINC", "code": "1988-5" }]
+    "measurement": [{ "system": "SNOMED", "code": "399409002" }, { "system": "LOINC", "code": "4548-4" }, { "system": "LOINC", "code": "13457-7" }, { "system": "LOINC", "code": "98979-8" }, { "system": "LOINC", "code": "1988-5" },
+      { "system": "LOINC", "code": "33762-6" }, { "system": "LOINC", "code": "3016-3" }, { "system": "LOINC", "code": "1742-6" }]
   },
   "alwaysPermitted": ["genetic-research"],
   "addOns": [
@@ -14,7 +15,8 @@
   ],
   "terms": [
     { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "122575003" }, { "system": "SNOMED", "code": "258500001" }], "priceUsd": 45, "per": "specimen", "turnaroundDays": 14, "permittedUses": ["academic-research", "commercial-research"] },
-    { "specimenTypes": [{ "system": "SNOMED", "code": "258566005" }], "priceUsd": 90, "per": "specimen", "turnaroundDays": 14, "permittedUses": ["academic-research", "commercial-research", "genetic-research"] }
+    { "specimenTypes": [{ "system": "SNOMED", "code": "258566005" }], "priceUsd": 90, "per": "specimen", "turnaroundDays": 14, "permittedUses": ["academic-research", "commercial-research", "genetic-research"] },
+    { "specimenTypes": [{ "system": "SNOMED", "code": "119364003" }, { "system": "SNOMED", "code": "258580003" }], "priceUsd": 40, "per": "specimen", "turnaroundDays": 14, "permittedUses": ["academic-research", "commercial-research"] }
   ],
   "synthetic": true,
   "release": { "epsilon": 0.5, "minCount": 20, "maxSpecimensPerPatient": 6, "budget": null }

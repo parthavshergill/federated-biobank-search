@@ -16,23 +16,21 @@ INSERT INTO condition_occurrence
   SELECT id, person_id, concept_id, start_date FROM coded WHERE prefix NOT IN ('C78', 'C79');
 
 INSERT INTO drug_exposure
-  SELECT row_number() OVER (), person_id, concept_for('RxNorm', rxnorm), start_date
-  FROM native('warehouse_medication')
-  JOIN (VALUES ('METFORMIN', '6809'), ('SEMAGLUTIDE', '1991302'), ('ATORVASTATIN', '83367'), ('ADALIMUMAB', '327361'), ('METHOTREXATE', '6851'),
-               ('DONEPEZIL', '135447'), ('LEVODOPA', '6375'), ('TRASTUZUMAB', '224905'), ('PEMBROLIZUMAB', '1547545')) t(name, rxnorm)
-    ON starts_with(drug_name, name);
+  SELECT row_number() OVER (), person_id, c.concept_id, start_date
+  FROM native('warehouse_medication') JOIN concept c ON c.domain_id = 'Drug' AND starts_with(drug_name, upper(c.concept_name) || ' ');
 
 INSERT INTO procedure_occurrence
   SELECT row_number() OVER (), person_id, concept_for('SNOMED', snomed), performed_on
   FROM native('warehouse_procedure')
-  JOIN (VALUES ('50360', '70536003'), ('33533', '232717009'), ('19303', '172043006'), ('44140', '23968004')) t(cpt, snomed) USING (cpt);
+  JOIN (VALUES ('50360', '70536003'), ('33533', '232717009'), ('19303', '172043006'), ('44140', '23968004'), ('32480', '173171007'), ('38240', '234336002'), ('38241', '234336002')) t(cpt, snomed) USING (cpt);
 
 -- Lab results are already in the store's units.
 INSERT INTO measurement
   SELECT row_number() OVER (), person_id, concept_for('LOINC', loinc), resulted_on, TRY_CAST(result AS DOUBLE),
          CASE result WHEN 'Positive' THEN concept_for('LOINC', 'LA6576-8') WHEN 'Negative' THEN concept_for('LOINC', 'LA6577-6') END
   FROM native('warehouse_lab')
-  JOIN (VALUES ('HGB A1C', '4548-4'), ('LDL CALC', '13457-7'), ('EGFR CKD-EPI', '98979-8'), ('PSA TOTAL', '2857-1'), ('CRP', '1988-5'), ('ER IHC', '16112-5')) t(test_name, loinc)
+  JOIN (VALUES ('HGB A1C', '4548-4'), ('LDL CALC', '13457-7'), ('EGFR CKD-EPI', '98979-8'), ('PSA TOTAL', '2857-1'), ('CRP', '1988-5'), ('NT-PROBNP', '33762-6'), ('TSH', '3016-3'), ('ALT', '1742-6'),
+               ('ER IHC', '16112-5'), ('PR IHC', '16113-3'), ('HER2 IHC', '85319-2')) t(test_name, loinc)
     USING (test_name);
 -- This system records metastasis only as a secondary-cancer diagnosis code, so
 -- the first such code dates it.
@@ -59,9 +57,11 @@ INSERT INTO specimen (specimen_id, person_id, specimen_concept_id, specimen_date
   SELECT specimen_id, person_id, concept_for('SNOMED', t.code), collected_on, concept_for('SNOMED', o.code), label
   FROM linked
   LEFT JOIN (VALUES ('Whole Blood', '258580003'), ('Plasma (EDTA)', '119361006'), ('Serum', '119364003'), ('DNA', '258566005'), ('FFPE Block', '441652008'),
-                    ('Stool', '119339001'), ('Urine', '122575003'), ('CSF', '258450006'), ('Synovial Fluid', '119332005'), ('NP Swab', '258500001')) t(specimen_class, code)
+                    ('Stool', '119339001'), ('Urine', '122575003'), ('CSF', '258450006'), ('Synovial Fluid', '119332005'), ('NP Swab', '258500001'),
+                    ('Buffy Coat', '258587000'), ('RNA', '441673008'), ('Bone Marrow', '119359002'), ('Saliva', '119342007')) t(specimen_class, code)
     USING (specimen_class)
-  LEFT JOIN (VALUES ('breast', '76752008'), ('lung', '39607008'), ('colon', '71854001'), ('prostate', '41216001'), ('kidney', '64033007'), ('heart', '80891009')) o(organ, code)
+  LEFT JOIN (VALUES ('breast', '76752008'), ('lung', '39607008'), ('colon', '71854001'), ('prostate', '41216001'), ('kidney', '64033007'), ('heart', '80891009'),
+                    ('pancreas', '15776009'), ('ovary', '15497006'), ('skin', '39937001'), ('brain', '12738006'), ('liver', '10200004')) o(organ, code)
     USING (organ);
 
 -- Time to processing is not recorded here.
@@ -71,7 +71,8 @@ INSERT INTO specimen_inventory (specimen_id, parent_specimen_id, is_available, v
 
 INSERT INTO specimen_analysis
   SELECT specimen_id, analysis FROM native('lims_assay')
-  JOIN (VALUES ('WGS 30x', 'whole-genome-sequencing'), ('SNP Array', 'genotyping-array'), ('RNA-Seq', 'rna-sequencing'), ('Olink', 'proteomics')) t(assay, analysis) USING (assay)
+  JOIN (VALUES ('WGS 30x', 'whole-genome-sequencing'), ('SNP Array', 'genotyping-array'), ('RNA-Seq', 'rna-sequencing'), ('Olink', 'proteomics'),
+               ('EPIC Array', 'dna-methylation'), ('Tumor Panel', 'targeted-sequencing'), ('Single-Cell RNA', 'single-cell-rna-sequencing'), ('Metabolomics', 'metabolomics')) t(assay, analysis) USING (assay)
   JOIN linked USING (label);
 
 -- Consent is per participant. What a form didn't ask isn't permitted. A status we don't know

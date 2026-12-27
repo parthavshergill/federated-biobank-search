@@ -11,7 +11,7 @@ CREATE TABLE warehouse_condition AS
   UNION ALL
   SELECT 500000 + i, CASE WHEN rnd(i, 'msite') < 0.5 THEN 'C78.7' ELSE 'C79.51' END, on_date FROM mets
   UNION ALL -- lymph node spread, which is not distant metastasis
-  SELECT 500000 + i, 'C77.3', (dx_date + days(10))::DATE FROM p WHERE is_cancer AND rnd(i, 'node') < 0.3
+  SELECT 500000 + i, 'C77.3', (dx_date + days(10))::DATE FROM p WHERE spreads AND rnd(i, 'node') < 0.3
   UNION ALL -- smoking is recorded as a diagnosis code here
   SELECT 500000 + i, 'F17.210', dx_date FROM p WHERE is_smoker;
 CREATE TABLE warehouse_medication AS
@@ -19,9 +19,11 @@ CREATE TABLE warehouse_medication AS
 CREATE TABLE warehouse_procedure AS SELECT 500000 + i AS person_id, cpt, on_date AS performed_on FROM procedure;
 CREATE TABLE warehouse_lab AS
   SELECT 500000 + i AS person_id, n.test_name, value::VARCHAR AS result, on_date AS resulted_on
-  FROM lab JOIN (VALUES ('4548-4', 'HGB A1C'), ('13457-7', 'LDL CALC'), ('98979-8', 'EGFR CKD-EPI'), ('2857-1', 'PSA TOTAL'), ('1988-5', 'CRP')) n(loinc, test_name) USING (loinc)
+  FROM lab JOIN (VALUES ('4548-4', 'HGB A1C'), ('13457-7', 'LDL CALC'), ('98979-8', 'EGFR CKD-EPI'), ('2857-1', 'PSA TOTAL'), ('1988-5', 'CRP'),
+                        ('33762-6', 'NT-PROBNP'), ('3016-3', 'TSH'), ('1742-6', 'ALT')) n(loinc, test_name) USING (loinc)
   UNION ALL
-  SELECT 500000 + i, 'ER IHC', CASE WHEN rnd(i, 'er') < 0.78 THEN 'Positive' ELSE 'Negative' END, (dx_date + days(7))::DATE FROM p WHERE diagnosis = 'breast-cancer';
+  SELECT 500000 + i, test_name, CASE WHEN rnd(i, marker) < positive THEN 'Positive' ELSE 'Negative' END, (dx_date + days(7))::DATE
+  FROM p, (VALUES ('ER IHC', 'er', 0.78), ('PR IHC', 'pr', 0.65), ('HER2 IHC', 'her2', 0.15)) m(test_name, marker, positive) WHERE diagnosis = 'breast-cancer';
 
 -- Specimen system: MRNs are padded text, and 1% were mistyped.
 -- Each new consent form asked more, and 3 in 10 earlier participants signed the latest one since.
@@ -39,33 +41,43 @@ CREATE TABLE lims_participant AS
          CASE WHEN form >= 2018 THEN answered(i, 'genetics', 0.85) END AS allows_genetics,
          CASE WHEN form >= 2024 THEN answered(i, 'ai', 0.6) END AS allows_ai
   FROM p JOIN signed USING (i);
+-- Most people gave blood once to six times over the years. One in twelve is in a study that draws blood every quarter.
 CREATE TABLE draw AS
   SELECT i, d, (dx_date - days(200) + days(rnd(i, 'draw' || d) * 2400))::DATE AS drawn
-  FROM p, range(1, 7) t(d) WHERE d <= 1 + (rnd(i, 'draws') * 5)::INT AND drawn < today();
+  FROM p, range(1, 7) t(d) WHERE rnd(i, 'quarterly') >= 0.08 AND d <= 1 + (rnd(i, 'draws') * 5)::INT AND drawn < today()
+  UNION ALL
+  SELECT i, d, (dx_date + days(d * 91 - 150 + rnd(i, 'draw' || d) * 20))::DATE AS on_date
+  FROM p, range(1, 9) t(d) WHERE rnd(i, 'quarterly') < 0.08 AND on_date < today();
 CREATE TABLE tube AS
   SELECT i, d, 0 AS a, NULL AS parent_label, 'Whole Blood' AS specimen_class, NULL AS organ, drawn, 10000 AS volume_ul FROM draw
   UNION ALL
   SELECT i, d, a, 'BB' || i || '-' || d, CASE WHEN a <= 3 THEN 'Plasma (EDTA)' ELSE 'Serum' END, NULL, drawn,
          200 + (rnd(i, 'vol' || d || '-' || a) * 16)::INT * 50
   FROM draw, range(1, 7) t(a)
+  UNION ALL -- some blood is kept whole, or only as cells
+  SELECT i, d, a, NULL, class, NULL, drawn, 500 + (rnd(i, 'vol' || d || '-' || a) * 7)::INT * 500
+  FROM draw, (VALUES (20, 'Whole Blood', 0.15), (21, 'Buffy Coat', 0.2)) t(a, class, share) WHERE rnd(i, 'kept' || d || '-' || a) < share
   UNION ALL
-  SELECT i, 1, 7, NULL, 'DNA', NULL, drawn, 100 FROM draw WHERE d = 1 AND rnd(i, 'dna') < 0.3
+  SELECT i, 1, a, NULL, class, NULL, drawn, 100 FROM draw, (VALUES (7, 'DNA', 0.3), (22, 'RNA', 0.08)) t(a, class, share) WHERE d = 1 AND rnd(i, lower(class)) < share
   UNION ALL -- everything else is collected around the time of diagnosis
   SELECT i, 1, 8 + row_number() OVER (PARTITION BY i ORDER BY material),
          NULL, m.class, organ, (dx_date + days(rnd(i, 'extra') * 60))::DATE, CASE WHEN material != 'tissue' THEN 500 + (rnd(i, 'xvol') * 30)::INT * 50 END
   FROM p JOIN disease_material USING (diagnosis)
-  JOIN (VALUES ('tissue', 'FFPE Block'), ('stool', 'Stool'), ('urine', 'Urine'), ('csf', 'CSF'), ('synovial fluid', 'Synovial Fluid'), ('swab', 'NP Swab')) m(material, class) USING (material)
-  WHERE rnd(i, 'collects' || material) < 0.5 AND dx_date < DATE '2026-09-01';
+  JOIN (VALUES ('tissue', 'FFPE Block'), ('stool', 'Stool'), ('urine', 'Urine'), ('csf', 'CSF'), ('synovial fluid', 'Synovial Fluid'), ('swab', 'NP Swab'), ('marrow', 'Bone Marrow'), ('saliva', 'Saliva')) m(material, class) USING (material)
+  WHERE rnd(i, 'collects' || material) < CASE WHEN diagnosis = 'healthy-donor' THEN 0.2 ELSE 0.5 END AND dx_date < DATE '2026-09-01';
 CREATE TABLE lims_specimen AS
   SELECT 'BB' || i || '-' || d || CASE WHEN a > 0 THEN '-' || a ELSE '' END AS label, 'BB' || i AS participant, parent_label,
-         specimen_class, organ, drawn AS collected_on, volume_ul,
+         specimen_class, organ, drawn AS collected_on,
+         -- Older tubes were not always measured.
+         CASE WHEN drawn >= DATE '2016-01-01' OR rnd(i, 'measured' || d) < 0.6 THEN volume_ul END AS volume_ul,
          CASE WHEN volume_ul IS NOT NULL THEN floor(rnd(i, 'thaw' || d || '-' || a) ** 2 * 4)::INT END AS thaw_count,
          CASE WHEN a = 0 THEN 'Processed' WHEN rnd(i, 'status' || d || '-' || a) < 0.75 THEN 'Stored'
               WHEN rnd(i, 'status' || d || '-' || a) < 0.9 THEN 'Distributed' ELSE 'Depleted' END AS storage_status
   FROM tube;
 CREATE TABLE lims_assay AS
   SELECT label, assay FROM lims_specimen
-  JOIN (VALUES ('DNA', 'WGS 30x', 0.4), ('DNA', 'SNP Array', 0.5), ('FFPE Block', 'RNA-Seq', 0.3), ('Plasma (EDTA)', 'Olink', 0.04)) t(specimen_class, assay, share)
+  JOIN (VALUES ('DNA', 'WGS 30x', 0.4), ('DNA', 'SNP Array', 0.5), ('DNA', 'EPIC Array', 0.1), ('FFPE Block', 'RNA-Seq', 0.3), ('FFPE Block', 'Tumor Panel', 0.2),
+               ('Bone Marrow', 'Single-Cell RNA', 0.15), ('Plasma (EDTA)', 'Olink', 0.04), ('Serum', 'Metabolomics', 0.03)) t(specimen_class, assay, share)
   USING (specimen_class) WHERE rnd(label, assay) < share;
 
 CREATE TABLE exports AS SELECT t AS table_name, t || '.parquet' AS file_name FROM (VALUES

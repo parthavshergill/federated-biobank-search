@@ -1,10 +1,13 @@
 {
   "patients": 60000,
   "diagnoses": {
-    "breast-cancer": 12, "lung-cancer": 6, "colon-cancer": 6, "prostate-cancer": 4,
-    "type-1-diabetes": 2, "type-2-diabetes": 11, "hypertension": 14, "heart-failure": 5, "chronic-kidney-disease": 5,
-    "alzheimers-disease": 4, "parkinsons-disease": 3, "multiple-sclerosis": 2,
-    "rheumatoid-arthritis": 4, "lupus": 1.5, "crohns-disease": 2.5, "ulcerative-colitis": 2.5,
-    "asthma": 4, "copd": 3, "covid-19": 4.5, "healthy-donor": 4
+    "breast-cancer": 12, "lung-cancer": 5, "small-cell-lung-cancer": 0.8, "colon-cancer": 5, "prostate-cancer": 4,
+    "pancreatic-cancer": 1.5, "ovarian-cancer": 1.5, "melanoma": 2, "brain-cancer": 1, "acute-myeloid-leukemia": 1,
+    "multiple-myeloma": 1.2, "type-1-diabetes": 2.5, "type-2-diabetes": 10, "hypertension": 7, "heart-failure": 4,
+    "atrial-fibrillation": 2, "heart-attack": 1.5, "stroke": 1.5, "chronic-kidney-disease": 5, "fatty-liver": 2.5,
+    "depression": 2, "alzheimers-disease": 5, "parkinsons-disease": 3.5, "multiple-sclerosis": 3, "als": 0.8,
+    "epilepsy": 2, "rheumatoid-arthritis": 4, "lupus": 2, "psoriasis": 1.5, "crohns-disease": 3,
+    "ulcerative-colitis": 3, "asthma": 3, "copd": 2.5, "cystic-fibrosis": 0.7, "sickle-cell-disease": 0.8,
+    "covid-19": 4, "healthy-donor": 5
   }
 }

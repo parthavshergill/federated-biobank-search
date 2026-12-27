@@ -77,7 +77,7 @@ CREATE TEMP TABLE items AS
 INSERT INTO specimen (specimen_id, person_id, specimen_concept_id, specimen_date, specimen_source_id)
   SELECT specimen_id, person_id, concept_for('SNOMED', t.code), strptime(collected, '%m/%d/%Y')::DATE, barcode
   FROM items
-  LEFT JOIN (VALUES ('EDTA-PL', '119361006'), ('DNA', '258566005'), ('URINE', '122575003'), ('NPSWAB', '258500001')) t(material, code) USING (material);
+  LEFT JOIN (VALUES ('EDTA-PL', '119361006'), ('DNA', '258566005'), ('URINE', '122575003'), ('NPSWAB', '258500001'), ('SERUM', '119364003'), ('EDTA-WB', '258580003')) t(material, code) USING (material);
 INSERT INTO specimen_inventory (specimen_id, is_available)
   SELECT specimen_id, disposition = 'IN FREEZER' FROM items;
 

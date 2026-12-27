@@ -9,10 +9,12 @@ CREATE MACRO snomed(c) AS coding('http://snomed.info/sct', c);
 CREATE TABLE fhir_patient AS
   SELECT 'Patient' AS "resourceType", replace(patient(i).reference, 'Patient/', '') AS id,
          -- FHIR says "unknown" when nobody asked.
-         CASE WHEN rnd(i, 'nosex') < 0.01 THEN 'unknown' WHEN is_female THEN 'female' ELSE 'male' END AS gender, birth_date::VARCHAR AS "birthDate"
+         CASE WHEN rnd(i, 'nosex') < 0.01 THEN 'unknown' WHEN is_female THEN 'female' ELSE 'male' END AS gender, CASE WHEN rnd(i, 'birth year only') < 0.02 THEN year(birth_date)::VARCHAR ELSE birth_date::VARCHAR END AS "birthDate"
   FROM p;
 CREATE TABLE fhir_condition AS
-  SELECT 'Condition' AS "resourceType", patient(i) AS subject, snomed(snomed) AS code,
+  SELECT 'Condition' AS "resourceType", patient(i) AS subject,
+         -- Some clinics pick only the general term.
+         snomed(CASE WHEN rnd(i, 'general term') >= 0.15 THEN snomed WHEN snomed IN ('44054006', '46635009') THEN '73211009' WHEN snomed IN ('254637007', '254632001') THEN '363358000' ELSE snomed END) AS code,
          -- 1% of records were entered in error and never removed.
          {'coding': [{'code': CASE WHEN rnd(i, 'err') < 0.01 THEN 'entered-in-error' ELSE 'confirmed' END}]} AS "verificationStatus",
          on_date::VARCHAR AS "onsetDateTime"
@@ -33,13 +35,13 @@ CREATE TABLE fhir_observation AS
   SELECT 'Observation' AS "resourceType", patient(i) AS subject, coding('http://loinc.org', loinc) AS code, on_date::VARCHAR AS "effectiveDateTime",
          -- This lab reports CRP in mg/dL, not mg/L.
          {'value': CASE WHEN loinc = '1988-5' THEN value / 10 ELSE value END, 'code': CASE WHEN loinc = '1988-5' THEN 'mg/dL' ELSE u.unit END} AS "valueQuantity"
-  FROM lab JOIN (VALUES ('4548-4', '%'), ('13457-7', 'mg/dL'), ('98979-8', 'mL/min/{1.73_m2}'), ('1988-5', '')) u(loinc, unit) USING (loinc);
+  FROM lab JOIN (VALUES ('4548-4', '%'), ('13457-7', 'mg/dL'), ('98979-8', 'mL/min/{1.73_m2}'), ('1988-5', ''), ('33762-6', 'pg/mL'), ('3016-3', 'm[IU]/L'), ('1742-6', 'U/L')) u(loinc, unit) USING (loinc);
 
 CREATE TABLE draw AS
   SELECT i, d, (dx_date - days(300) + days(rnd(i, 'draw' || d) * 2400))::DATE AS drawn
   FROM p, range(1, 4) t(d) WHERE (d = 1 OR (d = 2 AND rnd(i, 'draws') < 0.2) OR (d = 3 AND rnd(i, 'draws') < 0.06)) AND drawn < today();
 CREATE TABLE item AS
-  SELECT i, d, n, material, drawn FROM draw, (VALUES (1, 'EDTA-PL'), (2, 'DNA')) m(n, material)
+  SELECT i, d, n, material, drawn FROM draw, (VALUES (1, 'EDTA-PL', 1.0), (2, 'DNA', 0.7), (4, 'SERUM', 0.35), (5, 'EDTA-WB', 0.1)) m(n, material, share) WHERE rnd(i, 'kept' || d || n) < share
   UNION ALL
   SELECT i, 1, 3, CASE material WHEN 'swab' THEN 'NPSWAB' ELSE 'URINE' END, (dx_date + days(rnd(i, 'extra') * 30))::DATE
   FROM p JOIN disease_material USING (diagnosis) WHERE material IN ('swab', 'urine') AND rnd(i, 'collects') < 0.6;

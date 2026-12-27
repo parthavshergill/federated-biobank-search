@@ -1,4 +1,8 @@
 {
   "patients": 25000,
-  "diagnoses": { "breast-cancer": 35, "lung-cancer": 25, "colon-cancer": 24, "prostate-cancer": 10, "healthy-donor": 6 }
+  "diagnoses": {
+    "breast-cancer": 32, "lung-cancer": 17, "small-cell-lung-cancer": 2.5, "colon-cancer": 15, "prostate-cancer": 8,
+    "pancreatic-cancer": 4, "ovarian-cancer": 4, "melanoma": 5, "brain-cancer": 2.5, "acute-myeloid-leukemia": 3,
+    "multiple-myeloma": 3, "healthy-donor": 4
+  }
 }
