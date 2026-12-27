@@ -20,6 +20,9 @@
       { "system": "SNOMED", "code": "431855005" }, { "system": "SNOMED", "code": "431856006" }, { "system": "SNOMED", "code": "433144002" }, { "system": "SNOMED", "code": "431857002" }, { "system": "SNOMED", "code": "433146000" }
     ]
   },
+  "collectsOnly": {
+    "specimenTypes": [{ "system": "SNOMED", "code": "258580003" }, { "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "119364003" }, { "system": "SNOMED", "code": "258587000" }, { "system": "SNOMED", "code": "122575003" }, { "system": "SNOMED", "code": "119339001" }, { "system": "SNOMED", "code": "258450006" }, { "system": "SNOMED", "code": "123038009" }, { "system": "SNOMED", "code": "119376003" }]
+  },
   "recordsValues": {
     "tubeTypes": [
       { "specimenTypes": [{ "system": "SNOMED", "code": "119364003" }], "values": ["clot-activator"] },

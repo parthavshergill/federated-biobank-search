@@ -90,7 +90,7 @@ function eventFrom(d: Dice, entry: Entry, store: Store): RecordedEvent {
   if (d.chance(0.2)) event.codes.push(code(d.pick([...store.wider].filter(([, c]) => c.domain === DOMAIN[entry.type]).map(([k]) => k))));
   const unit = store.units.get(entry.code);
   if (entry.value !== null && unit && event.codes.length === 1 && d.chance(0.6)) {
-    const near = Number(Math.max(0.1, entry.value * d.pick([0.7, 0.9, 1, 1.1, 1.4])).toPrecision(2));
+    const near = Number(Math.min(10_000, Math.max(0.1, entry.value * d.pick([0.7, 0.9, 1, 1.1, 1.4]))).toPrecision(2));
     event.value = { ...(d.chance(0.5) ? { min: near } : { max: near }), unit };
   }
   if (entry.result !== null && d.chance(0.6)) event.result = entry.result === "LOINC:LA6576-8" ? "positive" : "negative";
@@ -289,7 +289,7 @@ describe("random questions get the counts that a much simpler program gets", { c
     }
     t.diagnostic(`${narrower} questions where a wider event fits fewer patients`);
 
-    // What a hospital declares about its values only decides which questions share noise, so any true declaration leaves every count alone.
+    // What a hospital declares about its values, types and body sites only decides which questions share noise, so any true declaration leaves every count alone.
     const inUse = store.people.flatMap((p) => p.tubes), kinds = [...new Set(inUse.map((tube) => tube.type))];
     const kindsAndWider = [...new Set(kinds.flatMap((type) => store.wider.get(type)!.codes))], recordedAs = { tubeTypes: "tubeType", preservations: "preservation", tissueStatuses: "tissueStatus" } as const;
     const LISTED = Object.keys(recordedAs) as (keyof typeof recordedAs)[];
@@ -304,19 +304,25 @@ describe("random questions get the counts that a much simpler program gets", { c
         return { ...(specimenTypes && { specimenTypes }), values: [...new Set([...own.filter((value) => value !== null), ...more])], always: own.length > 0 && !own.includes(null) && d.chance(0.8) };
       })];
     })) as SitePack["recordsValues"];
+    const sites = [...new Set(inUse.flatMap((tube) => tube.bodySite ?? []))], anyOf = (domain: string) => d.pick([...store.wider].filter(([, c]) => c.domain === domain).map(([k]) => k));
+    /** What it can file specimens under: all that it has, and now and then something it doesn't. */
+    const collects = (): SitePack["collectsOnly"] => ({
+      ...(d.chance(0.6) && { specimenTypes: [...kinds, anyOf("Specimen")].map(code) }), ...(d.chance(0.6) && { bodySites: [...sites, anyOf("Spec Anatomic Site")].map(code) }),
+    });
     let declared = 0;
     for (let i = 0; i < 4 * QUESTIONS; i++) {
-      const recordsValues = d.chance(0.2) ? pack.recordsValues : declaration(), tube = d.pick(inUse);
+      const recordsValues = d.chance(0.2) ? pack.recordsValues : declaration(), collectsOnly = d.chance(0.2) ? pack.collectsOnly : collects(), tube = d.pick(inUse);
       const group = () => ({
-        types: d.chance(0.5) ? [code(d.pick(store.wider.get(tube.type)!.codes))] : [code(tube.type), code(d.pick(kindsAndWider))],
+        types: d.chance(0.5) ? [code(d.pick(store.wider.get(tube.type)!.codes))] : [code(tube.type), code(d.chance(0.5) ? d.pick(kindsAndWider) : anyOf("Specimen"))],
+        ...(tube.bodySite && d.chance(0.4) && { bodySites: [code(d.pick(store.wider.get(tube.bodySite)!.codes)), ...(d.chance(0.4) ? [code(anyOf("Spec Anatomic Site"))] : [])] }),
         ...Object.fromEntries(d.some(LISTED, 0.6).map((field) => [field, listed(d, LISTED_VALUES[field] as readonly string[], tube[recordedAs[field]])])),
       });
       const query = valid({ version: 5, intendedUse: [d.pick(["academic-research", "commercial-research"])], specimenGroups: d.chance(0.3) ? [group(), group()] : [group()] });
       // Everything counts as recorded, so that a hospital without one of the three still checks it.
-      const all = { ...pack, capabilities: [...new Set([...pack.capabilities, "tube-type", "preservation", "tissue-status"] as const)], recordsValues };
+      const all = { ...pack, capabilities: [...new Set([...pack.capabilities, "tube-type", "preservation", "tissue-status", "body-site"] as const)], recordsValues, collectsOnly };
       if (expectedStatus(store, all, query) !== "counted") continue;
       const { exact } = await exactly(await Site.open(db, all, privacy), query), patients = count(store, all, query);
-      assert.equal(exact ?? 0, patients, `declared ${JSON.stringify(recordsValues)}, seed ${SEED}, ${JSON.stringify(query)}`);
+      assert.equal(exact ?? 0, patients, `declared ${JSON.stringify({ recordsValues, collectsOnly })}, seed ${SEED}, ${JSON.stringify(query)}`);
       if (patients > 0) declared++;
     }
     t.diagnostic(`${declared} questions found somebody whatever the hospital declared`);
