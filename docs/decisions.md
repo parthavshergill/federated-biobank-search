@@ -184,7 +184,7 @@ is sent back, and is not shown if it stays. The check can't catch numbers spelle
 wrong patients. The page also prints each query field by field, with the official name of
 every code, so a misreading shows.
 
-**A plain Claude API loop, not an agent framework.** There is one tool and no files or shell, so
+**A plain Claude API loop, not an agent framework.** There are three small tools and no files or shell, so
 it fits in the Worker. The model sees only what the hospitals released.
 
 **Claude Opus 5.5, not 5.6.** The governance principles promise zero data retention at model
@@ -206,6 +206,19 @@ and same answer (tested), a little slower. Other sites run the single statement.
 
 **Connected means it called recently.** Sites are never called, so the hub can only say how long
 one has been silent. Longer than a held request plus 10 seconds counts as disconnected.
+
+**Papers are read apart from hospital data.** For a goal or a design question, a second model conversation
+searches PubMed. It is given only the researcher's messages, and the main one can't pass it anything: its
+tool takes no input. So no count can reach a search term. Each finding needs a quote that code finds word for word
+in the abstract, and its link comes from PubMed's record, so a paper can't be made up. PubMed is free
+and keeps the terms as short keywords. Claude's own web search cites whole web pages and costs a fee per search.
+
+**React and Vite, and no more.** The page has one component for each kind of event the server sends. A library that
+lets the model lay out the screen would be larger than the page and give up the fixed, checked results.
+Nor is the answer streamed word by word, because every figure in it is checked first.
+
+**Trade-offs come from separate queries.** The model asks for the bare design and again with one limit added, all at
+once, so the page can show what each limit costs. Edits by the researcher join the same table.
 
 **The page draws the results, the model adds a sentence or two.** Counts, prices, reasons and
 the query come from code. The model turns a goal into a query, lists what it assumed,

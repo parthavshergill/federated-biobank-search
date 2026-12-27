@@ -5,12 +5,15 @@ import { stream } from "hono/streaming";
 import { z } from "zod";
 import { run, search, Turn, type SearchConfig, type SearchEvent } from "./agent.ts";
 import type { Limiter } from "./limiter.ts";
-import { page } from "./page.ts";
 import { NewRequest, saveRequest, type RequestStore } from "./requests.ts";
 
 const history = z.array(Turn).max(10);
 /** For the language model. */
-const Question = z.strictObject({ question: z.string().trim().min(1).max(1_000), history });
+const Question = z.strictObject({
+  question: z.string().trim().min(1).max(1_000), history,
+  /** Off keeps the question away from PubMed, for a goal that is itself confidential. */
+  literature: z.boolean().default(true),
+});
 /** To run as it is. */
 const Direct = z.strictObject({ query: Query, history });
 
@@ -19,19 +22,26 @@ export interface SearchAppConfig extends Omit<SearchConfig, "model"> {
   model: SearchConfig["model"] | undefined;
   limiter: Limiter;
   requests: RequestStore;
+  /** Serves the built page and its files. Whoever hosts this knows where they are. */
+  assets(request: Request): Response | Promise<Response>;
   /** Who is asking, for the limiter. */
   visitor(request: Request): string;
 }
 
 /** The search page and its one endpoint, which streams a SearchEvent per line. */
-export function createSearchApp({ model, limiter, visitor, requests, ...config }: SearchAppConfig): Hono {
+export function createSearchApp({ model, limiter, visitor, requests, assets, ...config }: SearchAppConfig): Hono {
   const app = new Hono();
-  app.on("GET", ["/", "/search"], secureHeaders({
+  app.on("GET", ["/", "/search", "/assets/*"], secureHeaders({
     contentSecurityPolicy: {
-      defaultSrc: ["'none'"], connectSrc: ["'self'"], scriptSrc: ["'unsafe-inline'"], imgSrc: ["data:"], baseUri: ["'none'"], frameAncestors: ["'none'"],
-      styleSrc: ["'unsafe-inline'", "https://fonts.googleapis.com"], fontSrc: ["https://fonts.gstatic.com"],
+      defaultSrc: ["'none'"], connectSrc: ["'self'"], scriptSrc: ["'self'"], imgSrc: ["data:"], baseUri: ["'none'"], frameAncestors: ["'none'"],
+      styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"], fontSrc: ["https://fonts.gstatic.com"],
     },
-  }), (c) => c.html(page));
+  }), async (c) => {
+    const { pathname, origin } = new URL(c.req.url);
+    const file = await assets(new Request(new URL(pathname === "/search" ? "/" : pathname, origin), c.req.raw));
+    // A copy, because the headers above can't be added to a fetched response.
+    return new Response(file.body, file);
+  });
 
   app.post("/api/search", async (c) => {
     const body: unknown = await c.req.json().catch(() => undefined);
@@ -49,7 +59,7 @@ export function createSearchApp({ model, limiter, visitor, requests, ...config }
       const allowed = await limiter.take(visitor(c.req.raw));
       if (allowed === "slow-down") return c.json({ error: "Too many questions at once. Please wait a minute." }, 429);
       if (allowed === "day-full") return c.json({ error: "Today's limit for searches is used up. It resets at midnight UTC." }, 429);
-      events = (signal) => search({ ...config, model }, data.history, data.question, signal);
+      events = (signal) => search({ ...config, model }, data.history, data.question, data.literature, signal);
     }
 
     c.header("content-type", "application/x-ndjson");

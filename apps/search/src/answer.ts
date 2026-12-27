@@ -1,5 +1,7 @@
 import type { OfferedAddOn, Query, QueryResult, SiteResult, Terms } from "@fbs/contracts";
 import { Marked } from "marked";
+import type { Finding } from "./evidence.ts";
+import { paperUrl } from "./literature.ts";
 import type { Catalogue } from "./offer.ts";
 import { codeText, wording } from "./vocabulary.ts";
 
@@ -23,6 +25,12 @@ const every = () => new RegExp(REFERENCE, "g");
 /** A published price and time: [[addon.academic.wgs-30x]], [[addon.platform.wgs-30x]], or a specimen's terms as [[terms.academic.119361006]]. */
 const PRICE = /\[\[(addon|terms)\.([\w-]+)\.([\w-]+)\]\]/;
 const everyPrice = () => new RegExp(PRICE, "g");
+
+/** A finding from the literature, numbered through the conversation: [[paper.2]]. */
+const PAPER = /\[\[paper\.(\d+)\]\]/;
+const everyPaper = () => new RegExp(PAPER, "g");
+/** Such as "Meddeb 2019". */
+export const shortName = ({ paper }: Finding) => `${paper.authors.split(/\s+[A-Z]{1,4}(?=[,.]|$)/)[0] || paper.journal} ${paper.year}`;
 
 /** Who offers it, as written in a reference. */
 export const sellerId = (addOn: OfferedAddOn) => addOn.siteId ?? "platform";
@@ -75,7 +83,7 @@ export function resolve(searches: Search[], n: string, source: string, field: st
 }
 
 /** What is wrong with a draft, in words the model can act on. Empty when it may be shown. */
-export function problems(markdown: string, searches: Search[], userText: string, published: Catalogue = NOTHING): string[] {
+export function problems(markdown: string, searches: Search[], userText: string, published: Catalogue = NOTHING, findings: Finding[] = []): string[] {
   const found: string[] = [];
   for (const [text, n, source, field] of markdown.matchAll(every())) {
     if (resolve(searches, n!, source!, field!) === undefined) found.push(`${text} does not point at a result.`);
@@ -83,15 +91,18 @@ export function problems(markdown: string, searches: Search[], userText: string,
   for (const [text, kind, seller, id] of markdown.matchAll(everyPrice())) {
     if (price(published, kind!, seller!, id!) === undefined) found.push(`${text} is not on offer.`);
   }
-  const rest = markdown.replace(every(), " ").replace(everyPrice(), " ").replace(/^\s*\d+[.)]\s/gm, " ");
-  if (rest.includes("[[")) found.push("A reference is malformed. The forms are [[search.hospital.field]], [[addon.seller.id]] and [[terms.hospital.code]].");
-  // Names such as HER2 or COVID-19 are fine, and so is a number the researcher or a query used, such as an age.
+  for (const [text, n] of markdown.matchAll(everyPaper())) {
+    if (!findings[Number(n) - 1]) found.push(`${text} does not point at a finding.`);
+  }
+  const rest = markdown.replace(every(), " ").replace(everyPrice(), " ").replace(everyPaper(), " ").replace(/^\s*\d+[.)]\s/gm, " ");
+  if (rest.includes("[[")) found.push("A reference is malformed. The forms are [[search.hospital.field]], [[addon.seller.id]], [[terms.hospital.code]] and [[paper.number]].");
+  // Names such as HER2 or COVID-19 are fine, and so is a number the researcher, a query or a paper's quote used, such as an age.
   const numbers = (text: string) => (text.match(/(?<![\w.,-])\d[\d,.]*(?![\w-])/g) ?? []).map((n) => n.replace(/[.,]+$/, "").replaceAll(",", ""));
   const bands = (s: Search) => s.result.sites.flatMap((r) => (r.status === "answered" ? (r.breakdown ?? []).map((g) => g.value.replace(/[-+]/g, " ")) : []));
-  const allowed = new Set(numbers([userText, ...searches.map((s) => wording(s.query)), ...searches.flatMap(bands), ...published.addOns.map((a) => `${a.name} ${a.description}`)].join("\n")));
+  const allowed = new Set(numbers([userText, ...searches.map((s) => wording(s.query)), ...searches.flatMap(bands), ...published.addOns.map((a) => `${a.name} ${a.description}`), ...findings.map((f) => f.quote)].join("\n")));
   const loose = numbers(rest).filter((n) => !allowed.has(n));
   if (loose.length > 0) {
-    found.push(`These numbers are typed out: ${[...new Set(loose)].join(", ")}. Use a reference for a hospital's figure, and leave out anything you worked out yourself.`);
+    found.push(`These numbers are typed out: ${[...new Set(loose)].join(", ")}. Use a reference for a hospital's figure, take a study's figure only from a finding's quote, and leave out anything you worked out yourself.`);
   }
   return found;
 }
@@ -104,14 +115,21 @@ export function reason(site: SiteResult): string | undefined {
   return [site.status, ...(why.length > 0 ? [why.join(", ")] : [])].join(": ");
 }
 
-/** The number of a search's first table row. Rows are numbered on through the conversation. */
-export const firstRow = (searches: Search[], number: number) =>
-  1 + searches.slice(0, number - 1).reduce((rows, s) => rows + s.result.sites.length, 0);
-
 /** Turns a checked draft into safe HTML. The model's own HTML, links and images come out as plain text. */
-export function render(markdown: string, searches: Search[], published: Catalogue = NOTHING): string {
+export function render(markdown: string, searches: Search[], published: Catalogue = NOTHING, findings: Finding[] = []): string {
   const marked = new Marked({
     extensions: [{
+      name: "paper", level: "inline",
+      start: (src) => src.search(PAPER),
+      tokenizer(src) {
+        const match = new RegExp(`^${PAPER.source}`).exec(src);
+        return match ? { type: "paper", raw: match[0], n: match[1] } : undefined;
+      },
+      renderer({ n }) {
+        const finding = findings[Number(n) - 1];
+        return finding ? `<a class="paper" href="${paperUrl(finding.paper.pmid)}" target="_blank" rel="noopener">${escape(shortName(finding))}</a>` : "";
+      },
+    }, {
       name: "price", level: "inline",
       start: (src) => src.search(PRICE),
       tokenizer(src) {
@@ -130,9 +148,7 @@ export function render(markdown: string, searches: Search[], published: Catalogu
         const text = resolve(searches, n, source, field);
         if (text === undefined) return "";
         if (field === "name") return escape(text);
-        const row = searches[Number(n) - 1]!.result.sites.findIndex((s) => s.siteId === source);
-        const mark = row < 0 ? "" : `<sup>${firstRow(searches, Number(n)) + row}</sup>`;
-        return `<a class="cite" href="#s${n}-${source}">${escape(text)}${mark}</a>`;
+        return `<a class="cite" href="#s${n}-${source}">${escape(text)}</a>`;
       },
     }],
     renderer: {

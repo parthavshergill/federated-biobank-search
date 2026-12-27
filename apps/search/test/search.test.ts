@@ -5,6 +5,7 @@ import type { SearchEvent } from "../src/agent.ts";
 import { problems, reason, render, type Search } from "../src/answer.ts";
 import { createSearchApp, type SearchAppConfig } from "../src/app.ts";
 import type { HubClient } from "../src/hub-client.ts";
+import { pubmed, type Literature, type Paper } from "../src/literature.ts";
 import { memoryLimiter } from "../src/limiter.ts";
 import type { Model, ModelRequest } from "../src/model.ts";
 import { breakdownTable, fitting, offer, type Catalogue } from "../src/offer.ts";
@@ -27,10 +28,8 @@ const done: Search = { id, query, result: summarize(id, sites) };
 test("figures and citations come from the result, and the model's own markup is text", () => {
   const html = render(
     "[[1.north.patients]] at [[1.north.name]], [[1.south.patients]] at South. <img src=x onerror=alert(1)> [click](javascript:alert(1))", [done]);
-  assert.match(html, /<p><a class="cite" href="#s1-north">≈1,770<sup>1<\/sup><\/a> at North &#60;b&#62;General/);
-  assert.match(html, /href="#s1-south">too few to show<sup>2<\/sup>/);
-  // Rows are numbered on through the conversation.
-  assert.match(render("[[2.south.patients]]", [done, done]), /href="#s2-south">too few to show<sup>4<\/sup>/);
+  assert.match(html, /<p><a class="cite" href="#s1-north">≈1,770<\/a> at North &#60;b&#62;General/);
+  assert.match(html, /href="#s1-south">too few to show</);
   // One hospital's count needs no "up to", because nobody can be in two.
   assert.match(render("[[1.total.patients]]", [done]), /<a class="cite" href="#s1-total">≈1,770<\/a>/);
   const both: Search = { ...done, result: summarize(id, [sites[0]!, { ...sites[0]!, siteId: "south" }]) };
@@ -192,13 +191,13 @@ function script(...replies: Reply[]): { model: Model; seen: ModelRequest["messag
       seen.push(structuredClone(messages));
       const reply = replies.shift()!;
       return ("text" in reply
-        ? { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ answer: reply.text, next: ["Only plasma"] }) }] }
-        : { stop_reason: "tool_use", content: [{ type: "tool_use", id: "t1", name: "search_hospitals", input: "sql" in (reply.call as object) ? reply.call : { query: reply.call, label: "Plasma", assumed: ["Plasma"] } }] }) as never;
+        ? { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify({ answer: reply.text, options: [], suggested: null, next: ["Only plasma"] }) }] }
+        : { stop_reason: "tool_use", content: [{ type: "tool_use", id: "t1", name: "search_hospitals", input: "sql" in (reply.call as object) ? reply.call : { query: reply.call, label: "Plasma", assumed: ["Plasma"], need: null } }] }) as never;
     },
   };
 }
 
-function setup(model: Model | undefined, limits = { perVisitorPerMinute: 100, perDay: 100 }) {
+function setup(model: Model | undefined, limits = { perVisitorPerMinute: 100, perDay: 100 }, literature: Literature = { search: async () => [] }) {
   let now = Date.UTC(2026, 0, 1);
   const clock = { now: () => new Date(now), sleep: async (ms: number) => void (now += ms) };
   const asked: Query[] = [];
@@ -209,10 +208,10 @@ function setup(model: Model | undefined, limits = { perVisitorPerMinute: 100, pe
     sites: async () => [{ siteId: "north", manifest: { terms } as SiteManifest }, { siteId: "south", manifest: {} as SiteManifest }],
     result: async () => summarize(id, looks++ === 0 ? [sites[0]!, { siteId: "south", name: "South", status: "retrying" }] : sites),
   };
-  const config: SearchAppConfig = { hub, model, clock, limiter: memoryLimiter(clock, limits), requests: memoryRequests(), visitor: () => "v" };
+  const config: SearchAppConfig = { hub, model, literature, clock, limiter: memoryLimiter(clock, limits), requests: memoryRequests(), visitor: () => "v", assets: (request) => new Response(`file ${new URL(request.url).pathname}`) };
   const app = createSearchApp(config);
-  const post = (question: string, history: unknown[] = []) =>
-    app.request("/api/search", { method: "POST", body: JSON.stringify({ question, history }) });
+  const post = (question: string, history: unknown[] = [], more: object = {}) =>
+    app.request("/api/search", { method: "POST", body: JSON.stringify({ question, history, ...more }) });
   const events = async (...args: Parameters<typeof post>) =>
     (await (await post(...args)).text()).trim().split("\n").map((line) => JSON.parse(line) as SearchEvent);
   return { app, post, events, asked, clock };
@@ -227,10 +226,11 @@ test("a question becomes a query, then a cited answer, and a follow-up can use i
   const [asking, waiting] = [first[0]!, first[1]!];
   assert.ok(asking.type === "search" && waiting.type === "sites");
   assert.deepEqual([asking.label, asking.assumed, asking.fields[0]!.path], ["Plasma", ["Plasma"], "intendedUse"]);
+  assert.deepEqual([asking.groups, asking.need], [["Plasma specimen before", "Plasma specimen after"], null]);
   assert.deepEqual(asking.addOns.map((a) => a.id), ["wgs"]);
   const { offer: price, ...row } = waiting.rows[0]!;
   assert.equal(price!.perPatientUsd, 170);
-  assert.deepEqual([row, waiting.rows[1]], [{ siteId: "north", number: 1 }, { siteId: "south", number: 2, reason: "retrying" }]);
+  assert.deepEqual([row, waiting.rows[1]], [{ siteId: "north" }, { siteId: "south", reason: "retrying" }]);
   const answer = first.at(-1)!;
   assert.ok(answer.type === "answer");
   assert.match(answer.html, /1,770/);
@@ -271,11 +271,11 @@ test("a query runs as it is without the model, and can be asked about afterwards
   assert.equal((await run({ query: { version: 2 }, history: [] })).status, 400);
 });
 
-test("one question gets at most four searches", async () => {
-  const { model } = script(...Array.from({ length: 5 }, () => ({ call: query })), { text: "Done." });
+test("one question gets at most six searches", async () => {
+  const { model } = script(...Array.from({ length: 7 }, () => ({ call: query })), { text: "Done." });
   const { events, asked } = setup(model);
   await events("q");
-  assert.equal(asked.length, 4);
+  assert.equal(asked.length, 6);
 });
 
 test("limits hold per visitor and per day, and errors keep their detail on the server", async (t) => {
@@ -293,11 +293,128 @@ test("limits hold per visitor and per day, and errors keep their detail on the s
   const off = setup(undefined);
   assert.equal((await off.post("q")).status, 503);
   assert.equal((await off.post("")).status, 400);
-  for (const path of ["/", "/search"]) assert.match(await (await off.app.request(path)).text(), /What specimens do you need/);
-  const old = { question: "q", answer: "a", searches: [{ id, query: { version: 1 } }] };
+  for (const [path, file] of [["/", "/"], ["/search", "/"], ["/assets/a.js", "/assets/a.js"]] as const) {
+    const res = await off.app.request(path);
+    assert.equal(await res.text(), `file ${file}`);
+    assert.match(res.headers.get("content-security-policy")!, /script-src 'self'/);
+  }
+  const old = { question: "q", answer: "a", searches: [{ id, query: { version: 1 } }], findings: [], design: [] };
   assert.match(await (await off.post("q", [old])).text(), /reload the page/);
 
   t.mock.method(console, "error", () => {});
   const broken = await setup(async () => { throw new Error("key sk-123 rejected"); }).events("q");
   assert.deepEqual(broken, [{ type: "error", message: "The search did not finish. Please try again." }]);
+});
+
+const paper: Paper = {
+  pmid: "30165204", title: "Effects of Collection and Processing", authors: "van der Berg AB, Sidstedt M.", journal: "J Mol Diagn", year: "2018",
+  abstract: "Plasma was stable for 6 hours \u2013 but not for 24 hours \u2013 in EDTA tubes. Yields then rose.",
+};
+/** A model for the main conversation and one for the literature, told apart by their tools. Each says these things in turn. */
+function pair(main: unknown[], reading: unknown[]): { model: Model; seen: { main: string[]; reading: string[] } } {
+  const seen = { main: [] as string[], reading: [] as string[] };
+  let calls = 0;
+  return {
+    seen,
+    model: async ({ messages, tools }) => {
+      const reader = tools!.some((t) => "name" in t && t.name === "search_literature");
+      seen[reader ? "reading" : "main"].push(JSON.stringify(messages));
+      const reply = (reader ? reading : main).shift();
+      return (Array.isArray(reply)
+        ? { stop_reason: "tool_use", content: reply.map(([name, input]: [string, unknown]) => ({ type: "tool_use", id: `t${++calls}`, name, input })) }
+        : { stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(reply) }] }) as never;
+    },
+  };
+}
+const good = { claim: "Plasma stays stable for 6 hours in EDTA tubes.", pmid: paper.pmid, quote: "plasma was stable for 6 hours - but not for 24 hours - in EDTA tubes" };
+const choice = { topic: "Handling", choice: "Plasma within 6 hours", why: "Cells break down in the tube.", papers: [1], asked: false };
+const call = (label: string) => ["search_hospitals", { query, label, assumed: [], need: null }];
+const closing = { answer: "About [[1.north.patients]] fit ([[paper.1]]).", options: [{ search: 1, tradeoff: "Stricter" }, { search: 2, tradeoff: "More patients" }], suggested: 1, next: [] };
+
+test("a goal brings findings, a design and compared searches, each shown as soon as it is known", async () => {
+  const { model, seen } = pair(
+    [[["find_literature", {}]], [["explain_design", { choices: [choice] }], call("Strict"), call("Relaxed")], closing, { ...closing, answer: "Still ([[paper.1]]).", options: [] }],
+    [[["search_literature", { terms: "plasma EDTA delay" }], ["search_literature", { terms: "ctDNA timing" }]], { findings: [good], unsettled: "Longer delays." }],
+  );
+  const searched: string[] = [];
+  const { events, asked } = setup(model, undefined, { search: async (terms) => { searched.push(terms); return [paper]; } });
+  const seenByPage = await events("I'm developing a plasma test");
+  assert.deepEqual(seenByPage.map((e) => (e.type === "literature" ? e.state : e.type)), ["searching", "done", "design", "search", "search", "sites", "sites", "sites", "answer"]);
+  assert.deepEqual(searched, ["plasma EDTA delay", "ctDNA timing"]);
+  assert.equal(asked.length, 2);
+  const done = seenByPage[1]!, answer = seenByPage.at(-1)!;
+  assert.ok(done.type === "literature" && done.state === "done" && answer.type === "answer");
+  assert.deepEqual([done.papers, done.unsettled, done.findings[0]!.name, done.findings[0]!.url], [1, "Longer delays.", "van der Berg 2018", "https://pubmed.ncbi.nlm.nih.gov/30165204/"]);
+  assert.match(answer.html, /<a class="paper" href="https:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/30165204\/" target="_blank" rel="noopener">van der Berg 2018<\/a>/);
+  assert.deepEqual([answer.options.map((o) => o.label), answer.suggested], [["Strict", "Relaxed"], 1]);
+
+  // A later question can cite the paper, and the reader never sees a hospital or a count.
+  const later = (await events("And now?", [answer.turn])).at(-1)!;
+  assert.ok(later.type === "answer");
+  assert.match(later.html, /van der Berg 2018/);
+  assert.match(seen.main.at(-1)!, /<findings>.*<design>.*<result>/);
+});
+
+test("the literature step is given the researcher's words and nothing a hospital sent", async () => {
+  const { model, seen } = pair(
+    [[call("First")], { ...closing, answer: "About [[1.north.patients]].", options: [] }, [["find_literature", { note: "1770 patients at North" }]], { ...closing, answer: "Fine.", options: [] }],
+    [{ findings: [], unsettled: "" }],
+  );
+  const { events } = setup(model);
+  const first = (await events("Plasma please")).at(-1)!;
+  assert.ok(first.type === "answer");
+  await events("Which tube should I use?", [first.turn]);
+  assert.deepEqual(JSON.parse(seen.reading[0]!), [{ role: "user", content: "Plasma please\n\nWhich tube should I use?" }]);
+});
+
+test("a finding whose quote or number isn't in the abstract is sent back once, then dropped", async () => {
+  const invented = { ...good, quote: "plasma was stable for 48 hours in EDTA tubes" }, stretched = { ...good, claim: "Plasma keeps for 7 hours." }, unknown = { ...good, pmid: "1" };
+  const { model, seen } = pair(
+    [[["find_literature", {}]], { ...closing, answer: "Fine.", options: [] }],
+    [[["search_literature", { terms: "plasma" }]], { findings: [invented, stretched, unknown, good], unsettled: "" }, { findings: [invented, good], unsettled: "" }],
+  );
+  const done = (await setup(model, undefined, { search: async () => [paper] }).events("goal"))[1]!;
+  assert.ok(done.type === "literature" && done.state === "done");
+  assert.deepEqual(done.findings.map((f) => f.claim), [good.claim]);
+  for (const fault of [/not in its abstract/, /has 7, which its quote does not/, /PMID 1 was not in the results/]) assert.match(seen.reading.at(-1)!, fault);
+});
+
+test("literature can be turned off, and a search that fails doesn't stop the answer", async (t) => {
+  const off = pair([[["find_literature", {}]], { ...closing, answer: "Fine.", options: [] }], []);
+  const { events, app } = setup(off.model);
+  assert.deepEqual((await events("goal", [], { literature: false })).map((e) => e.type), ["answer"]);
+  assert.equal((await app.request("/api/search", { method: "POST", body: JSON.stringify({ query, history: [], literature: true }) })).status, 400);
+
+  t.mock.method(console, "error", () => {});
+  const down = pair([[["find_literature", {}]], { ...closing, answer: "Fine.", options: [] }], [[["search_literature", { terms: "plasma" }]], { findings: [], unsettled: "" }]);
+  const seen = await setup(down.model, undefined, { search: async () => { throw new Error("503"); } }).events("goal");
+  assert.deepEqual(seen.map((e) => (e.type === "literature" ? e.state : e.type)), ["searching", "failed", "answer"]);
+});
+
+test("a design can't cite a missing finding or type a number nobody gave", async () => {
+  const { model, seen } = pair([[["explain_design", { choices: [{ ...choice, choice: "Plasma within 6 hours" }] }]], { ...closing, answer: "Fine.", options: [] }], []);
+  assert.deepEqual((await setup(model).events("goal")).map((e) => e.type), ["answer"]);
+  assert.match(seen.main.at(-1)!, /typed out: 6\b.*There is no finding 1/);
+});
+
+test("papers come from PubMed, or from Europe PMC if PubMed is busy", async () => {
+  const urls: URL[] = [];
+  const article = (pmid: string) => `<PubmedArticle><MedlineCitation><PMID Version="1">${pmid}</PMID><Article><Journal><JournalIssue><PubDate><Year>2021</Year></PubDate></JournalIssue><ISOAbbreviation>Clin Proteomics</ISOAbbreviation></Journal>
+    <ArticleTitle>Time &amp; <i>plasma</i>.</ArticleTitle><Abstract><AbstractText Label="RESULTS" NlmCategory="RESULTS">Up to 10<sup>5</sup> cells,&#xa0;p&lt;0.05.</AbstractText><AbstractText>Good.</AbstractText></Abstract>
+    <AuthorList><Author ValidYN="Y"><LastName>Halvey</LastName><Initials>P</Initials></Author><Author><CollectiveName>Biobank Group</CollectiveName></Author></AuthorList></Article></MedlineCitation>
+    <PubmedData><ReferenceList><ArticleId IdType="pubmed">9</ArticleId></ReferenceList></PubmedData></PubmedArticle>`;
+  const service = (status: number) => pubmed(async (address) => {
+    const url = new URL(address);
+    urls.push(url);
+    if (url.hostname.startsWith("www.ebi")) return Response.json({ resultList: { result: [{ pmid: "3", title: "Cells.", authorString: "Halvey P.", pubYear: "2021", abstractText: "<h4>Results</h4>Fine." }] } });
+    if (status !== 200) return new Response("", { status });
+    return url.pathname.endsWith("esearch.fcgi") ? Response.json({ esearchresult: { idlist: ["2", "1"] } }) : new Response(`<PubmedArticleSet>${article("1")}${article("2")}</PubmedArticleSet>`);
+  });
+  const { signal } = new AbortController();
+  const found = await service(200).search('plasma "delay" (EDTA)', signal);
+  assert.deepEqual(found.map((p) => p.pmid), ["2", "1"]);
+  assert.deepEqual(found[0], { pmid: "2", title: "Time & plasma", authors: "Halvey P, Biobank Group", journal: "Clin Proteomics", year: "2021", abstract: "RESULTS: Up to 10^5 cells, p<0.05. Good." });
+  assert.match(urls[0]!.searchParams.get("term")!, /^plasma\s+delay\s+EDTA\s+AND hasabstract/);
+  assert.deepEqual((await service(429).search("plasma", signal)).map((p) => [p.pmid, p.abstract]), [["3", "Results: Fine."]]);
+  assert.match(urls.at(-1)!.searchParams.get("query")!, /^TITLE_ABS:\(plasma\)/);
 });
