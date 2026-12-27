@@ -3,7 +3,7 @@ import { breakdownGroups, SPECIMEN_FIELDS, tubesFor, type Breakdown, type Code, 
 import { GROUPS_PER_PATIENT } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
 import { canonical } from "./privacy.ts";
-import type { Step } from "./tracer.ts";
+import { untraced, type Step } from "./tracer.ts";
 
 type Param = string | number;
 
@@ -153,8 +153,6 @@ function compile(query: Query, notOffered: Code[]): Compiled {
   return { parts, params };
 }
 
-const patients = async (db: DuckDBConnection, sql: string, params: Param[]) => (await db.runAndReadAll(sql, params)).getRows()[0]![0] as number;
-
 /** What each breakdown splits by, for one specimen. NULL means the last group. */
 const SPLITS: Record<Breakdown, string> = {
   "specimen-type": "(SELECT concept_code FROM concept WHERE concept_id = s.specimen_concept_id)",
@@ -168,7 +166,7 @@ const SPLITS: Record<Breakdown, string> = {
  * hash, so that no group reads low more than another. The pick looks at nobody else,
  * or the noise wouldn't cover it.
  */
-export function breakdownSql(by: Breakdown, dataAsOf: string): string {
+function breakdownSql(by: Breakdown, dataAsOf: string): string {
   const groups = breakdownGroups(by, dataAsOf);
   return `
     SELECT value, count(*)::INT AS patients
@@ -182,26 +180,13 @@ export function breakdownSql(by: Breakdown, dataAsOf: string): string {
       QUALIFY row_number() OVER (PARTITION BY m.person_id ORDER BY hash(m.person_id, value)) <= ${GROUPS_PER_PATIENT[by]})
     GROUP BY value`;
 }
-const groupCounts = async (db: DuckDBConnection, sql: string, params: Param[]) =>
-  new Map((await db.runAndReadAll(sql, params)).getRows() as [string, number][]);
-
-/** Exact patients per group. For the release gate only. */
-export async function runBreakdown(db: DuckDBConnection, query: Query, notOffered: Code[], by: Breakdown, dataAsOf: string): Promise<Map<string, number>> {
-  const { parts, params } = compile(query, notOffered);
-  return groupCounts(db, `WITH ${parts.map((p) => `${p.name} AS (${p.sql})`).join(",\n")} ${breakdownSql(by, dataAsOf)}`, params);
-}
-
-/** Patients who fit the whole question, in one statement. Exact, so for the release gate only. */
-export async function runQuery(db: DuckDBConnection, query: Query, notOffered: Code[]): Promise<number> {
-  const { parts, params } = compile(query, notOffered);
-  return patients(db, `WITH ${parts.map((p) => `${p.name} AS (${p.sql})`).join(",\n")} ${COUNT}`, params);
-}
 
 /**
- * The same SQL, but each named subquery runs alone into a temporary table so that
- * it can be timed. A little slower, and only for tracing.
+ * Patients who fit the whole question, and how they split if asked. Exact, so for the release gate only.
+ * Each named subquery runs alone into a temporary table. That is several times faster than one
+ * statement on a large store, the split can reuse the tables, and each step can be timed.
  */
-export async function runQueryInSteps(db: DuckDBConnection, query: Query, notOffered: Code[], step: Step): Promise<number> {
+export async function runQuery(db: DuckDBConnection, query: Query, notOffered: Code[], step: Step = untraced, split?: { by: Breakdown; dataAsOf: string }): Promise<{ patients: number; byValue?: Map<string, number> }> {
   const { parts, params } = compile(query, notOffered);
   const last = parts.pop()!;
   const save = ({ name, sql }: Compiled["parts"][number]) => {
@@ -209,12 +194,16 @@ export async function runQueryInSteps(db: DuckDBConnection, query: Query, notOff
     const renumbered = sql.replaceAll(/\$(\d+)/g, (_, n) => `$${own.push(params[Number(n) - 1]!)}`);
     return db.run(`CREATE OR REPLACE TEMP TABLE ${name} AS ${renumbered}`, own);
   };
+  const rows = async (sql: string) => (await db.runAndReadAll(sql)).getRows();
   try {
     for (const part of parts) await step(part.name, "sql", readable(part.sql, params), () => save(part));
-    return await step(last.name, "sql", `${readable(last.sql, params)};\n\n${COUNT}`, async () => {
+    const patients = await step(last.name, "sql", `${readable(last.sql, params)};\n\n${COUNT}`, async () => {
       await save(last);
-      return patients(db, COUNT, []);
+      return (await rows(COUNT))[0]![0] as number;
     });
+    if (!split) return { patients };
+    const sql = breakdownSql(split.by, split.dataAsOf);
+    return { patients, byValue: await step("breakdown", "sql", sql.trim(), async () => new Map(await rows(sql) as [string, number][])) };
   } finally {
     for (const { name } of [...parts, last]) await db.run(`DROP TABLE IF EXISTS temp.${name}`);
   }

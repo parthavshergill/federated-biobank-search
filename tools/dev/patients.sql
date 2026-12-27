@@ -801,7 +801,8 @@ CREATE TABLE disease AS FROM (VALUES
   ('iga-deficiency', '190979003', 'D80.2', .48, 3, 60, NULL),
   ('granuloma-annulare', '65508009', 'L92.0', .68, 10, 70, NULL),
   ('takotsubo', '441541008', 'I51.81', .9, 50, 88, NULL),
-  ('chemo-neuropathy', '767659008', 'G62.0', .6, 30, 88, NULL)
+  ('chemo-neuropathy', '767659008', 'G62.0', .6, 30, 88, NULL),
+  ('febrile-seizure', '41497008', 'R56.00', .45, .5, 5, NULL)
 ) d(diagnosis, snomed, icd10cm, female, age_from, age_to, cancer);
 
 -- What people often have as well, each decided on its own. The shares are made up, but follow
@@ -1002,7 +1003,8 @@ CREATE TABLE disease_symptom AS FROM (VALUES
   ('colitis', 'diarrhea', -5, 0, 0.85), ('food-poisoning', 'diarrhea', -1, 0, 0.8), ('food-poisoning', 'nausea-vomiting', -1, 0, 0.7), ('mastitis', 'fever', -2, 0, 0.4), ('takotsubo', 'chest-pain', -1, 0, 0.75),
   ('keratitis', 'blurred-vision', -3, 0, 0.4), ('sickle-cell-crisis', 'joint-pain', -2, 0, 0.5), ('sickle-cell-crisis', 'chest-pain', -1, 1, 0.3), ('sickle-cell-crisis', 'back-pain', -2, 0, 0.4),
   ('sjogren', 'dry-mouth', -300, 0, 0.85), ('pyloric-stenosis', 'nausea-vomiting', -10, 0, 0.9), ('pyloric-stenosis', 'dehydration', -2, 0, 0.4),
-  ('type-2-diabetes', 'diabetic-neuropathy', 60, 2000, 0.1), ('type-2-diabetes', 'diabetic-retinopathy', 60, 2000, 0.08)
+  ('type-2-diabetes', 'diabetic-neuropathy', 60, 2000, 0.1), ('type-2-diabetes', 'diabetic-retinopathy', 60, 2000, 0.08),
+  ('febrile-seizure', 'fever', -1, 0, 0.95)
 ) d(diagnosis, symptom, days_from, days_to, share);
 -- Benign growths that are taken out or biopsied and then examined, and how often.
 CREATE TABLE disease_removed AS FROM (VALUES
@@ -1048,7 +1050,8 @@ CREATE TABLE disease_background AS FROM (VALUES
   ('mycoplasma-pneumonia', 0.0012), ('fifth-disease', 0.005), ('roseola', 0.02), ('scarlet-fever', 0.004),
   ('wound-infection', 0.003), ('brain-aneurysm', 0.0025), ('sulfa-allergy', 0.02), ('dry-mouth', 0.005), ('gingivitis', 0.006), ('keratitis', 0.003), ('farsightedness', 0.01), ('astigmatism', 0.015), ('double-vision', 0.002),
   ('kidney-cyst', 0.008), ('rickets', 0.0003), ('wheezing', 0.005), ('colitis', 0.001), ('pneumonitis', 0.0003), ('impacted-tooth', 0.006), ('sunburn', 0.002), ('mastitis', 0.002), ('melasma', 0.003), ('ganglion', 0.004),
-  ('baker-cyst', 0.003), ('gilbert', 0.003), ('siadh', 0.0015), ('bacteremia', 0.002), ('food-poisoning', 0.002), ('postherpetic-neuralgia', 0.0005), ('iga-deficiency', 0.0012), ('granuloma-annulare', 0.0008), ('takotsubo', 0.0012)
+  ('baker-cyst', 0.003), ('gilbert', 0.003), ('siadh', 0.0015), ('bacteremia', 0.002), ('food-poisoning', 0.002), ('postherpetic-neuralgia', 0.0005), ('iga-deficiency', 0.0012), ('granuloma-annulare', 0.0008), ('takotsubo', 0.0012),
+  ('febrile-seizure', 0.03)
 ) d(diagnosis, share);
 -- The most common diseases, which anyone may have beside the first: the share at 20 and at 80 years of age.
 CREATE TABLE disease_common AS FROM (VALUES
@@ -1065,6 +1068,16 @@ CREATE TABLE disease_common AS FROM (VALUES
 -- What rules another diagnosis out.
 CREATE TABLE disease_never AS FROM (VALUES ('type-1-diabetes', 'type-2-diabetes'), ('type-1-diabetes', 'prediabetes'), ('crohns-disease', 'ulcerative-colitis'), ('ulcerative-colitis', 'crohns-disease'), ('hyperthyroidism', 'hypothyroidism'), ('graves-disease', 'hypothyroidism')
 ) d(diagnosis, other);
+-- What comes before what, and about how many years apart.
+CREATE TABLE disease_before AS FROM (VALUES
+  ('prediabetes', 'type-2-diabetes', 1), ('osteopenia', 'osteoporosis', 1), ('gerd', 'barretts', 1), ('gerd', 'esophageal-cancer', 2), ('barretts', 'esophageal-cancer', 1), ('cirrhosis', 'liver-cancer', 1),
+  ('fatty-liver', 'cirrhosis', 1), ('fatty-liver', 'liver-cancer', 2), ('hepatic-fibrosis', 'cirrhosis', 1), ('hepatic-fibrosis', 'liver-cancer', 2), ('steatohepatitis', 'cirrhosis', 1), ('steatohepatitis', 'liver-cancer', 2),
+  ('hepatitis-c', 'cirrhosis', 2), ('hepatitis-c', 'liver-cancer', 3), ('hepatitis-b', 'cirrhosis', 2), ('hepatitis-b', 'liver-cancer', 3), ('alcohol-dependence', 'alcoholic-liver-disease', 2),
+  ('alcohol-dependence', 'alcoholic-hepatitis', 2), ('mild-cognitive-impairment', 'alzheimers-disease', 1), ('colon-polyps', 'colon-cancer', 1), ('colon-polyps', 'rectal-cancer', 1), ('actinic-keratosis', 'squamous-skin-cancer', 1),
+  ('endometrial-hyperplasia', 'endometrial-cancer', 1), ('cervical-dysplasia', 'cervical-cancer', 1), ('ductal-carcinoma-in-situ', 'breast-cancer', 1), ('mgus', 'multiple-myeloma', 1), ('type-2-diabetes', 'diabetic-neuropathy', 2),
+  ('type-2-diabetes', 'diabetic-retinopathy', 2), ('type-2-diabetes', 'diabetic-kidney-disease', 2), ('type-2-diabetes', 'diabetic-macular-edema', 2), ('type-2-diabetes', 'diabetic-foot-ulcer', 3), ('raynaud', 'scleroderma', 1),
+  ('mitral-regurgitation', 'heart-failure', 1)
+) d(diagnosis, later, apart);
 -- Over within weeks: tests done later no longer show it.
 CREATE TABLE disease_acute AS FROM (VALUES
   ('covid-19'), ('influenza'), ('rsv'), ('pneumonia'), ('ards'), ('sepsis'), ('meningitis'), ('encephalitis'), ('endocarditis'), ('osteomyelitis'), ('cellulitis'), ('malaria'), ('dengue'), ('zika'), ('hepatitis-a'), ('c-difficile'),
@@ -1085,7 +1098,8 @@ CREATE TABLE disease_acute AS FROM (VALUES
   ('rash'), ('burning-urination'), ('coughing-blood'), ('rectal-bleeding'), ('tachycardia'), ('hypoxia'), ('acidosis'), ('rheumatic-fever'), ('phlebitis'), ('joint-dislocation'), ('whiplash'), ('pelvic-inflammatory'), ('epididymitis'),
   ('testicular-torsion'), ('polyhydramnios'), ('eclampsia'), ('aphasia'), ('pleurisy'), ('intussusception'), ('volvulus'), ('frostbite'), ('altitude-sickness'), ('transfusion-reaction'), ('rotavirus'), ('hepatitis-e'), ('pinworm'),
   ('vre'), ('carbapenem-resistant'), ('mycoplasma-pneumonia'), ('fifth-disease'), ('roseola'), ('scarlet-fever'),
-  ('wound-infection'), ('sickle-cell-crisis'), ('keratitis'), ('wheezing'), ('colitis'), ('pneumonitis'), ('hand-foot'), ('sunburn'), ('mastitis'), ('siadh'), ('bacteremia'), ('food-poisoning'), ('takotsubo')
+  ('wound-infection'), ('sickle-cell-crisis'), ('keratitis'), ('wheezing'), ('colitis'), ('pneumonitis'), ('hand-foot'), ('sunburn'), ('mastitis'), ('siadh'), ('bacteremia'), ('food-poisoning'), ('takotsubo'),
+  ('febrile-seizure')
 ) d(diagnosis);
 -- When a disease, and a test for it, first existed.
 CREATE TABLE first_seen AS FROM (VALUES ('covid-19', DATE '2020-03-01'), ('long-covid', DATE '2020-09-01'), ('94500-6', DATE '2020-03-15'), ('94762-2', DATE '2020-05-15'), ('mis-c', DATE '2020-05-01'),
@@ -1588,7 +1602,8 @@ CREATE TABLE disease_drug AS FROM (VALUES
   ('postherpetic-neuralgia', 'pregabalin', '187832', 0.30), ('colitis', 'prednisone', '8640', 0.60), ('pneumonitis', 'prednisone', '8640', 0.80), ('mastitis', 'cephalexin', '2231', 0.60),
   ('pregnancy', 'Rho(D) immune globulin', '35465', 0.12),
   ('diverticulitis', 'metronidazole', '6922', 0.70), ('diverticulitis', 'ciprofloxacin', '2551', 0.55), ('chemo-neuropathy', 'duloxetine', '72625', 0.40), ('chemo-neuropathy', 'gabapentin', '25480', 0.30),
-  ('guillain-barre', 'immunoglobulin G, human', '1426680', 0.75)
+  ('guillain-barre', 'immunoglobulin G, human', '1426680', 0.75),
+  ('prostate-cancer', 'lutetium Lu 177 vipivotide tetraxetan', '2597053', 0.06)
 ) d(diagnosis, drug, rxnorm, share);
 
 CREATE TABLE disease_procedure AS FROM (VALUES
@@ -1733,7 +1748,7 @@ CREATE TABLE procedure_tissue AS FROM (VALUES
   ('427074001', 'stomach'), ('427074001', 'adipose'), ('442338001', 'adipose'),
   ('386791007', 'bladder'), ('90199006', 'prostate'),
   ('13714004', 'synovium'), ('13714004', 'cartilage'), ('50465008', 'adipose'),
-  ('59214008', 'breast'), ('24496007', 'rectum')
+  ('24496007', 'rectum')
 ) d(snomed, organ);
 -- Vaccines, scans to look for a disease early, and other things done to anyone of that age.
 CREATE TABLE routine_procedure AS FROM (VALUES
@@ -1743,7 +1758,8 @@ CREATE TABLE routine_procedure AS FROM (VALUES
   ('29303009', '93000', NULL, 18, 120, DATE '2012-09-01', 0.2), ('168537006', '71046', NULL, 1, 120, DATE '2012-09-01', 0.2), ('50697003', '00790', NULL, 1, 120, DATE '2012-09-01', 0.15), ('241686001', '77080', 'women', 60, 90, DATE '2012-09-01', 0.25),
   ('22523008', '55250', 'men', 28, 55, DATE '2012-09-01', 0.03), ('77543007', '58670', 'women', 25, 45, DATE '2012-09-01', 0.03), ('65200003', '58300', 'women', 16, 48, DATE '2012-09-01', 0.08),
   ('41088001', '90734', NULL, 11, 24, DATE '2012-09-01', 0.45), ('15483003', '90691', NULL, 5, 75, DATE '2012-09-01', 0.03), ('67308009', '90717', NULL, 5, 60, DATE '2012-09-01', 0.02),
-  ('59214008', '19318', 'women', 20, 65, DATE '2012-09-01', 0.012)
+  ('59214008', '19318', 'women', 20, 65, DATE '2012-09-01', 0.012),
+  ('444783004', 'G0121', NULL, 45, 78, DATE '2012-09-01', 0.15)
 ) d(snomed, cpt, who, age_from, age_to, since, share);
 
 -- Results fall evenly between low and high.
@@ -2098,7 +2114,8 @@ CREATE TABLE drug_since AS FROM (VALUES
   ('seladelpar', DATE '2024-08-01'), ('elafibranor', DATE '2024-06-01'), ('obeticholic acid', DATE '2016-05-01'), ('tralokinumab', DATE '2021-12-01'), ('lebrikizumab', DATE '2024-09-01'), ('nemolizumab', DATE '2024-08-01'),
   ('abrocitinib', DATE '2022-01-01'), ('crisaborole', DATE '2016-12-01'), ('ritlecitinib', DATE '2023-06-01'), ('beremagene geperpavec', DATE '2023-05-01'), ('avacincaptad pegol', DATE '2023-08-01'), ('lifitegrast', DATE '2016-07-01'),
   ('voretigene neparvovec', DATE '2017-12-01'), ('berotralstat', DATE '2020-12-01'), ('garadacimab', DATE '2025-06-01'), ('donidalorsen', DATE '2025-08-01'), ('sebetralstat', DATE '2025-07-01'), ('elapegademase', DATE '2018-10-01'),
-  ('nirsevimab', DATE '2023-07-01'), ('suvorexant', DATE '2014-08-01')
+  ('nirsevimab', DATE '2023-07-01'), ('suvorexant', DATE '2014-08-01'),
+  ('lutetium Lu 177 vipivotide tetraxetan', DATE '2022-04-01')
 ) d(drug, since);
 
 -- What is collected besides blood, and the part of the body tissue comes from.
@@ -2271,6 +2288,16 @@ CREATE TABLE has_disease AS
   -- Only at an age and in a sex that gets it, and once each.
   WHERE p.diagnosis != o.diagnosis AND on_date < today() AND (since IS NULL OR on_date >= since) AND on_date >= birth_date AND years(birth_date, on_date) BETWEEN age_from - CASE WHEN linked THEN 8 ELSE 0 END AND age_to + CASE WHEN linked THEN 50 ELSE 5 END AND (p.diagnosis, o.diagnosis) NOT IN (FROM disease_never) AND (d.female > 0.02 OR NOT is_female) AND (d.female < 0.98 OR is_female)
   GROUP BY ALL;
+-- Put in their natural order. The first disease keeps its date, and the others move around it.
+CREATE OR REPLACE TABLE has_disease AS
+  WITH before AS (
+    SELECT h.i, h.diagnosis, min(l.dx_date) AS later_on, max(apart) AS apart FROM has_disease h JOIN disease_before USING (diagnosis) JOIN has_disease l ON l.i = h.i AND l.diagnosis = later GROUP BY ALL)
+  SELECT i, h.diagnosis, CASE WHEN h.diagnosis = first THEN h.dx_date
+      WHEN o.later IS NOT NULL AND h.dx_date <= first_on THEN (first_on + days(100 + rnd(i, 'comes later ' || h.diagnosis) * 900))::DATE
+      WHEN h.dx_date >= later_on THEN (later_on - days(b.apart * 365 - rnd(i, 'came earlier ' || h.diagnosis) * 300))::DATE ELSE h.dx_date END AS on_date
+  FROM has_disease h JOIN (SELECT i, diagnosis AS first, dx_date AS first_on, birth_date FROM p) USING (i) LEFT JOIN before b USING (i, diagnosis) LEFT JOIN disease_before o ON o.diagnosis = first AND o.later = h.diagnosis
+  WHERE on_date < today() AND on_date >= birth_date;
+ALTER TABLE has_disease RENAME on_date TO dx_date;
 INSERT INTO has_disease
   SELECT DISTINCT i, symptom, (h.dx_date + days(days_from + rnd(i, 'symptom date ' || symptom) * (days_to - days_from)))::DATE AS on_date
   FROM has_disease h JOIN disease_symptom USING (diagnosis) JOIN (SELECT i, birth_date FROM p) USING (i) WHERE rnd(i, 'symptom ' || symptom || diagnosis) < share AND on_date < today() AND on_date >= birth_date;
@@ -2373,6 +2400,8 @@ CREATE TABLE drug AS
         WHERE snomed IN ('70536003', '18027006', '32413006', '88039007') AND rnd(i, 'takes' || drug) < share)
   WHERE on_date < today()
   QUALIFY row_number() OVER (PARTITION BY i, rxnorm ORDER BY on_date) = 1;
+-- Metformin isn't given once the kidneys have failed.
+DELETE FROM drug USING staged s, has_disease h WHERE rxnorm = '6809' AND s.i = drug.i AND s.stage = 5 AND h.i = drug.i AND h.diagnosis = s.diagnosis AND on_date >= h.dx_date;
 
 -- What a drug does to some of those who take it, days_from to days_to days after the first dose.
 CREATE TABLE drug_effect AS FROM (VALUES

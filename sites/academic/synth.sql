@@ -174,6 +174,14 @@ CREATE TABLE leftover AS
   WHERE organ != 'brain' OR is_cancer
   UNION ALL
   SELECT i, 500, site, (on_date + days(rnd(i, 'metastasis biopsy') * 21))::DATE AS taken_on FROM mets LEFT JOIN death USING (i) WHERE rnd(i, 'biopsied metastasis') < 0.35 AND taken_on < coalesce(died_on, today());
+-- Healthy tissue that comes away in an ordinary operation, or is taken at a scan that finds nothing. Numbered from 600.
+INSERT INTO leftover
+  SELECT i, 600 + row_number() OVER (PARTITION BY i ORDER BY organ), organ, min(on_date) FROM procedure JOIN (VALUES
+    ('444783004', 'colon', 0.12), ('73761001', 'colon', 0.12), ('73761001', 'ileum', 0.05), ('76009000', 'stomach', 0.12), ('76009000', 'esophagus', 0.08), ('59214008', 'breast', 0.6), ('59214008', 'skin', 0.3), ('59214008', 'adipose', 0.3),
+    ('236886002', 'cervix', 0.25), ('236886002', 'endometrium', 0.25), ('236886002', 'fallopian tube', 0.25), ('236886002', 'ovary', 0.15), ('173422009', 'tonsil', 0.35), ('427074001', 'liver', 0.15), ('427074001', 'stomach', 0.3), ('52734007', 'bone', 0.1), ('609588000', 'bone', 0.1),
+    ('1220582003', 'nose', 0.3), ('108034003', 'prostate', 0.2), ('232717009', 'artery', 0.15), ('232717009', 'vein', 0.2), ('80146002', 'appendix', 0.1), ('38102005', 'gallbladder', 0.08), ('50465008', 'skin', 0.15), ('11466000', 'uterus', 0.08)
+    ) t(snomed, organ, share) USING (snomed) LEFT JOIN death USING (i) JOIN (SELECT i, is_cancer FROM p) USING (i)
+  WHERE NOT is_cancer AND rnd(i, 'healthy ' || organ) < share AND on_date BETWEEN DATE '2012-06-01' AND coalesce(died_on, today()) - 1 GROUP BY i, organ;
 CREATE TABLE tube AS
   SELECT i, d, 0 AS a, NULL AS parent_label, 'Whole Blood' AS specimen_class, NULL AS organ, drawn, 10000 AS volume_ul FROM draw
   UNION ALL
@@ -205,7 +213,7 @@ CREATE TABLE lims_specimen AS
   SELECT 'BB' || i || '-' || d || CASE WHEN a > 0 THEN '-' || a ELSE '' END AS label, 'BB' || i AS participant, parent_label,
          specimen_class, organ, drawn AS collected_on,
          -- Filled in by pathology, for 19 pieces of tissue in 20.
-         CASE WHEN organ IS NULL OR specimen_class = 'Placenta' OR rnd(i, 'pathology' || a) < 0.05 THEN NULL WHEN a BETWEEN 301 AND 399 AND a % 10 IN (1, 2) THEN 'Adjacent normal' WHEN is_healthy THEN 'Normal' WHEN is_cancer AND a NOT BETWEEN 450 AND 499 THEN 'Tumor' ELSE 'Lesional' END AS pathology,
+         CASE WHEN organ IS NULL OR specimen_class = 'Placenta' OR rnd(i, 'pathology' || a) < 0.05 THEN NULL WHEN a BETWEEN 301 AND 399 AND a % 10 IN (1, 2) THEN 'Adjacent normal' WHEN is_healthy OR a BETWEEN 600 AND 699 THEN 'Normal' WHEN is_cancer AND a NOT BETWEEN 450 AND 499 THEN 'Tumor' ELSE 'Lesional' END AS pathology,
          -- Older tubes were not always measured.
          CASE WHEN drawn >= DATE '2016-01-01' OR rnd(i, 'measured' || d) < 0.6 THEN volume_ul END AS volume_ul,
          CASE WHEN volume_ul IS NOT NULL THEN floor(rnd(i, 'thaw' || d || '-' || a) ** 2 * 4)::INT END AS thaw_count,

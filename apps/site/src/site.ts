@@ -6,7 +6,7 @@ import { CODE_CHECK_SQL, coverage } from "./coverage.ts";
 import { release, releaseBreakdown } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
 import { canonical, normalize, type Ledger, type Noise } from "./privacy.ts";
-import { breakdownSql, runBreakdown, runQuery, runQueryInSteps, termsFor } from "./runner.ts";
+import { runQuery, termsFor } from "./runner.ts";
 import { untraced, type Step } from "./tracer.ts";
 
 /** DuckDB problems that can pass: a busy machine, or a store file being replaced. */
@@ -262,8 +262,7 @@ export class Site implements Answerer {
     const splits = by && this.#pack.capabilities.includes(BREAKDOWN_NEEDS[by]);
     const charges = [{ question, epsilon: epsilon }, ...(splits ? [{ question: split, epsilon }] : [])];
     if (!(await this.#privacy.ledger.spend(charges))) return { status: "declined" };
-    const exact = step ? await runQueryInSteps(this.#db, counted, notOffered, step) : await runQuery(this.#db, counted, notOffered);
-    const byValue = splits && await trace("breakdown", "sql", breakdownSql(by, this.#dataAsOf).trim(), () => runBreakdown(this.#db, counted, notOffered, by, this.#dataAsOf));
+    const { patients: exact, byValue } = await runQuery(this.#db, counted, notOffered, trace, splits ? { by, dataAsOf: this.#dataAsOf } : undefined);
     return trace("release", "code", `release(patients, specimensPerPatient, { epsilon: ${epsilon}, minCount: ${minCount} }, noise, question, dataAsOf)`, () => {
       const answer = release(exact, tubesPerPatient(query.specimenGroups), rules, this.#privacy.noise, question, this.#dataAsOf);
       if (answer.status !== "answered" || !by) return answer;
