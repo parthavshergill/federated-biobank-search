@@ -9,7 +9,7 @@ import type { SitePack } from "@fbs/site/pack";
 /** Days are whole numbers, and null means not recorded. */
 export interface Tube {
   type: string; bodySite: string | null; day: number; donorAge: number | null; ml: number | null; thaws: number | null; hours: number | null;
-  inStock: boolean; wasSplit: boolean; analyses: string[]; uses: string[];
+  inStock: boolean; analyses: string[]; uses: string[];
 }
 export interface Entry { type: EventType; code: string; day: number; value: number | null; result: string | null }
 export interface Person { sex: "female" | "male" | null; entries: Entry[]; tubes: Tube[] }
@@ -44,7 +44,6 @@ export async function readStore(db: DuckDBConnection): Promise<Store> {
   for (const { id, ...tube } of await rows<Tube & { id: string }>(`
     SELECT s.person_id::VARCHAR AS id, ${code("specimen_concept_id")} AS type, ${code("anatomic_site_concept_id")} AS "bodySite", specimen_date - DATE '1900-01-01' AS day,
       donor_age AS "donorAge", volume_ml AS ml, freeze_thaw_cycles AS thaws, hours_to_processing AS hours, is_available AS "inStock",
-      EXISTS (FROM specimen_inventory child WHERE child.parent_specimen_id = s.specimen_id) AS "wasSplit",
       ARRAY(SELECT analysis FROM specimen_analysis a WHERE a.specimen_id = s.specimen_id ORDER BY 1) AS analyses,
       ARRAY(SELECT permitted_use FROM specimen_permitted_use u WHERE u.specimen_id = s.specimen_id ORDER BY 1) AS uses
     FROM specimen s JOIN specimen_inventory USING (specimen_id) ORDER BY s.specimen_id`)) {
@@ -54,7 +53,18 @@ export async function readStore(db: DuckDBConnection): Promise<Store> {
     SELECT c.vocabulary_id || ':' || c.concept_code AS code, c.domain_id AS domain, list(${code("ancestor_concept_id")} ORDER BY ancestor_concept_id) AS codes
     FROM concept c JOIN concept_ancestor ON descendant_concept_id = c.concept_id GROUP BY ALL ORDER BY 1`)).map(({ code, ...rest }) => [code, rest]));
   const units = new Map((await rows<{ code: string; unit: string }>(`SELECT ${code("measurement_concept_id")} AS code, unit FROM measurement_unit`)).map((u) => [u.code, u.unit]));
-  return { people: [...people.values()], wider, units };
+  // Ids and dates are made up anew by every build, so put everything in an order that doesn't depend on them.
+  const order = <T>(list: T[], name: (item: T) => string) => list.map((item) => [name(item), item] as const).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, item]) => item);
+  for (const person of people.values()) {
+    const first = Math.min(...[...person.entries, ...person.tubes].map((x) => x.day)), name = (x: Entry | Tube) => JSON.stringify({ ...x, day: x.day - first });
+    person.entries = order(person.entries, name);
+    person.tubes = order(person.tubes, name);
+  }
+  const named = ({ sex, entries, tubes }: Person) => {
+    const first = Math.min(...[...entries, ...tubes].map((x) => x.day));
+    return JSON.stringify([sex, [...entries, ...tubes].map((x) => ({ ...x, day: x.day - first }))]);
+  };
+  return { people: order([...people.values()], named), wider, units };
 }
 
 const falls = (store: Store, code: string | null, under: Code[]) => code !== null && under.some((u) => store.wider.get(code)!.codes.includes(key(u)));
@@ -86,7 +96,7 @@ export const FIELDS: { [K in keyof Required<SpecimenGroup>]: Field<Value<K>> } =
   minVolumeMl: { needs: "volume", tube: (t, least) => t.ml !== null && t.ml >= least },
   maxFreezeThawCycles: { needs: "freeze-thaw-cycles", tube: (t, most) => t.thaws !== null && t.thaws <= most },
   maxHoursToProcessing: { needs: "hours-to-processing", tube: (t, most) => t.hours !== null && t.hours <= most },
-  availableNow: { needs: null, tube: (t) => t.inStock },
+  tubes: { needs: null }, // see places
   analyses: { needs: "analyses", tube: (t, wanted) => wanted.every((a) => t.analyses.includes(a)) },
   minTotalVolumeMl: { needs: "volume", together: (tubes, least) => Math.round(tubes.reduce((sum, t) => sum + (t.ml ?? 0), 0) * 1e6) / 1e6 >= least },
   minDraws: { needs: "specimen-date", together: (tubes, least) => new Set(tubes.map((t) => t.day)).size >= least },
@@ -116,38 +126,42 @@ export function expectedStatus(store: Store, pack: SitePack, query: Query): "ind
   return "counted";
 }
 
-/** A name for a group that is the same for groups that mean the same. A total that any one tube reaches means nothing. */
-function meaning({ minTotalVolumeMl: total, ...group }: SpecimenGroup): string {
-  const sorted = (value: unknown): unknown => Array.isArray(value) ? [...new Set(value.map((v) => JSON.stringify(sorted(v))))].sort()
-    : value && typeof value === "object" ? Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, sorted(v)]) : value;
-  return JSON.stringify([sorted(group), total !== undefined && total > (group.minVolumeMl ?? 0) ? total : null]);
+/** One place for each specimen a group needs, listing the tubes that would do. */
+const places = (group: SpecimenGroup, fitting: Tube[]) => Array.from({ length: Math.max(1, group.tubes ?? 1, group.minDraws ?? 1) }, () => fitting);
+
+/** Whether every place can have a tube of its own. A place takes a free tube, or one whose holder can move to another. */
+function canFill(all: Tube[][]): boolean {
+  const holder = new Map<Tube, number>();
+  const seat = (place: number, tried: Set<Tube>): boolean => all[place]!.some((tube) => {
+    if (tried.has(tube)) return false;
+    tried.add(tube);
+    if (holder.has(tube) && !seat(holder.get(tube)!, tried)) return false;
+    holder.set(tube, place);
+    return true;
+  });
+  return all.every((_, place) => seat(place, new Set()));
 }
 
-export interface Counts { patients: number; specimens: number; availableSpecimens: number; byGroup: number[] }
-
-export function count(store: Store, pack: SitePack, query: Query): Counts {
-  const cap = pack.release.maxSpecimensPerPatient;
-  const groups = query.specimenGroups.filter((g, i, all) => all.findIndex((other) => meaning(other) === meaning(g)) === i);
-  const share = Math.max(1, Math.floor(cap / groups.length));
-  const total: Counts = { patients: 0, specimens: 0, availableSpecimens: 0, byGroup: groups.map(() => 0) };
-  for (const person of store.people) {
+/** Exactly how many patients can give everything the question asks for. */
+export function count(store: Store, pack: SitePack, query: Query): number {
+  return store.people.filter((person) => {
     const on = (event: RecordedEvent) => person.entries.filter((entry) => matches(store, entry, event));
-    if (query.sex && person.sex !== query.sex) continue;
-    if (query.has?.some((e) => on(e).length === 0) || query.lacks?.some((e) => on(e).length > 0)) continue;
+    if (query.sex && person.sex !== query.sex) return false;
+    if (query.has?.some((e) => on(e).length === 0) || query.lacks?.some((e) => on(e).length > 0)) return false;
     const indexDay = query.indexEvent ? Math.min(...on(query.indexEvent).map((e) => e.day)) : 0;
-    if (indexDay === Infinity) continue;
-    const usable = person.tubes.filter((t) => !t.wasSplit && query.intendedUse.every((use) => t.uses.includes(use)) && !notOffered(pack, t.type, query.intendedUse));
-    const found = groups.map((group) => {
+    if (indexDay === Infinity) return false;
+    const usable = person.tubes.filter((t) => t.inStock && query.intendedUse.every((use) => t.uses.includes(use)) && !notOffered(pack, t.type, query.intendedUse));
+    const needed: Tube[][] = [];
+    for (const group of query.specimenGroups) {
       const fields = fieldsOf(group);
-      const tubes = usable.filter((t) => fields.every((f) => !f.tube || f.tube(t, f.wanted, indexDay, store)));
-      return fields.every((f) => !f.together || f.together(tubes, f.wanted)) ? tubes : [];
-    });
-    if (found.some((tubes) => tubes.length === 0)) continue;
-    const all = [...new Set(found.flat())], inStock = (tubes: Tube[]) => tubes.filter((t) => t.inStock).length;
-    total.patients++;
-    total.specimens += Math.min(cap, all.length);
-    total.availableSpecimens += Math.min(cap, inStock(all));
-    found.forEach((tubes, i) => { total.byGroup[i]! += Math.min(share, inStock(tubes)); });
-  }
-  return total;
+      const fitting = usable.filter((t) => fields.every((f) => !f.tube || f.tube(t, f.wanted, indexDay, store)));
+      if (!fields.every((f) => !f.together || f.together(fitting, f.wanted))) return false;
+      needed.push(...places(group, fitting));
+    }
+    return canFill(needed);
+  }).length;
 }
+
+/** Specimens for each patient. Not known for a total volume, because some patients need more tubes for it than others. */
+export const perPatient = (query: Query): number | null =>
+  query.specimenGroups.some((g) => g.minTotalVolumeMl) ? null : query.specimenGroups.flatMap((g) => places(g, [])).length;
