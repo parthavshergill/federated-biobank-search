@@ -3,12 +3,30 @@
   "name": "Large academic system",
   "capabilities": [
     "diagnosis", "treatment", "procedure", "measurement", "observation", "sex", "donor-age",
-    "specimen-type", "specimen-date", "body-site", "volume", "freeze-thaw-cycles", "analyses"
+    "specimen-type", "specimen-date", "body-site", "volume", "freeze-thaw-cycles", "tube-type", "preservation", "tissue-status", "analyses"
   ],
   "doesNotRecord": {
     "diagnosis": [{ "system": "SNOMED", "code": "254637007" }, { "system": "SNOMED", "code": "254632001" }, { "system": "SNOMED", "code": "408643008" }]
   },
   "collectingSince": 2012,
+  "collectsOnly": {
+    "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "119364003" }, { "system": "SNOMED", "code": "258580003" }, { "system": "SNOMED", "code": "258587000" }, { "system": "SNOMED", "code": "258566005" }, { "system": "SNOMED", "code": "441673008" }, { "system": "SNOMED", "code": "441652008" }, { "system": "SNOMED", "code": "119376003" }, { "system": "SNOMED", "code": "119359002" }, { "system": "SNOMED", "code": "119339001" }, { "system": "SNOMED", "code": "122575003" }, { "system": "SNOMED", "code": "119342007" }, { "system": "SNOMED", "code": "258450006" }, { "system": "SNOMED", "code": "119332005" }, { "system": "SNOMED", "code": "258500001" }],
+    "bodySites": [{ "system": "SNOMED", "code": "76752008" }, { "system": "SNOMED", "code": "39607008" }, { "system": "SNOMED", "code": "71854001" }, { "system": "SNOMED", "code": "41216001" }, { "system": "SNOMED", "code": "64033007" }, { "system": "SNOMED", "code": "80891009" }, { "system": "SNOMED", "code": "15776009" }, { "system": "SNOMED", "code": "15497006" }, { "system": "SNOMED", "code": "39937001" }, { "system": "SNOMED", "code": "12738006" }, { "system": "SNOMED", "code": "10200004" }]
+  },
+  "recordsValues": {
+    "tubeTypes": [
+      { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }], "values": ["edta", "cfdna-stabilizer", "heparin"], "always": true },
+      { "values": [] }
+    ],
+    "preservations": [
+      { "specimenTypes": [{ "system": "SNOMED", "code": "441652008" }], "values": ["formalin-fixed"], "always": true },
+      { "values": ["frozen"], "always": true }
+    ],
+    "tissueStatuses": [
+      { "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }, { "system": "SNOMED", "code": "441652008" }], "values": ["tumor", "normal-adjacent", "affected"] },
+      { "values": [] }
+    ]
+  },
   "addOns": [
     { "id": "wgs-30x", "name": "Whole genome sequencing", "description": "30x coverage, delivered as aligned reads and variant calls.", "analysis": "whole-genome-sequencing", "specimenTypes": [{ "system": "SNOMED", "code": "258566005" }, { "system": "SNOMED", "code": "119297000" }], "priceUsd": 850, "per": "specimen", "turnaroundDays": 45 },
     { "id": "rna-seq", "name": "RNA sequencing", "description": "Bulk RNA sequencing of one tissue block.", "analysis": "rna-sequencing", "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }], "priceUsd": 420, "per": "specimen", "turnaroundDays": 40 },
@@ -17,6 +35,7 @@
   "terms": [
     { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "119364003" }], "priceUsd": 85, "per": "specimen", "turnaroundDays": 21, "permittedUses": ["academic-research", "commercial-research", "genetic-research", "ai-training"] },
     { "specimenTypes": [{ "system": "SNOMED", "code": "258566005" }], "priceUsd": 140, "per": "specimen", "turnaroundDays": 21, "permittedUses": ["academic-research", "genetic-research"] },
+    { "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }], "priceUsd": 320, "per": "specimen", "turnaroundDays": 35, "permittedUses": ["academic-research", "commercial-research", "genetic-research", "ai-training"] },
     { "specimenTypes": [{ "system": "SNOMED", "code": "441652008" }], "priceUsd": 260, "per": "specimen", "turnaroundDays": 35, "permittedUses": ["academic-research", "commercial-research", "genetic-research", "ai-training"] },
     { "specimenTypes": [{ "system": "SNOMED", "code": "119339001" }, { "system": "SNOMED", "code": "122575003" }, { "system": "SNOMED", "code": "258500001" }], "priceUsd": 60, "per": "specimen", "turnaroundDays": 21, "permittedUses": ["academic-research", "commercial-research"] },
     { "specimenTypes": [{ "system": "SNOMED", "code": "258450006" }, { "system": "SNOMED", "code": "119332005" }], "priceUsd": 320, "per": "specimen", "turnaroundDays": 35, "permittedUses": ["academic-research"] },

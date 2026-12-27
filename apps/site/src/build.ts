@@ -1,10 +1,28 @@
 import { readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { Analysis, Use, VOCABULARY } from "@fbs/contracts";
-import { loadPack } from "./pack.ts";
+import { Analysis, LISTED_VALUES, Use, VOCABULARY, type Code, type ListedField } from "@fbs/contracts";
+import { loadPack, type SitePack } from "./pack.ts";
+import { COLUMNS } from "./runner.ts";
 
 const schemaDir = join(import.meta.dirname, "../schema");
+
+const LISTED = Object.keys(LISTED_VALUES) as ListedField[];
+/** True for a specimen whose value is none of these, or is missing though it is always there. */
+const breaks = (field: ListedField, values: readonly string[], always: boolean) => {
+  const missing = `${COLUMNS[field]} IS NULL`, other = values.length > 0 ? `${COLUMNS[field]} NOT IN (${values.map((v) => `'${v}'`).join(", ")})` : "true";
+  return always ? `(${missing} OR ${other})` : `(NOT ${missing} AND ${other})`;
+};
+const pairs = (codes: Code[]) => codes.map(({ system, code }) => `('${system}', '${code}')`).join(", ");
+const collectedChecks = ({ specimenTypes, bodySites }: SitePack["collectsOnly"]) => Object.fromEntries(
+  ([["specimen types", "specimen_concept_id", specimenTypes], ["body sites", "anatomic_site_concept_id", bodySites]] as const).flatMap(([what, column, codes]) => (codes ? [[`${what} are in collectsOnly`,
+    `SELECT count(*) FROM specimen JOIN concept ON concept_id = ${column} WHERE (vocabulary_id, concept_code) NOT IN (${pairs(codes)})`]] : [])));
+const recordedChecks = (recorded: SitePack["recordsValues"]) => Object.fromEntries(LISTED.flatMap((field) => {
+  const cases = recorded[field]?.map(({ specimenTypes, values, always }) => `WHEN ${specimenTypes ? `s.specimen_concept_id IN (
+      SELECT a.descendant_concept_id FROM concept_ancestor a JOIN concept c ON c.concept_id = a.ancestor_concept_id
+      WHERE (c.vocabulary_id, c.concept_code) IN (${pairs(specimenTypes)}))` : "true"} THEN ${breaks(field, values, always)}`);
+  return cases ? [[`${field} are as recordsValues says`, `SELECT count(*) FROM specimen s JOIN specimen_inventory inv USING (specimen_id) WHERE CASE ${cases.join("\n    ")} END`]] : [];
+}));
 
 /** Each query counts rows that would make answers wrong. All must be zero. */
 const checks: Record<string, string> = {
@@ -27,6 +45,7 @@ const checks: Record<string, string> = {
   "analyses belong to a specimen": "SELECT count(*) FROM specimen_analysis ANTI JOIN specimen USING (specimen_id)",
   "analyses are ones a question can ask for":
     `SELECT count(*) FROM specimen_analysis WHERE analysis NOT IN (${Analysis.options.map((a) => `'${a}'`).join(", ")})`,
+  ...Object.fromEntries(LISTED.map((field) => [`${field} can be asked for`, `SELECT count(*) FROM specimen_inventory inv WHERE ${breaks(field, LISTED_VALUES[field], false)}`])),
   "specimens have a consent row": "SELECT count(*) FROM specimen ANTI JOIN specimen_consent USING (specimen_id)",
   "permitted uses are ones a question can name":
     `SELECT count(*) FROM specimen_permitted_use WHERE permitted_use NOT IN (${Use.options.map((u) => `'${u}'`).join(", ")})`,
@@ -135,7 +154,7 @@ export interface BuildSummary {
  * running site worker picks up the new store by itself.
  */
 export async function buildStore({ packDir, nativeDir, storePath, linkPath, vocabularyDir }: BuildPaths): Promise<BuildSummary> {
-  const { alwaysPermitted, collectingSince, doesNotRecord } = await loadPack(packDir);
+  const { alwaysPermitted, collectingSince, collectsOnly, doesNotRecord, recordsValues } = await loadPack(packDir);
   const draft = `${storePath}.draft`;
   await rm(draft, { force: true });
   // Identified rows stay in memory: with no temp directory DuckDB can't spill them to disk.
@@ -150,7 +169,7 @@ export async function buildStore({ packDir, nativeDir, storePath, linkPath, voca
     await db.run(await readFile(join(packDir, "mapping.sql"), "utf8"));
     // A site says which codes it doesn't know. If the vocabulary followed its patients, that would say what they have.
     if (await vocabularyPrint(db) !== vocabulary) throw new Error("mapping.sql must not change the vocabulary");
-    await checkStore(db, { ...identifiedChecks,
+    await checkStore(db, { ...identifiedChecks, ...recordedChecks(recordsValues), ...collectedChecks(collectsOnly),
       ...(collectingSince && { [`specimens are from ${collectingSince} or later`]: `SELECT count(*) FROM specimen WHERE year(specimen_date) < ${collectingSince}` }),
       ...Object.fromEntries(Object.values(doesNotRecord).flat().map(({ system, code }) => [`${system} ${code} is not recorded`, `
       SELECT count(*) FROM (

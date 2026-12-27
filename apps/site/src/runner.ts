@@ -26,13 +26,16 @@ const EVENTS: Record<EventType, { table: string; concept: string; date: string }
 };
 
 /** Where each thing a question can ask of a specimen is stored. A list for "all-of". */
-const COLUMNS: Record<SpecimenField, string> = {
+export const COLUMNS: Record<SpecimenField, string> = {
   bodySites: "s.anatomic_site_concept_id",
   donorAge: "inv.donor_age",
   collectionYear: "year(s.specimen_date)",
   minVolumeMl: "inv.volume_ml",
   maxFreezeThawCycles: "inv.freeze_thaw_cycles",
   maxHoursToProcessing: "inv.hours_to_processing",
+  tubeTypes: "inv.tube_type",
+  preservations: "inv.preservation",
+  tissueStatuses: "inv.tissue_status",
   analyses: "(SELECT list(analysis) FROM specimen_analysis a WHERE a.specimen_id = s.specimen_id)",
 };
 
@@ -85,6 +88,7 @@ function compile(query: Query, notOffered: Code[]): Compiled {
     const column = COLUMNS[field];
     switch (SPECIMEN_FIELDS[field].kind) {
       case "codes": return [`${column} IN (${conceptsFor(value as Code[])})`];
+      case "any-of": return [`${column} IN (${(value as string[]).map(bind).join(", ")})`];
       case "at-least": return [`${column} >= ${bind(value as number)}`];
       case "at-most": return [`${column} <= ${bind(value as number)}`];
       case "range": {

@@ -28,8 +28,18 @@ or "HbA1c within 30 days of the sample". Repeating the event is wordier, but eve
 A timing can't be placed around another timing.
 
 **One list of specimen properties.** `SPECIMEN_FIELDS` says, for each, its allowed values, how they compare and what a hospital must
-record. The question format, the check for "indeterminate", the SQL and the text the language model reads follow from it. So a new property is an entry there, a column in
+record. The question format, the check for "indeterminate", the SQL, the check of a mapping's values and the text the language model reads follow from it. So a new property is an entry there, a column in
 the store with its mapping, and the column's name in the runner.
+
+**Values of a property are our own short names.** Tube type, preservation and tissue status come from lists in code, and each mapping translates the hospital's own labels.
+Serum from a serum-separator tube is the same serum whether or not a question also says EDTA, or frozen. So `recordsValues` in `site.json` says which values the hospital's system
+can record for each specimen type, and whether it always does. A question that differs only in what that rules out gets the same noise. Otherwise each such
+wording would be another free look at one count. Take the list from the system, such as the choices in its form, never from the rows: a list that grew with
+them would show when the first such specimen came in. The build fails if a row breaks it. `collectsOnly` does the same for specimen types and body sites,
+so at a hospital that keeps no saliva, plasma or saliva is just plasma.
+
+**A stage is a code, like any other finding.** SNOMED has one per clinical stage and per stage of kidney disease, so staging needs no field of its own. A cancer's stage
+is the one at diagnosis: it stays the same when the cancer spreads later, which is on record as distant metastasis.
 
 **Same day means a collection day.** `sameDay` finds tissue and blood from one visit. The store has dates and no visits, so two visits on one day count as one.
 
@@ -49,7 +59,8 @@ Ages of 90 and over are one group. Questions use steps of 5 years, plus 18, beca
 would allow many near-identical questions, which average the noise away. Volumes, handling limits
 and days come from short lists for the same reason, and lab values go to two significant digits. That removes the
 cheap way to ask one thing many times. Many different overlapping questions are still possible: neighboring limits, or a second specimen group that asks for less than
-the first, count the same or nearly the same people with new noise. Only a budget stops those.
+the first, count the same or nearly the same people with new noise. Only a budget stops those. Body sites are another example: breast cancer patients' tissue is
+nearly all from the breast, so breast plus any other site is one more look at them. Which sites go with a diagnosis depends on the patients, so no setting can say it.
 
 **Vocabulary is a small stand-in.** Concept ids are local (2 billion and up).
 A hospital with its own copy of the OMOP vocabulary sets `VOCABULARY_DIR` for the build, which then reads the files Athena

@@ -63,7 +63,7 @@ INSERT INTO store.specimen
 -- Birth dates stop here. Ages of 90 and over are grouped, because they are rare enough to identify someone.
 INSERT INTO store.specimen_inventory
   SELECT ns.specimen_id, parent.specimen_id, i.is_available, least(date_sub('year', p.birth_date, s.specimen_date), 90),
-         i.volume_ml, i.freeze_thaw_cycles, i.hours_to_processing
+         i.volume_ml, i.freeze_thaw_cycles, i.hours_to_processing, i.tube_type, i.preservation, i.tissue_status
   FROM specimen_inventory i JOIN new_specimen ns ON ns.old_id = i.specimen_id
   JOIN specimen s ON s.specimen_id = i.specimen_id JOIN person p USING (person_id)
   LEFT JOIN new_specimen parent ON parent.old_id = i.parent_specimen_id
