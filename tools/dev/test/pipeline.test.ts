@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -69,10 +69,16 @@ test("the pipeline removes identity and withdrawn consent, and a running site fo
   assert.ok(idsAfter.length > 0 && idsAfter.every((id) => idsBefore.has(id)), "everyone else keeps their random id");
   assert.deepEqual(await rows(paths.linkPath, "SELECT count(*)::INT FROM person"), [[idsAfter.length]]);
 
+  // Not knowing whether someone opted out is not the same as an opt-out.
+  await writeFile(inventoryPath, [header, ...half.map((line, i) => (i === 0 ? line.replace(/[YN]$/, "") : line))].join("\n"));
+  await assert.rejects(buildStore(paths), /NOT NULL/);
+  await writeFile(inventoryPath, [header, ...half].join("\n"));
+
   // A vocabulary cut to what patients have, or added to, would give them away.
   const mapping = await readFile(join(packDir, "mapping.sql"), "utf8");
   const changed = { ...paths, packDir: join(dir, "changed") };
   await mkdir(changed.packDir);
+  await copyFile(join(packDir, "site.json"), join(changed.packDir, "site.json"));
   for (const change of [
     "DELETE FROM concept WHERE domain_id = 'Condition' AND concept_id NOT IN (SELECT condition_concept_id FROM condition_occurrence)",
     "INSERT INTO concept_ancestor SELECT max(concept_id), 1 FROM concept",
@@ -81,5 +87,7 @@ test("the pipeline removes identity and withdrawn consent, and a running site fo
     await writeFile(join(changed.packDir, "mapping.sql"), `${mapping};\n${change};`);
     await assert.rejects(buildStore(changed), /must not change the vocabulary/, change);
   }
+  await writeFile(join(changed.packDir, "mapping.sql"), `${mapping};\nDELETE FROM specimen_permitted_use WHERE permitted_use = 'genetic-research' AND specimen_id % 2 = 0;`);
+  await assert.rejects(buildStore(changed), /genetic-research is always permitted/);
   assert.deepEqual((await ids()).flat(), idsAfter, "the old store stays");
 });

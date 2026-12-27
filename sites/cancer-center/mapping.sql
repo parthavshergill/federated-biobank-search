@@ -60,9 +60,11 @@ INSERT INTO specimen_inventory (specimen_id, parent_specimen_id, is_available, v
 
 INSERT INTO specimen_analysis SELECT specimen_id, 'whole-exome-sequencing' FROM vials WHERE genomics = 'WES';
 
--- Vials collected for a single study can't be offered to anyone else.
+-- Vials collected for a single study can't be offered to anyone else. A scope we don't know
+-- gives no basis, which stops the build.
 INSERT INTO specimen_consent
-  SELECT specimen_id, 'study consent: ' || lower(consent_scope), DATE '2026-12-01' FROM vials;
+  SELECT specimen_id, CASE WHEN consent_scope IN ('Broad research and AI', 'Broad research', 'Non-profit research', 'This study only')
+    THEN 'study consent: ' || lower(consent_scope) END, DATE '2026-12-01' FROM vials;
 INSERT INTO specimen_permitted_use
   SELECT specimen_id, permitted_use FROM vials JOIN (VALUES
     ('Non-profit research', 'academic-research'), ('Non-profit research', 'genetic-research'),

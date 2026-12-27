@@ -247,26 +247,25 @@ export async function unansweredCodes(db: DuckDBConnection, query: Query, record
   return [...found.values()];
 }
 
-/** The specimen types whose published terms leave out part of the intended use. */
-export const typesNotOffered = ({ intendedUse }: Query, terms: SitePack["terms"]): Code[] =>
-  terms.filter((t) => !intendedUse.every((use) => t.permittedUses.includes(use))).flatMap((t) => t.specimenTypes);
-
 /**
- * True if some specimen group asks only for types the hospital offers, but not for this use. Decided by
- * the published terms and the vocabulary, never by patients.
+ * What the hospital's published terms rule out for the intended use, among the specimen types asked for.
+ * "refused" means that leaves nothing in some specimen group. A type without terms isn't on offer, so it
+ * doesn't count as left. Decided by the terms and the vocabulary, never by patients.
  */
-export async function refusesUse(db: DuckDBConnection, query: Query, terms: SitePack["terms"]): Promise<boolean> {
+export async function termsFor(db: DuckDBConnection, query: Query, terms: SitePack["terms"]): Promise<{ notOffered: Code[]; refused: boolean }> {
   const key = ({ system, code }: Code) => `${system}:${code}`;
-  const refused = new Set(typesNotOffered(query, terms).map(key));
-  if (refused.size === 0) return false;
+  const allowed = new Map(terms.flatMap((t) => t.specimenTypes.map((type) => [key(type), query.intendedUse.every((use) => t.permittedUses.includes(use))] as const)));
+  const notOffered = new Set<string>();
+  let refused = false;
   for (const { types } of query.specimenGroups) {
     const asked = (await db.runAndReadAll(`
       SELECT DISTINCT c.vocabulary_id || ':' || c.concept_code FROM concept_ancestor a
       JOIN concept c ON c.concept_id = a.descendant_concept_id JOIN concept p ON p.concept_id = a.ancestor_concept_id
       WHERE list_contains(string_split($1, ' '), p.vocabulary_id || ':' || p.concept_code)`, [types.map(key).join(" ")])).getRows().flat() as string[];
-    const priced = new Set(terms.flatMap((t) => t.specimenTypes.map(key)));
-    const offered = asked.filter((type) => priced.has(type));
-    if (offered.length > 0 && offered.every((type) => refused.has(type))) return true;
+    const covered = asked.filter((type) => allowed.has(type));
+    const out = covered.filter((type) => !allowed.get(type));
+    if (out.length > 0 && out.length === covered.length) refused = true;
+    for (const type of out) notOffered.add(type);
   }
-  return false;
+  return { notOffered: terms.flatMap((t) => t.specimenTypes).filter((type) => notOffered.has(key(type))), refused };
 }

@@ -5,7 +5,7 @@ import { TemporaryError, type Answerer } from "./agent.ts";
 import { release, releaseBreakdown, releases } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
 import { canonical, normalize, type Ledger, type Noise } from "./privacy.ts";
-import { breakdownSql, CODE_CHECK_SQL, refusesUse, runBreakdown, runQuery, runQueryInSteps, typesNotOffered, unansweredCodes } from "./runner.ts";
+import { breakdownSql, CODE_CHECK_SQL, runBreakdown, runQuery, runQueryInSteps, termsFor, unansweredCodes } from "./runner.ts";
 import { untraced, type Step } from "./tracer.ts";
 
 /** DuckDB problems that can pass: a busy machine, or a store file being replaced. */
@@ -90,8 +90,8 @@ export class Site implements Answerer {
     const trace = step ?? untraced;
     const codes = await trace("codes", "sql", CODE_CHECK_SQL, () => unansweredCodes(this.#db, query, this.#pack.recordsOnly));
     if (codes.length > 0) return { status: "cannot-answer", missing: ["code"], codes };
-    if (await refusesUse(this.#db, query, this.#pack.terms)) return { status: "declined", why: "intended-use" };
-    const notOffered = typesNotOffered(query, this.#pack.terms);
+    const { notOffered, refused } = await termsFor(this.#db, query, this.#pack.terms);
+    if (refused) return { status: "declined", why: "intended-use" };
     const rules = this.#pack.release;
     const { epsilon, minCount, maxSpecimensPerPatient } = rules;
     // The counts are the same, noise included, whichever breakdown comes with them. Otherwise
@@ -99,10 +99,16 @@ export class Site implements Answerer {
     const { breakdown: by, ...rest } = query;
     // A repeated group means nothing, so it must not change a count either.
     const asked = query.specimenGroups.map(canonical), groups = [...new Set(asked)];
-    const counted = { ...rest, specimenGroups: groups.map((g) => query.specimenGroups[asked.indexOf(g)]!) };
+    const counted = {
+      ...rest,
+      intendedUse: query.intendedUse.filter((use) => !this.#pack.alwaysPermitted.includes(use)),
+      specimenGroups: groups.map((g) => query.specimenGroups[asked.indexOf(g)]!),
+    };
     const shape = { groups, allInStock: counted.specimenGroups.every((g) => g.availableNow) };
-    const question = `${this.#buildId} ${normalize(counted)}`;
-    const split = `${this.#buildId} ${normalize(query)}`;
+    // Terms can leave out other types for another use, and that is another question.
+    const store = notOffered.length > 0 ? `${this.#buildId} without ${canonical(notOffered)}` : this.#buildId;
+    const question = `${store} ${normalize(counted)}`;
+    const split = `${question} by ${by}`;
     const splits = by && this.#pack.capabilities.includes(BREAKDOWN_NEEDS[by]);
     const charges = [{ question, epsilon: releases(shape) * epsilon }, ...(splits ? [{ question: split, epsilon }] : [])];
     if (!(await this.#privacy.ledger.spend(charges))) return { status: "declined" };

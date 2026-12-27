@@ -29,6 +29,7 @@ const pack: SitePack = {
   name: "Test",
   capabilities: ["diagnosis", "treatment", "procedure", "measurement", "observation", "sex", "donor-age", "specimen-type", "specimen-date", "body-site", "volume", "freeze-thaw-cycles", "hours-to-processing", "analyses"],
   recordsOnly: {},
+  alwaysPermitted: [],
   addOns: [],
   terms: [],
   synthetic: false,
@@ -216,6 +217,7 @@ test("a hospital declines a use its terms never offer, whoever its patients are"
   assert.equal(await status(plasma, serum), "too-few");
   assert.equal(await status(snomed("119297000")), "too-few", "blood covers serum");
   assert.equal(await status(tissue), "too-few", "no terms for tissue");
+  assert.equal(await status(plasma, tissue), "declined", "tissue isn't on offer");
   assert.equal((await site.answer(ask({}))).status, "too-few");
 });
 
@@ -241,8 +243,9 @@ test("counts per group follow the group, not its place, and a repeated group cha
     INSERT INTO specimen SELECT i * 10 + k, i, concept_for('SNOMED', CASE k WHEN 0 THEN '119361006' ELSE '119364003' END), DATE '2020-01-01', NULL FROM range(100, 300) r(i), range(0, 3) s(k);
     INSERT INTO specimen_inventory SELECT specimen_id, NULL, true, NULL, NULL, NULL, NULL FROM specimen;
     INSERT INTO specimen_permitted_use SELECT specimen_id, 'academic-research' FROM specimen`);
+  await db.run("UPDATE cdm_source SET build_id = '00000000-0000-0000-0000-000000000001'");
   const charges: Charge[][] = [];
-  const site = await Site.open(db, { ...pack, release: { ...pack.release, maxSpecimensPerPatient: 4 } }, { noise: keyedNoise("s"), ledger: { spend: async (c) => { charges.push(c); return true; } } });
+  const site = await Site.open(db, { ...pack, alwaysPermitted: ["genetic-research"], release: { ...pack.release, maxSpecimensPerPatient: 4 } }, { noise: keyedNoise("s"), ledger: { spend: async (c) => { charges.push(c); return true; } } });
   const answer = async (...types: Code[]) => {
     const a = await site.answer({ ...ask({}), specimenGroups: types.map((t) => ({ types: [t] })) });
     assert.ok(a.status === "answered");
@@ -260,6 +263,19 @@ test("counts per group follow the group, not its place, and a repeated group cha
   const stocked = await site.answer(ask({ availableNow: true }));
   assert.ok(stocked.status === "answered" && stocked.specimens === stocked.availableSpecimens);
   assert.equal(charges.at(-1)![0]!.epsilon, 1);
+  // A use everyone here allows is no reason for a second look at the same count.
+  assert.deepEqual(await site.answer(ask({}, { intendedUse: ["academic-research", "genetic-research"] })), await site.answer(ask({})));
+  assert.equal(charges.at(-1)![0]!.question, charges.at(-2)![0]!.question);
+  // Unless the terms then leave out a type it asks for. A type it doesn't ask for makes no difference.
+  const price = { priceUsd: 1, per: "specimen", turnaroundDays: 1 } as const;
+  const priced = await Site.open(db, { ...pack, alwaysPermitted: ["genetic-research"], terms: [
+    { ...price, specimenTypes: [plasma], permittedUses: ["academic-research", "genetic-research"] }, { ...price, specimenTypes: [serum], permittedUses: ["academic-research"] },
+  ] }, { noise: keyedNoise("s"), ledger: { spend: async (c) => { charges.push(c); return true; } } });
+  const keys = async (...types: Code[]) => {
+    for (const intendedUse of [["academic-research"], ["academic-research", "genetic-research"]] as Use[][]) await priced.answer(ask({ types }, { intendedUse }));
+    return new Set(charges.slice(-2).map((c) => c[0]!.question)).size;
+  };
+  assert.deepEqual([await keys(plasma), await keys(plasma, serum)], [1, 2]);
 });
 
 test("one patient adds only so many specimens", async () => {
@@ -306,6 +322,8 @@ test("one patient moves a breakdown by at most the number of groups the noise co
 
 test("a breakdown never changes the main counts, and is charged on its own", async () => {
   const { db } = await openSite([]);
+  // Noise follows the build, so a random one would fail now and then.
+  await db.run("UPDATE cdm_source SET build_id = '00000000-0000-0000-0000-000000000001'");
   await db.run(`
     INSERT INTO person SELECT i, 8532 FROM range(100, 200) r(i);
     INSERT INTO specimen SELECT i, i, concept_for('SNOMED', '119361006'), DATE '2020-01-01', NULL FROM range(100, 200) r(i);

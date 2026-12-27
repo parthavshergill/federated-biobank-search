@@ -74,9 +74,10 @@ INSERT INTO specimen_analysis
   JOIN (VALUES ('WGS 30x', 'whole-genome-sequencing'), ('SNP Array', 'genotyping-array'), ('RNA-Seq', 'rna-sequencing'), ('Olink', 'proteomics')) t(assay, analysis) USING (assay)
   JOIN linked USING (label);
 
--- Consent is per participant. What a form didn't ask isn't permitted.
+-- Consent is per participant. What a form didn't ask isn't permitted. A status we don't know
+-- gives no basis, which stops the build.
 INSERT INTO specimen_consent
-  SELECT specimen_id, 'biobank consent form ' || consent_form, DATE '2026-12-01' FROM linked;
+  SELECT specimen_id, CASE WHEN consent IN ('Active', 'Withdrawn') THEN 'biobank consent form ' || consent_form END, DATE '2026-12-01' FROM linked;
 INSERT INTO specimen_permitted_use
   SELECT specimen_id, 'academic-research' FROM linked WHERE consent = 'Active'
   UNION ALL SELECT specimen_id, 'commercial-research' FROM linked WHERE consent = 'Active' AND allows_industry = 'Yes'

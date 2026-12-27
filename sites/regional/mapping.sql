@@ -82,9 +82,10 @@ INSERT INTO specimen_inventory (specimen_id, is_available)
   SELECT specimen_id, disposition = 'IN FREEZER' FROM items;
 
 -- Leftover clinical samples: used unless the patient opted out, of everything or of use by
--- companies. The notice says nothing about training AI, so that is not permitted.
+-- companies. The notice says nothing about training AI, so that is not permitted. An answer we
+-- don't know gives no basis, which stops the build.
 INSERT INTO specimen_consent
-  SELECT specimen_id, 'opt-out notice', DATE '2026-12-01' FROM items;
+  SELECT specimen_id, CASE WHEN opted_out IN ('Y', 'N') AND no_industry IN ('Y', 'N') THEN 'opt-out notice' END, DATE '2026-12-01' FROM items;
 INSERT INTO specimen_permitted_use
   SELECT specimen_id, permitted_use FROM items, (VALUES ('academic-research'), ('commercial-research'), ('genetic-research')) u(permitted_use)
   WHERE opted_out = 'N' AND NOT (no_industry = 'Y' AND permitted_use = 'commercial-research');

@@ -2,6 +2,7 @@ import { readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
 import { Analysis, Use } from "@fbs/contracts";
+import { loadPack } from "./pack.ts";
 
 const schemaDir = join(import.meta.dirname, "../schema");
 
@@ -59,6 +60,10 @@ const identifiedChecks: Record<string, string> = {
     SELECT count(*) FROM specimen_inventory i
     JOIN specimen_permitted_use p ON p.specimen_id = i.parent_specimen_id
     ANTI JOIN specimen_permitted_use c ON c.specimen_id = i.specimen_id AND c.permitted_use = p.permitted_use`,
+  "aliquots allow no more than their parent": `
+    SELECT count(*) FROM specimen_inventory i JOIN specimen_permitted_use c USING (specimen_id)
+    ANTI JOIN specimen_permitted_use p ON p.specimen_id = i.parent_specimen_id AND p.permitted_use = c.permitted_use
+    WHERE i.parent_specimen_id IS NOT NULL`,
 };
 
 /** What must hold once the rest is left out. */
@@ -112,6 +117,7 @@ export interface BuildSummary {
  * running site worker picks up the new store by itself.
  */
 export async function buildStore({ packDir, nativeDir, storePath, linkPath }: BuildPaths): Promise<BuildSummary> {
+  const { alwaysPermitted } = await loadPack(packDir);
   const draft = `${storePath}.draft`;
   await rm(draft, { force: true });
   const quoted = (path: string) => `'${path.replaceAll("'", "''")}'`;
@@ -134,7 +140,8 @@ export async function buildStore({ packDir, nativeDir, storePath, linkPath }: Bu
     await db.run("USE memory");
     await runFile(db, "deidentify.sql");
     await db.run("USE store");
-    await checkStore(db, storeChecks);
+    await checkStore(db, { ...storeChecks, ...Object.fromEntries(alwaysPermitted.map((use) => [`${use} is always permitted`,
+      `SELECT count(*) FROM specimen ANTI JOIN (FROM specimen_permitted_use WHERE permitted_use = '${use}') USING (specimen_id)`])) });
     summary = (await db.runAndReadAll(`
       SELECT (SELECT source_release_date::VARCHAR FROM cdm_source) AS "dataAsOf",
              (SELECT count(*)::INT FROM specimen) AS specimens,
