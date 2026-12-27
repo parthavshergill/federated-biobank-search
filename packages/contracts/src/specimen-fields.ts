@@ -18,11 +18,18 @@ const Year = z.int().min(1980).max(2040);
 export const Analysis = z.enum(["whole-genome-sequencing", "whole-exome-sequencing", "genotyping-array", "targeted-sequencing", "dna-methylation", "rna-sequencing", "single-cell-rna-sequencing", "proteomics", "metabolomics"]);
 export type Analysis = z.infer<typeof Analysis>;
 
+/** The tube or additive that blood was drawn into. Serum is from one that lets it clot. */
+export const TubeType = z.enum(["edta", "heparin", "citrate", "acid-citrate-dextrose", "clot-activator", "serum-separator", "cfdna-stabilizer", "rna-stabilizer", "no-additive"]);
+/** How a specimen is kept. */
+export const Preservation = z.enum(["frozen", "formalin-fixed", "alcohol-fixed", "dried", "fresh"]);
+/** What a piece of tissue is, as a pathologist or the operating room recorded it. */
+export const TissueStatus = z.enum(["tumor", "normal-adjacent", "affected", "normal"]);
+
 /**
- * How a value is compared with what is on record. "codes" means any of them or a narrower one, and
- * "all-of" that every one is there.
+ * How a value is compared with what is on record. "codes" means any of them or a narrower one, "any-of" that
+ * it is one of them, and "all-of" that every one is there.
  */
-type Kind = "codes" | "range" | "at-least" | "at-most" | "all-of";
+type Kind = "codes" | "any-of" | "range" | "at-least" | "at-most" | "all-of";
 interface Field {
   kind: Kind;
   /** What a hospital has to record before it can check this. */
@@ -44,9 +51,16 @@ export const SPECIMEN_FIELDS = {
   minVolumeMl: { kind: "at-least", needs: "volume", schema: oneOf(0.1, 0.25, 0.5, 1, 2, 5, 10).describe("Left in this one tube.") },
   maxFreezeThawCycles: { kind: "at-most", needs: "freeze-thaw-cycles", schema: oneOf(0, 1, 2, 3, 4, 5) },
   maxHoursToProcessing: { kind: "at-most", needs: "hours-to-processing", schema: oneOf(1, 2, 4, 8, 24, 48, 72).describe("From collection to processing.") },
+  tubeTypes: { kind: "any-of", needs: "tube-type", schema: z.array(TubeType).min(1).max(TubeType.options.length).describe("Any of these. The tube blood was drawn into. cfdna-stabilizer is a tube such as Streck, for cell-free DNA.") },
+  preservations: { kind: "any-of", needs: "preservation", schema: z.array(Preservation).min(1).max(Preservation.options.length).describe("Any of these. formalin-fixed includes paraffin blocks.") },
+  tissueStatuses: { kind: "any-of", needs: "tissue-status", schema: z.array(TissueStatus).min(1).max(TissueStatus.options.length).describe("Any of these, for tissue. normal-adjacent is healthy tissue from beside a tumor, and affected is tissue from another disease, such as an inflamed colon.") },
   analyses: { kind: "all-of", needs: "analyses", schema: z.array(Analysis).min(1).max(5).describe("All of these were already done on the specimen.") },
 } as const satisfies Record<string, Field>;
 export type SpecimenField = keyof typeof SPECIMEN_FIELDS;
+
+/** Fields that take values from a fixed list, with that list. */
+export const LISTED_VALUES = { tubeTypes: TubeType.options, preservations: Preservation.options, tissueStatuses: TissueStatus.options } satisfies { [F in ListedField]: readonly string[] };
+export type ListedField = { [F in SpecimenField]: (typeof SPECIMEN_FIELDS)[F]["kind"] extends "any-of" ? F : never }[SpecimenField];
 
 type OptionalFields = { [F in SpecimenField]: z.ZodOptional<(typeof SPECIMEN_FIELDS)[F]["schema"]> };
 /** The same as parts of a zod object, each of which can be left out. */

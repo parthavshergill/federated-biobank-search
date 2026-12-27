@@ -40,9 +40,13 @@ CREATE TEMP TABLE vials AS
 INSERT INTO specimen (specimen_id, person_id, specimen_concept_id, specimen_date, specimen_source_id)
   SELECT specimen_id, person_id, concept_for('SNOMED', code), day(drawn), vial_no
   FROM vials JOIN (VALUES ('WB', '258580003'), ('PL', '119361006'), ('SE', '119364003'), ('BC', '258587000'), ('UR', '122575003'), ('ST', '119339001'),
-                          ('CSF', '258450006'), ('UNLABELLED', '123038009')) t(contents, code) USING (contents);
-INSERT INTO specimen_inventory (specimen_id, parent_specimen_id, is_available, volume_ml, freeze_thaw_cycles)
-  SELECT v.specimen_id, mother.specimen_id, v.in_stock = '1', v.ml::DOUBLE, v.thaws::INTEGER FROM vials v LEFT JOIN vials mother ON mother.vial_no = v.split_from;
+                          ('CSF', '258450006'), ('TIS', '119376003'), ('UNLABELLED', '123038009')) t(contents, code) USING (contents);
+INSERT INTO specimen_inventory (specimen_id, parent_specimen_id, is_available, volume_ml, freeze_thaw_cycles, tube_type, preservation, tissue_status)
+  SELECT v.specimen_id, mother.specimen_id, v.in_stock = '1', v.ml::DOUBLE, v.thaws::INTEGER,
+         CASE cap WHEN 'LAV' THEN 'edta' WHEN 'GRN' THEN 'heparin' WHEN 'BLU' THEN 'citrate' WHEN 'RED' THEN 'clot-activator' END,
+         CASE stored WHEN 'MINUS 80' THEN 'frozen' WHEN 'LN2' THEN 'frozen' WHEN 'BLOCK' THEN 'formalin-fixed' WHEN 'CARD' THEN 'dried' END,
+         CASE piece WHEN 'T' THEN 'tumor' WHEN 'NL ADJ' THEN 'normal-adjacent' WHEN 'DZ' THEN 'affected' END
+  FROM vials v JOIN native_csv('label') USING (vial_no) LEFT JOIN vials mother ON mother.vial_no = v.split_from;
 -- An answer with letters we don't know gives no basis, which stops the build.
 CREATE TEMP TABLE form AS SELECT enterprise_id, arg_max(answer, signed::BIGINT) AS answer FROM native_csv('permission') GROUP BY 1;
 INSERT INTO specimen_consent (specimen_id, basis, checked_on)

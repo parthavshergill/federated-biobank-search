@@ -36,7 +36,7 @@ before(async () => {
     CREATE TABLE who AS SELECT ien, enterprise_id AS person, sex, dob, allows FROM veteran
       JOIN (SELECT enterprise_id, arg_max(answer, signed) AS allows FROM permission GROUP BY 1 HAVING allows != 'NONE') USING (enterprise_id);
     CREATE TABLE fact AS SELECT person, local_code, result, on_date FROM clinical JOIN who USING (ien);
-    CREATE TABLE tube AS SELECT person, sex, dob, allows, vial.* FROM vial JOIN who USING (ien)`);
+    CREATE TABLE tube AS SELECT person, sex, dob, allows, vial.*, cap, stored, piece FROM vial JOIN label USING (vial_no) JOIN who USING (ien)`);
   await buildStore({ packDir, nativeDir, storePath, linkPath: join(dir, "link.duckdb") });
   pack = await loadPack(packDir);
   // No noise, so only rounding separates an answer from the truth.
@@ -215,6 +215,26 @@ test("events can be alternatives, and placed around each other", async () => {
   assert.deepEqual(await counts(ask({ has: [around()] })), await truth(`contents = 'PL' AND ${near("min(on_date)")}`));
   assert.deepEqual(await counts(ask({ has: [around("last")] })), await truth(`contents = 'PL' AND ${near("max(on_date)")}`));
   assert.deepEqual(await counts(ask({ lacks: [around()] })), await truth(`contents = 'PL' AND NOT ${near("min(on_date)")}`));
+});
+
+test("tube type, preservation and tissue status come from the hospital's own labels", async () => {
+  const tissue = snomed("119376003"), one = (group: SpecimenGroup) => counts(ask({}, group));
+  assert.deepEqual(await one({ types: [plasma], tubeTypes: ["heparin"] }), await truth("contents = 'PL' AND cap = 'GRN'"));
+  assert.deepEqual(await one({ types: [plasma], tubeTypes: ["edta", "citrate", "no-additive"] }), await truth("contents = 'PL' AND cap IN ('LAV', 'BLU')"));
+  assert.deepEqual(await one({ types: [wholeBlood], preservations: ["dried"] }), await truth("contents = 'WB' AND stored = 'CARD'"));
+  assert.deepEqual(await one({ types: [tissue], preservations: ["frozen"], tissueStatuses: ["tumor"] }), await truth("contents = 'TIS' AND stored = 'LN2' AND piece = 'T'"));
+  // A value nobody wrote down isn't any of the values, not even with all of them asked for.
+  const labelled = await one({ types: [tissue], tissueStatuses: ["tumor", "normal-adjacent", "affected", "normal"] });
+  assert.deepEqual(labelled, await truth("contents = 'TIS' AND piece IS NOT NULL"));
+  assert.ok(labelled[0]! < (await one({ types: [tissue] }))[0]!);
+  const pair = ask({}, { types: [tissue], tissueStatuses: ["tumor"] }, { types: [tissue], tissueStatuses: ["normal-adjacent"] });
+  const gave = (piece: string) => `person IN (SELECT person FROM tube WHERE in_stock = 1 AND piece = '${piece}')`;
+  assert.deepEqual(await counts(pair), await truth(`contents = 'TIS' AND ${gave("T")} AND ${gave("NL ADJ")}`, "U", 2));
+  assert.equal((await site.answer(ask({}, { types: [plasma], tissueStatuses: ["tumor"] }))).status, "too-few");
+});
+
+test("a stage of a disease the hospital records without one is an upper limit", async () => {
+  assert.deepEqual(await limit(ask({ has: [dx("433144002")] }), ["has[0].codes"]), await truth(`contents = 'PL' AND ${has("CKD")}`));
 });
 
 test("it stays out of every deployment", async () => {

@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { BREAKDOWN_NEEDS, breakdownGroups, tubesFor, tubesPerPatient, type Code, type Query, type SiteAnswer, type SiteManifest, type SpecimenGroup, type TimedEvent, type Timing } from "@fbs/contracts";
+import { BREAKDOWN_NEEDS, breakdownGroups, tubesFor, tubesPerPatient, type Code, type ListedField, type Query, type SiteAnswer, type SiteManifest, type SpecimenGroup, type TimedEvent, type Timing } from "@fbs/contracts";
 import { TemporaryError, type Answerer } from "./agent.ts";
 import { CODE_CHECK_SQL, coverage } from "./coverage.ts";
 import { release, releaseBreakdown } from "./gate.ts";
@@ -68,20 +68,74 @@ function anyOf(events: TimedEvent[]): TimedEvent[] {
   return [...merged.values()];
 }
 
-/** The years a hospital's store can hold, from what it publishes and never from its patients. */
-export interface Years { first?: number | undefined; last: number }
+/** What a hospital's store can hold at all, from the vocabulary and what the hospital publishes or declares, and never from its patients. */
+export interface Extent {
+  firstYear?: number | undefined;
+  lastYear: number;
+  /** Every specimen type and body site, with itself and all narrower ones, of those that the hospital collects if it says which. */
+  narrower: ReadonlyMap<string, ReadonlySet<string>>;
+  recordsValues: SitePack["recordsValues"];
+  collectsOnly: SitePack["collectsOnly"];
+  /** Left out for the intended use. */
+  notOffered: Code[];
+}
+const keyOf = ({ system, code }: Code) => `${system} ${code}`;
+const codeOf = (key: string): Code => { const [system, code] = key.split(" "); return { system, code } as Code; };
 
 /** Without a limit on the collection year that every specimen meets. */
-function plainYears({ collectionYear, ...group }: SpecimenGroup, { first, last }: Years): SpecimenGroup {
-  if (!collectionYear) return group;
-  const { from, under } = collectionYear;
-  const kept = { ...(from !== undefined && (first === undefined || from > first) && { from }), ...(under !== undefined && under <= last && { under }) };
-  return { ...group, ...(Object.keys(kept).length > 0 && { collectionYear: kept }) };
+function plainYears({ collectionYear, ...group }: SpecimenGroup, { firstYear, lastYear }: Extent): SpecimenGroup {
+  const { from, under } = collectionYear ?? {};
+  const years = { ...(from !== undefined && (firstYear === undefined || from > firstYear) && { from }), ...(under !== undefined && under <= lastYear && { under }) };
+  return { ...group, ...(Object.keys(years).length > 0 && { collectionYear: years }) };
+}
+
+/** Nobody has a specimen like this, whatever else is asked of it. */
+const NOBODY: SpecimenGroup = { types: [{ system: "SNOMED", code: "none" }] };
+const widest = (codes: string[], narrower: Extent["narrower"]) => codes.filter((code) => !codes.some((other) => other !== code && narrower.get(other)?.has(code)));
+
+/** The widest body sites that the hospital can have on record. Without a list from the hospital they stay as they are. */
+function plainSites(group: SpecimenGroup, { narrower, collectsOnly }: Extent): SpecimenGroup {
+  if (!group.bodySites || !collectsOnly.bodySites) return group;
+  const fit = [...new Set(group.bodySites.flatMap((site) => [...(narrower.get(keyOf(site)) ?? [])]))];
+  return fit.length > 0 ? { ...group, bodySites: widest(fit, narrower).map(codeOf) } : NOBODY;
+}
+
+/**
+ * The widest specimen types that can fit, without values that none of them can have, and without a property for which each of them
+ * always has one of the values asked for.
+ */
+function plainTypes(group: SpecimenGroup, { narrower, recordsValues, collectsOnly, notOffered }: Extent): SpecimenGroup {
+  if (group === NOBODY) return group;
+  const under = (type: string) => narrower.get(type) ?? new Set(collectsOnly.specimenTypes ? [] : [type]);
+  const asked = (Object.keys(recordsValues) as ListedField[]).filter((field) => group[field] && recordsValues[field]);
+  const recorded = (field: ListedField, type: string) =>
+    recordsValues[field]!.find(({ specimenTypes }) => !specimenTypes || specimenTypes.some((t) => under(keyOf(t)).has(type)));
+  /** Of the values asked for, those that a specimen of this type can have. */
+  const possible = (field: ListedField, type: string): string[] => {
+    const entry = recorded(field, type), values: string[] = group[field]!;
+    return entry ? values.filter((value) => (entry.values as string[]).includes(value)) : values;
+  };
+  const out = new Set(notOffered.map(keyOf));
+  const fit = [...new Set(group.types.flatMap((t) => [...under(keyOf(t))]))].filter((type) => !out.has(type) && asked.every((field) => possible(field, type).length > 0));
+  if (fit.length === 0) return NOBODY;
+  const types = widest(fit, narrower);
+  const all = [...new Set(types.flatMap((type) => [...under(type)]))].filter((type) => !out.has(type));
+  /** Every specimen of this type fits. */
+  const given = (field: ListedField, type: string) => { const entry = recorded(field, type); return entry?.always && entry.values.length === possible(field, type).length; };
+  const plain: SpecimenGroup = { ...group, types: types.map(codeOf), ...Object.fromEntries(asked.map((field) => [field, [...new Set(fit.flatMap((type) => possible(field, type)))]])) };
+  // A property can go if what it would leave out is left out by another one that stays.
+  for (const field of asked) {
+    const others = asked.filter((other) => other !== field && plain[other]);
+    if (all.every((type) => given(field, type) || others.some((other) => possible(other, type).length === 0))) delete plain[field];
+  }
+  return plain;
 }
 
 /** The whole question in the one way that stands for all equal ones, as far as its form shows that they are equal. */
-export function plainQuery({ has = [], hasAnyOf = [], lacks, sameDay, ...query }: Query, years: Years): Query {
-  const specimenGroups = plainGroups(query.specimenGroups.map((group) => plainYears(plainTiming(group), years)));
+export function plainQuery({ has = [], hasAnyOf = [], lacks, sameDay, ...query }: Query, extent: Extent): Query {
+  const fitting = query.specimenGroups.map((group) => plainTypes(plainSites(plainYears(plainTiming(group), extent), extent), extent));
+  if (fitting.includes(NOBODY)) return { version: query.version, intendedUse: query.intendedUse, specimenGroups: [NOBODY] };
+  const specimenGroups = plainGroups(fitting);
   const either = hasAnyOf.map(anyOf);
   const must = [...new Map([...has.map(plainTiming), ...either.flatMap((events) => (events.length === 1 ? events : []))].map((e) => [canonical(e), e])).values()];
   // Whatever is placed around an event shows that the patient has it.
@@ -103,19 +157,28 @@ export class Site implements Answerer {
   readonly #privacy: Privacy;
   readonly #dataAsOf: string;
   readonly #buildId: string;
+  readonly #narrower: Extent["narrower"];
 
-  private constructor(db: DuckDBConnection, pack: SitePack, privacy: Privacy, dataAsOf: string, buildId: string) {
+  private constructor(db: DuckDBConnection, pack: SitePack, privacy: Privacy, dataAsOf: string, buildId: string, narrower: Extent["narrower"]) {
     this.#db = db;
     this.#pack = pack;
     this.#privacy = privacy;
     this.#dataAsOf = dataAsOf;
     this.#buildId = buildId;
+    this.#narrower = narrower;
   }
 
   static async open(db: DuckDBConnection, pack: SitePack, privacy: Privacy): Promise<Site> {
     const rows = await db.runAndReadAll("SELECT source_release_date::VARCHAR, build_id::VARCHAR FROM cdm_source");
     const [dataAsOf, buildId] = rows.getRows()[0] as [string, string];
-    return new Site(db, pack, privacy, dataAsOf, buildId);
+    const { specimenTypes, bodySites = [] } = pack.collectsOnly;
+    const kinds = (await db.runAndReadAll(`
+      SELECT w.vocabulary_id || ' ' || w.concept_code, list(n.vocabulary_id || ' ' || n.concept_code) FROM concept n
+      JOIN concept_ancestor a ON a.descendant_concept_id = n.concept_id JOIN concept w ON w.concept_id = a.ancestor_concept_id AND w.domain_id = n.domain_id
+      WHERE (n.domain_id = 'Specimen' AND ($1 = '' OR list_contains(string_split($1, ','), n.vocabulary_id || ' ' || n.concept_code)))
+        OR (n.domain_id = 'Spec Anatomic Site' AND list_contains(string_split($2, ','), n.vocabulary_id || ' ' || n.concept_code))
+      GROUP BY 1`, [(specimenTypes ?? []).map(keyOf).join(","), bodySites.map(keyOf).join(",")])).getRowsJS() as [string, string[]][];
+    return new Site(db, pack, privacy, dataAsOf, buildId, new Map(kinds.map(([type, narrower]) => [type, new Set(narrower)])));
   }
 
   /** Opens the store read-only and shut off from the network and other files. */
@@ -151,9 +214,9 @@ export class Site implements Answerer {
   }
 
   /** Dates are shifted back by up to a year. */
-  get #years(): Years {
-    const since = this.#pack.collectingSince;
-    return { first: since && since - 1, last: Number(this.#dataAsOf.slice(0, 4)) };
+  #extent(notOffered: Code[]): Extent {
+    const { collectingSince: since, recordsValues, collectsOnly } = this.#pack;
+    return { firstYear: since && since - 1, lastYear: Number(this.#dataAsOf.slice(0, 4)), narrower: this.#narrower, recordsValues, collectsOnly, notOffered };
   }
 
   get manifest(): SiteManifest {
@@ -183,15 +246,16 @@ export class Site implements Answerer {
     return { status: "indeterminate", undetermined, upTo };
   }
 
-  async #count(query: Query, notOffered: Code[], step?: Step): Promise<SiteAnswer> {
+  async #count(query: Query, leftOut: Code[], step?: Step): Promise<SiteAnswer> {
     const trace = step ?? untraced;
     const rules = this.#pack.release;
     const { epsilon, minCount } = rules;
     // The counts are the same, noise included, whichever breakdown comes with them. Otherwise
     // asking once per breakdown would give several noisy versions of one count.
     const { breakdown: by, ...rest } = query;
-    const counted = { ...plainQuery(rest, this.#years), intendedUse: query.intendedUse.filter((use) => !this.#pack.alwaysPermitted.includes(use)) };
-    // Terms can leave out other types for another use, and that is another question.
+    const counted = { ...plainQuery(rest, this.#extent(leftOut)), intendedUse: query.intendedUse.filter((use) => !this.#pack.alwaysPermitted.includes(use)) };
+    // Terms can leave out narrower types for another use, and that is another question.
+    const notOffered = leftOut.filter((type) => counted.specimenGroups.some(({ types }) => types.some((t) => this.#narrower.get(keyOf(t))?.has(keyOf(type)))));
     const store = notOffered.length > 0 ? `${this.#buildId} without ${canonical(notOffered)}` : this.#buildId;
     const question = `${store} ${normalize(counted)}`;
     const split = `${question} by ${by}`;

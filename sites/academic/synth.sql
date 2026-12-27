@@ -25,6 +25,12 @@ CREATE TABLE warehouse_lab AS
   SELECT 500000 + i, test_name, CASE WHEN rnd(i, marker) < positive THEN 'Positive' ELSE 'Negative' END, (dx_date + days(7))::DATE
   FROM p, (VALUES ('ER IHC', 'er', 0.78), ('PR IHC', 'pr', 0.65), ('HER2 IHC', 'her2', 0.15)) m(test_name, marker, positive) WHERE diagnosis = 'breast-cancer';
 
+-- Tumor boards write the stage as a group, such as IIA, and skip one patient in five.
+CREATE TABLE warehouse_staging AS
+  SELECT 500000 + i AS person_id, ['I', 'II', 'III', 'IV'][stage] || CASE WHEN stage < 4 THEN ['', 'A', 'B'][1 + floor(rnd(i, 'substage') * 3)::INT] ELSE '' END AS stage_group,
+         on_date AS staged_on
+  FROM tumor_stage WHERE rnd(i, 'tumor board') < 0.8;
+
 -- Specimen system: MRNs are padded text, and 1% were mistyped.
 -- Each new consent form asked more, and 3 in 10 earlier participants signed the latest one since.
 CREATE TABLE signed AS
@@ -48,12 +54,14 @@ CREATE TABLE draw AS
   UNION ALL
   SELECT i, d, (dx_date + days(d * 91 - 150 + rnd(i, 'draw' || d) * 20))::DATE AS on_date
   FROM p, range(1, 9) t(d) WHERE rnd(i, 'quarterly') < 0.08 AND on_date < today();
+-- Since 2019 many cancer studies draw into tubes that keep cell-free DNA. A few other people's blood goes into heparin.
+CREATE MACRO plasma(i, d, is_cancer, drawn) AS CASE WHEN is_cancer AND drawn >= DATE '2019-01-01' AND rnd(i, 'streck' || d) < 0.35 THEN 'Plasma (Streck)' WHEN rnd(i, 'heparin') < 0.06 THEN 'Plasma (Heparin)' ELSE 'Plasma (EDTA)' END;
 CREATE TABLE tube AS
   SELECT i, d, 0 AS a, NULL AS parent_label, 'Whole Blood' AS specimen_class, NULL AS organ, drawn, 10000 AS volume_ul FROM draw
   UNION ALL
-  SELECT i, d, a, 'BB' || i || '-' || d, CASE WHEN a <= 3 THEN 'Plasma (EDTA)' ELSE 'Serum' END, NULL, drawn,
+  SELECT i, d, a, 'BB' || i || '-' || d, CASE WHEN a <= 3 THEN plasma(i, d, is_cancer, drawn) ELSE 'Serum' END, NULL, drawn,
          200 + (rnd(i, 'vol' || d || '-' || a) * 16)::INT * 50
-  FROM draw, range(1, 7) t(a)
+  FROM draw JOIN (SELECT i, is_cancer FROM p) USING (i), range(1, 7) t(a)
   UNION ALL -- some blood is kept whole, or only as cells
   SELECT i, d, a, NULL, class, NULL, drawn, 500 + (rnd(i, 'vol' || d || '-' || a) * 7)::INT * 500
   FROM draw, (VALUES (20, 'Whole Blood', 0.15), (21, 'Buffy Coat', 0.2)) t(a, class, share) WHERE rnd(i, 'kept' || d || '-' || a) < share
@@ -64,16 +72,22 @@ CREATE TABLE tube AS
          NULL, m.class, organ, (dx_date + days(rnd(i, 'extra') * 60))::DATE, CASE WHEN material != 'tissue' THEN 500 + (rnd(i, 'xvol') * 30)::INT * 50 END
   FROM p JOIN disease_material USING (diagnosis)
   JOIN (VALUES ('tissue', 'FFPE Block'), ('stool', 'Stool'), ('urine', 'Urine'), ('csf', 'CSF'), ('synovial fluid', 'Synovial Fluid'), ('swab', 'NP Swab'), ('marrow', 'Bone Marrow'), ('saliva', 'Saliva')) m(material, class) USING (material)
-  WHERE rnd(i, 'collects' || material) < CASE WHEN diagnosis = 'healthy-donor' THEN 0.2 ELSE 0.5 END AND dx_date < DATE '2026-09-01';
+  WHERE rnd(i, 'collects' || material) < CASE WHEN diagnosis = 'healthy-donor' THEN 0.2 ELSE 0.5 END AND dx_date < DATE '2026-09-01'
+  UNION ALL -- some operations also give frozen tissue, or healthy tissue from beside the tumor
+  SELECT i, 1, extra.a, NULL, class, organ, (dx_date + days(rnd(i, 'extra') * 60))::DATE, NULL
+  FROM p JOIN disease_material USING (diagnosis), (VALUES (30, 'Frozen Tissue', 0.3), (31, 'FFPE Block', 0.35), (32, 'Frozen Tissue', 0.12)) extra(a, class, share)
+  WHERE material = 'tissue' AND rnd(i, 'collectstissue') < 0.5 AND (extra.a = 30 OR is_cancer) AND rnd(i, 'also' || extra.a) < share AND dx_date < DATE '2026-09-01';
 CREATE TABLE lims_specimen AS
   SELECT 'BB' || i || '-' || d || CASE WHEN a > 0 THEN '-' || a ELSE '' END AS label, 'BB' || i AS participant, parent_label,
          specimen_class, organ, drawn AS collected_on,
+         -- Filled in by pathology, for 19 pieces of tissue in 20.
+         CASE WHEN organ IS NULL OR rnd(i, 'pathology' || a) < 0.05 THEN NULL WHEN a IN (31, 32) THEN 'Adjacent normal' WHEN is_cancer THEN 'Tumor' ELSE 'Lesional' END AS pathology,
          -- Older tubes were not always measured.
          CASE WHEN drawn >= DATE '2016-01-01' OR rnd(i, 'measured' || d) < 0.6 THEN volume_ul END AS volume_ul,
          CASE WHEN volume_ul IS NOT NULL THEN floor(rnd(i, 'thaw' || d || '-' || a) ** 2 * 4)::INT END AS thaw_count,
          CASE WHEN a = 0 THEN 'Processed' WHEN rnd(i, 'status' || d || '-' || a) < 0.75 THEN 'Stored'
               WHEN rnd(i, 'status' || d || '-' || a) < 0.9 THEN 'Distributed' ELSE 'Depleted' END AS storage_status
-  FROM tube;
+  FROM tube JOIN (SELECT i, is_cancer FROM p) USING (i);
 CREATE TABLE lims_assay AS
   SELECT label, assay FROM lims_specimen
   JOIN (VALUES ('DNA', 'WGS 30x', 0.4), ('DNA', 'SNP Array', 0.5), ('DNA', 'EPIC Array', 0.1), ('FFPE Block', 'RNA-Seq', 0.3), ('FFPE Block', 'Tumor Panel', 0.2),
@@ -81,5 +95,5 @@ CREATE TABLE lims_assay AS
   USING (specimen_class) WHERE rnd(label, assay) < share;
 
 CREATE TABLE exports AS SELECT t AS table_name, t || '.parquet' AS file_name FROM (VALUES
-  ('warehouse_person'), ('warehouse_condition'), ('warehouse_medication'), ('warehouse_procedure'), ('warehouse_lab'),
+  ('warehouse_person'), ('warehouse_condition'), ('warehouse_medication'), ('warehouse_procedure'), ('warehouse_lab'), ('warehouse_staging'),
   ('lims_participant'), ('lims_specimen'), ('lims_assay')) e(t);

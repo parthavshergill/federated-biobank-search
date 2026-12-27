@@ -38,6 +38,11 @@ INSERT INTO measurement
   SELECT -min(id), person_id, concept_id, min(start_date), NULL, NULL
   FROM coded WHERE domain_id = 'Measurement' GROUP BY person_id, concept_id;
 
+-- Stage groups can have a letter, such as IIA.
+INSERT INTO measurement
+  SELECT -1000000000 - row_number() OVER (ORDER BY person_id), person_id, concept_for('SNOMED', code), staged_on, NULL, NULL
+  FROM native('warehouse_staging') JOIN (VALUES ('I', '13104003'), ('II', '60333009'), ('III', '50283003'), ('IV', '2640006')) t(stage, code) ON stage = rtrim(stage_group, 'ABC');
+
 -- The specimen system pads MRNs ("MRN-00000042"). Participants whose MRN has no
 -- match in the warehouse are left out: we can't say what disease they had.
 CREATE TEMP TABLE participants AS
@@ -56,7 +61,7 @@ INSERT INTO observation
 INSERT INTO specimen (specimen_id, person_id, specimen_concept_id, specimen_date, anatomic_site_concept_id, specimen_source_id)
   SELECT specimen_id, person_id, concept_for('SNOMED', t.code), collected_on, concept_for('SNOMED', o.code), label
   FROM linked
-  LEFT JOIN (VALUES ('Whole Blood', '258580003'), ('Plasma (EDTA)', '119361006'), ('Serum', '119364003'), ('DNA', '258566005'), ('FFPE Block', '441652008'),
+  LEFT JOIN (VALUES ('Whole Blood', '258580003'), ('Plasma (EDTA)', '119361006'), ('Plasma (Streck)', '119361006'), ('Plasma (Heparin)', '119361006'), ('Serum', '119364003'), ('DNA', '258566005'), ('FFPE Block', '441652008'), ('Frozen Tissue', '119376003'),
                     ('Stool', '119339001'), ('Urine', '122575003'), ('CSF', '258450006'), ('Synovial Fluid', '119332005'), ('NP Swab', '258500001'),
                     ('Buffy Coat', '258587000'), ('RNA', '441673008'), ('Bone Marrow', '119359002'), ('Saliva', '119342007')) t(specimen_class, code)
     USING (specimen_class)
@@ -64,9 +69,13 @@ INSERT INTO specimen (specimen_id, person_id, specimen_concept_id, specimen_date
                     ('pancreas', '15776009'), ('ovary', '15497006'), ('skin', '39937001'), ('brain', '12738006'), ('liver', '10200004')) o(organ, code)
     USING (organ);
 
--- Time to processing is not recorded here.
-INSERT INTO specimen_inventory (specimen_id, parent_specimen_id, is_available, volume_ml, freeze_thaw_cycles)
-  SELECT l.specimen_id, parent.specimen_id, l.storage_status = 'Stored', l.volume_ul / 1000, l.thaw_count
+-- Time to processing is not recorded here. The tube is part of the name for plasma only.
+INSERT INTO specimen_inventory (specimen_id, parent_specimen_id, is_available, volume_ml, freeze_thaw_cycles, tube_type, preservation, tissue_status)
+  SELECT l.specimen_id, parent.specimen_id, l.storage_status = 'Stored', l.volume_ul / 1000, l.thaw_count,
+         CASE l.specimen_class WHEN 'Plasma (EDTA)' THEN 'edta' WHEN 'Plasma (Streck)' THEN 'cfdna-stabilizer' WHEN 'Plasma (Heparin)' THEN 'heparin' END,
+         CASE WHEN l.specimen_class = 'FFPE Block' THEN 'formalin-fixed' ELSE 'frozen' END,
+         CASE WHEN l.pathology IS NULL THEN NULL WHEN l.pathology = 'Tumor' THEN 'tumor' WHEN l.pathology = 'Adjacent normal' THEN 'normal-adjacent' WHEN l.pathology = 'Lesional' THEN 'affected'
+              ELSE error('unknown pathology label: ' || l.pathology) END
   FROM linked l LEFT JOIN linked parent ON parent.label = l.parent_label;
 
 INSERT INTO specimen_analysis

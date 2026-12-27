@@ -9,6 +9,7 @@ import type { SitePack } from "@fbs/site/pack";
 /** Days are whole numbers, and null means not recorded. */
 export interface Tube {
   type: string; bodySite: string | null; day: number; donorAge: number | null; ml: number | null; thaws: number | null; hours: number | null;
+  tubeType: string | null; preservation: string | null; tissueStatus: string | null;
   inStock: boolean; analyses: string[]; uses: string[];
 }
 export interface Entry { type: EventType; code: string; day: number; value: number | null; result: string | null }
@@ -43,7 +44,7 @@ export async function readStore(db: DuckDBConnection): Promise<Store> {
   }
   for (const { id, ...tube } of await rows<Tube & { id: string }>(`
     SELECT s.person_id::VARCHAR AS id, ${code("specimen_concept_id")} AS type, ${code("anatomic_site_concept_id")} AS "bodySite", specimen_date - DATE '1900-01-01' AS day,
-      donor_age AS "donorAge", volume_ml AS ml, freeze_thaw_cycles AS thaws, hours_to_processing AS hours, is_available AS "inStock",
+      donor_age AS "donorAge", volume_ml AS ml, freeze_thaw_cycles AS thaws, hours_to_processing AS hours, tube_type AS "tubeType", preservation, tissue_status AS "tissueStatus", is_available AS "inStock",
       ARRAY(SELECT analysis FROM specimen_analysis a WHERE a.specimen_id = s.specimen_id ORDER BY 1) AS analyses,
       ARRAY(SELECT permitted_use FROM specimen_permitted_use u WHERE u.specimen_id = s.specimen_id ORDER BY 1) AS uses
     FROM specimen s JOIN specimen_inventory USING (specimen_id) ORDER BY s.specimen_id`)) {
@@ -90,6 +91,7 @@ function placed(store: Store, person: Person, day: number, { when, event, occurr
 const onRecord = (store: Store, person: Person, { timing, ...event }: TimedEvent) =>
   person.entries.some((entry) => matches(store, entry, event) && (!timing || placed(store, person, entry.day, timing)));
 
+const oneOf = (wanted: readonly string[], recorded: string | null) => recorded !== null && wanted.includes(recorded);
 const yearOf = (day: number) => new Date(Date.UTC(1900, 0, 1 + day)).getUTCFullYear();
 const inRange = (n: number, { from = -Infinity, under = Infinity }: { from?: number | undefined; under?: number | undefined }) => n >= from && n < under;
 
@@ -111,6 +113,9 @@ export const FIELDS: { [K in keyof Required<SpecimenGroup>]: Field<Value<K>> } =
   minVolumeMl: { needs: "volume", tube: (t, least) => t.ml !== null && t.ml >= least },
   maxFreezeThawCycles: { needs: "freeze-thaw-cycles", tube: (t, most) => t.thaws !== null && t.thaws <= most },
   maxHoursToProcessing: { needs: "hours-to-processing", tube: (t, most) => t.hours !== null && t.hours <= most },
+  tubeTypes: { needs: "tube-type", tube: (t, any) => oneOf(any, t.tubeType) },
+  preservations: { needs: "preservation", tube: (t, any) => oneOf(any, t.preservation) },
+  tissueStatuses: { needs: "tissue-status", tube: (t, any) => oneOf(any, t.tissueStatus) },
   tubes: { needs: null }, // see places
   analyses: { needs: "analyses", tube: (t, wanted) => wanted.every((a) => t.analyses.includes(a)) },
   minTotalVolumeMl: { needs: "volume", together: (tubes, least) => Math.round(tubes.reduce((sum, t) => sum + (t.ml ?? 0), 0) * 1e6) / 1e6 >= least },

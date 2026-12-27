@@ -36,7 +36,11 @@ test("the vocabulary holds together", () => {
     assert.ok([...Object.values(DOMAINS), "Specimen", "Spec Anatomic Site"].includes(c.domain), `${c.name} is of no known kind`);
     for (const parent of c.parents ?? []) assert.ok(VOCABULARY.some((p) => p.system === c.system && p.code === parent && p.domain === c.domain), `${c.name} has an unlisted parent ${parent}`);
   }
-  // With one prefix inside another, a diagnosis would get two concepts.
-  const prefixes = VOCABULARY.flatMap((c) => c.icd10cm ?? []);
-  for (const [i, a] of prefixes.entries()) for (const [j, b] of prefixes.entries()) assert.ok(i === j || !a.startsWith(b), `${a} and ${b} overlap`);
+  // A diagnosis gets the concept of its longest prefix, so a prefix inside another has to be for something narrower.
+  const prefixes = VOCABULARY.flatMap((c) => (c.icd10cm ?? []).map((prefix) => ({ prefix, c })));
+  const within = (c: (typeof VOCABULARY)[number], wider: string): boolean => c.code === wider || (c.parents ?? []).some((p) => within(VOCABULARY.find((v) => v.system === c.system && v.code === p)!, wider));
+  for (const a of prefixes) for (const b of prefixes) {
+    assert.ok(a === b || a.prefix !== b.prefix, `${a.prefix} is listed twice`);
+    assert.ok(!a.prefix.startsWith(b.prefix) || within(a.c, b.c.code), `${a.prefix} overlaps ${b.prefix}, but ${a.c.name} is not under ${b.c.name}`);
+  }
 });

@@ -30,7 +30,7 @@ CREATE TABLE disease AS FROM (VALUES
   ('atrial-fibrillation',    '49436004',  'I48.91',  0.45, 50, 95, NULL),
   ('heart-attack',           '22298006',  'I21.4',   0.36, 40, 92, NULL),
   ('stroke',                 '230690007', 'I63.9',   0.49, 45, 95, NULL),
-  ('chronic-kidney-disease', '709044004', 'N18.30',  0.52, 35, 90, NULL),
+  ('chronic-kidney-disease', '709044004', 'N18.9',   0.52, 35, 90, NULL),
   ('fatty-liver',            '197321007', 'K76.0',   0.46, 25, 80, NULL),
   ('obesity',                '414916001', 'E66.9',   0.55, 12, 75, NULL),
   ('hypothyroidism',         '40930008',  'E03.9',   0.80, 20, 88, NULL),
@@ -149,13 +149,29 @@ CREATE TABLE has_disease AS
   UNION ALL
   SELECT i, other, (dx_date + days((rnd(i, 'also date ' || other) - 0.5) * 2900))::DATE AS on_date
   FROM p JOIN disease_also USING (diagnosis) WHERE rnd(i, 'also ' || other) < share AND on_date < today();
+-- How far a disease has gone, where doctors stage it. Three in ten have none on record. low and high: what the lab below then measures.
+CREATE TABLE disease_stage AS FROM (VALUES
+  ('chronic-kidney-disease', 1, 0.05, '431855005', 'N18.1',  90, 110), ('chronic-kidney-disease', 2, 0.20, '431856006', 'N18.2', 60, 89),
+  ('chronic-kidney-disease', 3, 0.70, '433144002', 'N18.30', 30, 59),  ('chronic-kidney-disease', 4, 0.90, '431857002', 'N18.4', 15, 29),
+  ('chronic-kidney-disease', 5, 1.00, '433146000', 'N18.5',   5, 14)
+) d(diagnosis, stage, upto, snomed, icd10cm, low, high);
+CREATE TABLE staged AS
+  SELECT i, diagnosis, s.stage, s.snomed, s.icd10cm, low, high, rnd(i, 'stage on record') < 0.7 AS on_record
+  FROM (SELECT DISTINCT i, diagnosis FROM has_disease) JOIN disease_stage s USING (diagnosis) WHERE rnd(i, 'stage') < upto
+  QUALIFY row_number() OVER (PARTITION BY i, diagnosis ORDER BY s.stage) = 1;
 CREATE TABLE condition AS
-  SELECT i, snomed, icd10cm, dx_date AS on_date FROM has_disease JOIN disease USING (diagnosis) WHERE snomed IS NOT NULL;
+  SELECT i, CASE WHEN on_record THEN s.snomed ELSE d.snomed END AS snomed, CASE WHEN on_record THEN s.icd10cm ELSE d.icd10cm END AS icd10cm, dx_date AS on_date
+  FROM has_disease JOIN disease d USING (diagnosis) LEFT JOIN staged s USING (i, diagnosis) WHERE d.snomed IS NOT NULL;
 
 -- First distant metastasis: some at diagnosis, most later.
 CREATE TABLE mets AS
   SELECT i, (dx_date + days(CASE WHEN rnd(i, 'mets') < 0.05 THEN 0 ELSE 120 + rnd(i, 'metsdate') * 2000 END))::DATE AS on_date
   FROM p WHERE spreads AND rnd(i, 'mets') < 0.25 AND on_date < today();
+
+-- Stage of a solid tumor at diagnosis, 1 to 4. Stage 4 is one that had already spread.
+CREATE TABLE tumor_stage AS
+  SELECT p.i, CASE WHEN mets.on_date = dx_date THEN 4 WHEN rnd(p.i, 'stage') < 0.45 THEN 1 WHEN rnd(p.i, 'stage') < 0.78 THEN 2 ELSE 3 END AS stage, dx_date AS on_date
+  FROM p LEFT JOIN mets USING (i) WHERE spreads;
 
 CREATE TABLE drug AS
   SELECT i, diagnosis, drug, rxnorm, (dx_date + days(15 + rnd(i, 'start' || drug) * 900))::DATE AS on_date
@@ -167,5 +183,5 @@ CREATE TABLE procedure AS
   FROM has_disease JOIN disease_procedure d USING (diagnosis) WHERE rnd(i, 'proc') < share AND on_date < today();
 
 CREATE TABLE lab AS
-  SELECT i, loinc, round(low + rnd(i, 'value' || n) * (high - low), 1) AS value, (dx_date + days(rnd(i, 'labdate' || n) * 1500))::DATE AS on_date
-  FROM has_disease JOIN disease_lab USING (diagnosis), range(1, 4) t(n) WHERE on_date < today();
+  SELECT i, loinc, round(coalesce(s.low, l.low) + rnd(i, 'value' || n) * (coalesce(s.high, l.high) - coalesce(s.low, l.low)), 1) AS value, (dx_date + days(rnd(i, 'labdate' || n) * 1500))::DATE AS on_date
+  FROM has_disease JOIN disease_lab l USING (diagnosis) LEFT JOIN staged s USING (i, diagnosis), range(1, 4) t(n) WHERE on_date < today();

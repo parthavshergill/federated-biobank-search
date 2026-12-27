@@ -42,7 +42,7 @@ export type RecordedEvent = z.infer<typeof RecordedEvent>;
 export const Timing = z.strictObject({
   when: z.enum(["before", "after", "around"]).describe("around means on either side, the same day included. It needs withinDays."),
   event: RecordedEvent,
-  occurrence: z.enum(["last", "any"]).optional().describe("Which one, if there are several. The first if left out."),
+  occurrence: z.enum(["last", "any"]).optional().describe("Which one, if there are several. The first if left out. With several codes, the first or last of any of them."),
   withinDays: oneOf(7, 14, 30, 60, 90, 180, 365, 730, 1825).optional(),
 }).refine((t) => t.when !== "around" || t.withinDays !== undefined, { message: "around needs withinDays", path: ["withinDays"] });
 export type Timing = z.infer<typeof Timing>;
