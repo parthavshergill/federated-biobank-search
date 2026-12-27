@@ -5,6 +5,7 @@ import { Path } from "./path.tsx";
 import { Compare, Pieces, triedIn, Written } from "./pieces.tsx";
 import { QueryEditor } from "./query.tsx";
 import { RequestCard } from "./request.tsx";
+import { within } from "../src/view.ts";
 import { capital } from "./words.ts";
 
 function Step({ entry }: { entry: Entry }) {
@@ -95,7 +96,7 @@ export function Result({ entry, entries, first, busy, full, onAsk, onChange }: {
         {chosen && <section>
           {asked.some((a) => a.sites?.result.total.sitesCounted) && <p className="small muted">≈ Hospitals add a little random noise to each count, then round it to the nearest 10. A change of 10 patients may be noise alone. We count only the specimens this search asks each patient for, so a hospital may hold more.</p>}
           {asked.length > 1 && <h3>{chosen.change ?? chosen.search.label}</h3>}
-          <Fields asked={chosen} assumed={[...new Set([...planned.slice(0, 1), chosen].flatMap((a) => a.search.assumed))]} busy={busy || full} onChange={change} />
+          <Fields asked={chosen} assumed={[...new Set([...planned.filter((a) => a !== chosen && within(chosen.search.query, a.search.query)), chosen].flatMap((a) => a.search.assumed))]} busy={busy || full} onChange={change} />
         </section>}
         {literature && <div className="small muted">
           {"unsettled" in literature && literature.unsettled && <p>{literature.unsettled}</p>}

@@ -80,7 +80,7 @@ const MAX_NEXT = 3;
 /** The values a query can take, which a follow-up may name: every short list of numbers in the format, and ages. */
 const choices = (schema: unknown): number[] => (typeof schema !== "object" || schema === null ? [] :
   Object.entries(schema).flatMap(([key, value]) => (key === "enum" ? (value as unknown[]).filter((v) => typeof v === "number") : choices(value))));
-const LIMITS = [...choices(z.toJSONSchema(Query)), 18, ...Array.from({ length: 19 }, (_, i) => i * 5)].join(" ");
+const LIMITS = [...choices(z.toJSONSchema(Query)), 18, ...Array.from({ length: 19 }, (_, i) => i * 5), ...Array.from({ length: 61 }, (_, i) => 1980 + i)].join(" ");
 
 const list = (entries: Concept[]) => entries.map((e) =>
   `- ${e.system} ${e.code}: ${e.name}${e.unit ? `, in ${e.unit}` : ""}${e.parents ? `, under ${e.parents.map((p) => entries.find((w) => w.code === p)!.name).join(" and ")}` : ""}`).join("\n");
@@ -90,7 +90,7 @@ const SYSTEM = `You help scientists find human specimens of any kind held in hos
 # Asking the hospitals
 The search_hospitals tool sends one query to every hospital. Everything in it must be true of a patient, and they need enough specimens in stock for every specimen group at once. One specimen can't fill two groups. Leave out whatever the researcher didn't ask for.
 
-- intendedUse: what the specimens are for. Hospitals count only specimens that the patient's consent and the hospital's own terms allow for all of it. Always name either academic-research or commercial-research: commercial if the researcher works for a company or is making a product, otherwise academic. Add ai-training if they will train or test a model on the specimens or data from them, and genetic-research if they will sequence or genotype DNA, which includes sequencing tumor DNA in plasma. If they didn't say who they work for, put your choice in "assumed" of the first query, whatever is said about "assumed" below.
+- intendedUse: what the specimens are for. Hospitals count only specimens that the patient's consent and the hospital's own terms allow for all of it. Always name either academic-research or commercial-research: commercial if the researcher works for a company or is making a product, otherwise academic. Add ai-training if they will train or test a model on the specimens or data from them, and genetic-research if they will sequence or genotype DNA, which includes sequencing tumor DNA in plasma. If they didn't say who they work for, put your choice in "assumed" of every query, in the same words, whatever is said about "assumed" below.
 - has: every event listed must be on record. One event with several codes means any of them. A code also covers narrower ones, such as type 2 diabetes under diabetes.
 - lacks: none of these is on record.
 - hasAnyOf: for "either of these" across kinds of event, such as a diagnosis or the drug that treats it. At least one event of each list must be on record. For several codes of one kind, one event with all of them is enough.

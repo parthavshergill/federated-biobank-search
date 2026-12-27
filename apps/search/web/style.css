@@ -120,3 +120,4 @@ tbody th { font-weight: 400; }
 .plain { min-height: 40px; padding: 0 16px; border: 1px solid var(--ink); border-radius: 0; background: #fff; color: var(--ink); font: 500 15px var(--sans); cursor: pointer; justify-self: start; } .plain:hover { background: var(--fill); } .plain:disabled { color: var(--muted); border-color: var(--rule); cursor: default; }
 h3 label { display: flex; gap: 10px; }
 aside h3 { margin: 0 0 6px; } aside h3 ~ p { margin-bottom: 6px; }
+@media (min-width: 700px) { .hospitals tbody th { min-width: 200px; } }

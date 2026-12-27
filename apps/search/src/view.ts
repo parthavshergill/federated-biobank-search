@@ -118,17 +118,21 @@ const RISING = /^(min|tubes$|from$)/;
 const pairs = (all: unknown[], partners: (one: unknown) => number[], taken: number[] = []): boolean =>
   all.length === 0 || partners(all[0]).some((i) => !taken.includes(i) && pairs(all.slice(1), partners, [...taken, i]));
 /** Whether everything that matches the narrow part of a query also matches the wide one. */
-function within(narrow: unknown, wide: unknown, key = ""): boolean {
+export function within(narrow: unknown, wide: unknown, key = ""): boolean {
   // One tube is what a group needs when it names no number.
   if (wide === undefined || (key === "tubes" && wide === 1) || key === "version" || key === "breakdown") return true;
   if (narrow === undefined) return false;
   if (typeof wide === "number") return RISING.test(key) ? (narrow as number) >= wide : (narrow as number) <= wide;
+  // "The first" of a narrower event can be a different day, so what others are placed around has to be the same.
+  if (key === "event") return JSON.stringify(narrow) === JSON.stringify(wide);
   if (Array.isArray(wide)) {
     const list = narrow as Json[];
     // Any one of these will do, so fewer or narrower ones are stricter. Of everything else, all have to be met.
     if (["types", "bodySites", "codes"].includes(key)) return list.every((n) => wide.some((w) => covers(w, n as never)));
     // Ruling out more is stricter.
     if (key === "lacks") return wide.every((w) => list.some((n) => within(w, n)));
+    // Each list holds alternatives, so a shorter one is stricter.
+    if (key === "hasAnyOf") return wide.every((w) => list.some((n) => (n as unknown as unknown[]).every((one) => (w as unknown[]).some((other) => within(one, other)))));
     return pairs(wide, (w) => list.flatMap((n, i) => ((typeof w === "object" ? within(n, w) : n === w) ? [i] : [])));
   }
   if (typeof wide === "object" && wide !== null) return Object.keys(wide).every((k) => within((narrow as Json)[k], (wide as Json)[k], k));
