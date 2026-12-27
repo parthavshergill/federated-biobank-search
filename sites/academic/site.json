@@ -93,9 +93,11 @@
     "mostPerPatient": {
       "any": 50,
       "types": [
+        { "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }], "specimens": 4 },
+        { "specimenTypes": [{ "system": "SNOMED", "code": "441652008" }], "specimens": 2 },
         { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "119364003" }], "specimens": 24 },
         { "specimenTypes": [{ "system": "SNOMED", "code": "258587000" }, { "system": "SNOMED", "code": "258580003" }], "specimens": 6 },
-        { "specimenTypes": [{ "system": "SNOMED", "code": "258566005" }, { "system": "SNOMED", "code": "119376003" }, { "system": "SNOMED", "code": "441652008" }, { "system": "SNOMED", "code": "119339001" }, { "system": "SNOMED", "code": "122575003" }, { "system": "SNOMED", "code": "258500001" }, { "system": "SNOMED", "code": "258450006" }, { "system": "SNOMED", "code": "119332005" }, { "system": "SNOMED", "code": "441673008" }, { "system": "SNOMED", "code": "119359002" }, { "system": "SNOMED", "code": "119342007" }], "specimens": 1 }
+        { "specimenTypes": [{ "system": "SNOMED", "code": "258566005" }, { "system": "SNOMED", "code": "119339001" }, { "system": "SNOMED", "code": "122575003" }, { "system": "SNOMED", "code": "258500001" }, { "system": "SNOMED", "code": "258450006" }, { "system": "SNOMED", "code": "119332005" }, { "system": "SNOMED", "code": "441673008" }, { "system": "SNOMED", "code": "119359002" }, { "system": "SNOMED", "code": "119342007" }], "specimens": 1 }
       ]
     },
     "uses": [

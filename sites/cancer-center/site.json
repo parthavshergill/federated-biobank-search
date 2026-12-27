@@ -98,8 +98,10 @@
     "mostPerPatient": {
       "any": 16,
       "types": [
+        { "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }], "specimens": 8 },
+        { "specimenTypes": [{ "system": "SNOMED", "code": "441652008" }], "specimens": 4 },
         { "specimenTypes": [{ "system": "SNOMED", "code": "258580003" }], "specimens": 6 },
-        { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "119364003" }, { "system": "SNOMED", "code": "258587000" }, { "system": "SNOMED", "code": "119376003" }, { "system": "SNOMED", "code": "441652008" }, { "system": "SNOMED", "code": "119359002" }], "specimens": 3 }
+        { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "119364003" }, { "system": "SNOMED", "code": "258587000" }, { "system": "SNOMED", "code": "119359002" }], "specimens": 3 }
       ]
     },
     "uses": [
