@@ -1,4 +1,4 @@
-import type { Want } from "../src/order.ts";
+import type { AddOnPick, Want } from "../src/order.ts";
 import { within } from "../src/view.ts";
 import type { Asked, Entry } from "./conversation.ts";
 
@@ -44,12 +44,18 @@ const instead = (entry: Entry, a: Asked, b: Asked) => {
   return (options.includes(m) && options.includes(n)) || within(a.search.query, b.search.query) || within(b.search.query, a.search.query);
 };
 
+/** The add-ons that the assistant last put in the request, with the question it did so for. */
+export const addOnsOf = (entries: Entry[]): { of: string; picks: AddOnPick[] } => {
+  const entry = entries.findLast((e) => e.answer?.request?.addOns);
+  return { of: entry?.key ?? "", picks: entry?.answer?.request?.addOns ?? [] };
+};
+
 /** The request as the conversation leaves it: what the assistant last put in it, with every later choice of the researcher. */
 export function linesOf(entries: Entry[], acts: Act[]): Requested[] {
   const all = new Map(entries.flatMap(askedIn).map((a) => [a.search.number, a]));
   let lines: Requested[] = [];
   for (const [i, entry] of entries.entries()) {
-    const base = baseOf(entry), given = (entry.answer?.request ?? []).flatMap(({ search, want }) => { const asked = all.get(search); return asked ? [{ asked, want }] : []; });
+    const base = baseOf(entry), given = (entry.answer?.request?.lines ?? []).flatMap(({ search, want }) => { const asked = all.get(search); return asked ? [{ asked, want }] : []; });
     if (given.length > 0) lines = given;
     else if ((entry.direct || entry.answer) && base && counted(base)) lines = [{ asked: base, want: { patients: lines[0]?.want.patients ?? null, hospitals: [], evenly: false } }];
     for (const act of acts.filter((a) => a.at === i + 1)) {

@@ -3,7 +3,7 @@ import { Query, type Clock } from "@fbs/contracts";
 import { z } from "zod";
 import type { HubClient } from "./hub-client.ts";
 import { catalogue, fitting, offer } from "./offer.ts";
-import { bill, sameAddOn, type Line } from "./order.ts";
+import { applies, bill, type Line } from "./order.ts";
 
 /** What the request card sends. It has no free text or contact details, because the site has no login yet. */
 export const NewRequest = z.strictObject({
@@ -16,7 +16,7 @@ export const NewRequest = z.strictObject({
     query: Query,
     sites: z.array(z.strictObject({ siteId: z.string().max(60), patients: z.int().positive().max(100_000) })).min(1).max(50),
   })).min(1).max(6),
-  addOns: z.array(z.strictObject({ siteId: z.string().max(60).nullable(), id: z.string().max(60) })).max(50),
+  addOns: z.array(z.strictObject({ siteId: z.string().max(60).nullable(), id: z.string().max(60), /** The kind it is for, if it is charged per specimen. */ specimen: z.string().max(300).nullable() })).max(50),
 });
 export type NewRequest = z.infer<typeof NewRequest>;
 
@@ -66,7 +66,7 @@ export async function saveRequest({ hub, clock, requests }: { hub: HubClient; cl
     lines.push({ sites: asked, addOns: fitting(query, addOns) });
   }
   for (const pick of input.addOns) {
-    if (!lines.some((l) => l.addOns.some((a) => sameAddOn(a, pick)) && (pick.siteId === null || l.sites.some((s) => s.siteId === pick.siteId)))) return "An add-on is not offered for these specimens.";
+    if (!applies(lines, pick)) return "An add-on is not offered for these specimens.";
   }
   const { usd, unpriced } = bill(lines, input.addOns);
   const request = { ...input, reference: before?.reference ?? newReference(), createdAt: before?.createdAt ?? clock.now().toISOString(), estimateUsd: usd, unpriced };
