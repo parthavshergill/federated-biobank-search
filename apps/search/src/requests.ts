@@ -3,13 +3,19 @@ import { Query, type Clock } from "@fbs/contracts";
 import { z } from "zod";
 import type { HubClient } from "./hub-client.ts";
 import { catalogue, fitting, offer } from "./offer.ts";
+import { bill, sameAddOn, type Line } from "./order.ts";
 
 /** What the request card sends. It has no free text or contact details, because the site has no login yet. */
 export const NewRequest = z.strictObject({
-  queryId: z.uuid(),
-  /** As the page has it. The hub gives out results, not the questions behind them. */
-  query: Query,
-  sites: z.array(z.strictObject({ siteId: z.string().max(60), patients: z.int().positive().max(100_000) })).min(1).max(50),
+  /** To change a saved request. A new one gets its own. */
+  reference: z.string().regex(/^R-[2-9A-Z]{8}$/).optional(),
+  /** One for each search, such as the patients and a comparison group. */
+  lines: z.array(z.strictObject({
+    queryId: z.uuid(),
+    /** As the page has it. The hub gives out results, not the questions behind them. */
+    query: Query,
+    sites: z.array(z.strictObject({ siteId: z.string().max(60), patients: z.int().positive().max(100_000) })).min(1).max(50),
+  })).min(1).max(6),
   addOns: z.array(z.strictObject({ siteId: z.string().max(60).nullable(), id: z.string().max(60) })).max(50),
 });
 export type NewRequest = z.infer<typeof NewRequest>;
@@ -18,11 +24,14 @@ export type NewRequest = z.infer<typeof NewRequest>;
 export interface SpecimenRequest extends NewRequest {
   reference: string;
   createdAt: string;
-  /** null if a hospital publishes no price for what was asked, or the number of specimens isn't known. */
-  estimateUsd: number | null;
+  /** Of everything with a published price. */
+  estimateUsd: number;
+  /** What the estimate leaves out. */
+  unpriced: string[];
 }
 
 export interface RequestStore {
+  /** Replaces one with the same reference. */
   save(request: SpecimenRequest): Promise<void>;
   get(reference: string): Promise<SpecimenRequest | undefined>;
 }
@@ -41,28 +50,26 @@ const newReference = () => `R-${Array.from({ length: 8 }, () => LETTERS[randomIn
 
 /** Saves a request, or says why it can't. Everything but the choice itself is read from the hub again. */
 export async function saveRequest({ hub, clock, requests }: { hub: HubClient; clock: Clock; requests: RequestStore }, input: NewRequest): Promise<SpecimenRequest | string> {
-  const [result, addOns, sites] = await Promise.all([hub.result(input.queryId), hub.addOns(), hub.sites()]);
-  if (!result) return "That search is no longer there. Please search again.";
-  const { query } = input;
-  const { terms } = catalogue(addOns, sites);
-  const chosen = new Map(input.sites.map((s) => [s.siteId, s.patients]));
-  if (chosen.size !== input.sites.length) return "A hospital is listed twice.";
-  let estimate: number | null = 0;
-  for (const [siteId, patients] of chosen) {
-    const site = result.sites.find((s) => s.siteId === siteId);
-    if (site?.status !== "answered" || patients > site.patients) return "A hospital has fewer matching patients than that.";
-    const price = offer(query, terms[siteId]);
-    estimate = price && price.perPatientUsd !== null && estimate !== null ? estimate + price.perPatientUsd * patients : null;
+  const [results, addOns, sites, before] = await Promise.all([Promise.all(input.lines.map((l) => hub.result(l.queryId))), hub.addOns(), hub.sites(), input.reference ? requests.get(input.reference) : undefined]);
+  if (input.reference && !before) return "That request is no longer there. Please reload the page and save it again.";
+  const { terms } = catalogue(addOns, sites), lines: Line[] = [];
+  for (const [i, { query, sites: chosen }] of input.lines.entries()) {
+    const result = results[i];
+    if (!result) return "That search is no longer there. Please search again.";
+    if (new Set(chosen.map((s) => s.siteId)).size !== chosen.length) return "A hospital is listed twice.";
+    const asked: Line["sites"] = [];
+    for (const { siteId, patients } of chosen) {
+      const site = result.sites.find((s) => s.siteId === siteId);
+      if (site?.status !== "answered" || patients > site.patients) return "A hospital has fewer matching patients than that.";
+      asked.push({ siteId, name: site.name, patients, offer: offer(query, terms[siteId]) });
+    }
+    lines.push({ sites: asked, addOns: fitting(query, addOns) });
   }
-  const all = [...chosen.values()].reduce((sum, n) => sum + n, 0);
-  const offered = fitting(query, addOns);
-  for (const { siteId, id } of input.addOns) {
-    const addOn = offered.find((a) => a.id === id && a.siteId === siteId);
-    if (!addOn || (siteId && !chosen.has(siteId))) return "An add-on is not offered for these specimens.";
-    const times = addOn.per === "order" ? 1 : addOn.perPatient && addOn.perPatient * (siteId ? chosen.get(siteId)! : all);
-    estimate = estimate === null || times === null ? null : estimate + addOn.priceUsd * times;
+  for (const pick of input.addOns) {
+    if (!lines.some((l) => l.addOns.some((a) => sameAddOn(a, pick)) && (pick.siteId === null || l.sites.some((s) => s.siteId === pick.siteId)))) return "An add-on is not offered for these specimens.";
   }
-  const request = { ...input, reference: newReference(), createdAt: clock.now().toISOString(), estimateUsd: estimate };
+  const { usd, unpriced } = bill(lines, input.addOns);
+  const request = { ...input, reference: before?.reference ?? newReference(), createdAt: before?.createdAt ?? clock.now().toISOString(), estimateUsd: usd, unpriced };
   await requests.save(request);
   return request;
 }

@@ -1,9 +1,9 @@
 import type { Query } from "@fbs/contracts";
-import { useState, type MouseEvent, type ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import type { Asked, Entry } from "./conversation.ts";
+import { askedIn, baseOf, chosenIn, type Act } from "./lines.ts";
 import { Compare, Funnel, PageContext, Pieces, triedIn, Written } from "./pieces.tsx";
 import { QueryEditor } from "./query.tsx";
-import { RequestCard } from "./request.tsx";
 import { Steps } from "./steps.tsx";
 import { funnel, within } from "../src/view.ts";
 import { capital } from "./words.ts";
@@ -33,36 +33,26 @@ function Raw({ asked, busy, onRun }: { asked: Asked; busy: boolean; onRun(query:
   );
 }
 
-/** The searches a page names, in order. In a funnel the last one is where it leads. */
-const restsOn = ({ view }: Entry) => (view?.pieces ?? []).flatMap(({ type, props }) => {
-  const { search, searches = [] } = props as { search?: number; searches?: number[] };
-  return search ? [search] : type === "Funnel" ? searches.toReversed() : searches;
-});
+/** Whether a hospital gave a count under a question. */
+export const counts = (entry: Entry) => entry.asked.some((a) => a.sites?.result.total.sitesCounted);
 
-export function Result({ entry, entries, first, busy, full, onAsk, onChange, onFunnel }: {
-  entry: Entry; entries: Entry[]; first: boolean; busy: boolean; full: boolean; onAsk(text: string): void; onChange(query: Query, text: string): void; onFunnel(asked: Asked): void;
+export function Result({ entry, entries, acts, first, noted, busy, full, onAsk, onPick, onChange, onFunnel }: {
+  entry: Entry; entries: Entry[]; acts: Act[]; first: boolean; /** Whether an earlier question already explained the counts. */ noted: boolean; busy: boolean; full: boolean;
+  onAsk(text: string): void; onPick(search: number): void; onChange(query: Query, text: string): void; onFunnel(asked: Asked): void;
 }) {
   const { asked, answer, literature, direct, error, changing } = entry, failed = error ?? changing?.error;
   // The assistant's searches stay in its steps until the answer is there, so that nothing moves once it is on the page.
   const ready = direct || answer !== undefined || error !== undefined;
-  const [picked, setPicked] = useState<number>();
-  // Until someone picks, the fields and the card are for the newest change, then what the assistant suggests, then the first search.
   const changes = asked.filter((a) => a.change), planned = asked.filter((a) => !a.change);
-  const counted = (n: number) => planned.find((a) => a.search.number === n && a.sites?.result.total.sitesCounted);
-  const base = planned.find((a) => a.search.number === answer?.suggested) ?? restsOn(entry).map(counted).find(Boolean) ?? planned[0];
-  // The card can only be for a search with a count, so it says when that isn't the one the page leads to.
-  const leads = planned.find((a) => a.search.number === restsOn(entry)[0]), strictest = leads !== base && leads?.sites?.result.complete && !counted(leads.search.number) ? leads.search.label : undefined;
-  const narrowed = [...entry.funnel].flatMap(([, steps]) => steps);
-  const chosen = [...asked, ...narrowed].find((a) => a.search.number === picked) ?? changes.at(-1) ?? base;
+  const base = baseOf(entry), chosen = chosenIn(entry, acts);
   const done = asked.length > 0 && asked.every((a) => a.sites?.result.complete) && chosen?.sites?.result.complete;
   // A step picked in it keeps it open.
   const steps = chosen && [...entry.funnel].find(([n, all]) => n === chosen.search.number || all.includes(chosen))?.[1];
   const named = asked.length > 1 || chosen !== base;
   const Title = first ? "h1" : "h2";
-  const change = (query: Query, text: string) => { setPicked(undefined); onChange(query, text); };
   const page = {
-    entry, busy: busy || full, chosen: chosen?.search.number, onChoose: setPicked, onChange: change, onAsk,
-    searches: new Map(entries.flatMap((e) => [...e.asked, ...[...e.funnel.values()].flat()]).map((a) => [a.search.number, a])),
+    entry, busy: busy || full, chosen: chosen?.search.number, onChoose: onPick, onChange, onAsk,
+    searches: new Map(entries.flatMap(askedIn).map((a) => [a.search.number, a])),
     findings: new Map(entries.flatMap(({ literature: l }) => (l?.state === "done" ? l.findings : [])).map((f) => [f.number, f])),
   };
 
@@ -73,7 +63,7 @@ export function Result({ entry, entries, first, busy, full, onAsk, onChange, onF
   const jump = (event: MouseEvent) => {
     const link = (event.target as HTMLElement).closest("a.cite");
     const [, n] = /^#s(\d+)-/.exec(link?.getAttribute("href") ?? "") ?? [];
-    if (n && asked.some((a) => a.search.number === Number(n))) setPicked(Number(n));
+    if (n && asked.some((a) => a.search.number === Number(n))) onPick(Number(n));
   };
   return (
     <article>
@@ -86,9 +76,9 @@ export function Result({ entry, entries, first, busy, full, onAsk, onChange, onF
         <Pieces />
         {elsewhere.length > 0 && base && <Compare numbers={[base, ...elsewhere.slice(-4)].map((a) => a.search.number)} />}
         {chosen && <section>
-          {asked.some((a) => a.sites?.result.total.sitesCounted) && <p className="small muted">≈ Hospitals add a little random noise to each count, then round it to the nearest 10. A change of 10 patients may be noise alone. We count only the specimens this search asks each patient for, so a hospital may hold more.</p>}
+          {!noted && counts(entry) && <p className="small muted">≈ Hospitals add a little random noise to each count, then round it to the nearest 10. A change of 10 patients may be noise alone. We count only the specimens this search asks each patient for, so a hospital may hold more.</p>}
           {named && <h3>{chosen.change ?? chosen.search.label}</h3>}
-          <Fields asked={chosen} assumed={[...new Set([...planned.filter((a) => a !== chosen && within(chosen.search.query, a.search.query)), chosen].flatMap((a) => a.search.assumed))]} busy={busy || full} onChange={change} />
+          <Fields asked={chosen} assumed={[...new Set([...planned.filter((a) => a !== chosen && within(chosen.search.query, a.search.query)), chosen].flatMap((a) => a.search.assumed))]} busy={busy || full} onChange={onChange} />
           {steps ? <div><h3>Funnel</h3><Funnel numbers={steps.map((a) => a.search.number)} /></div>
             : done && funnel(chosen.search.query).length > 1 && <button type="button" className="plain" disabled={busy || full} onClick={() => onFunnel(chosen)}>Funnel</button>}
         </section>}
@@ -96,12 +86,11 @@ export function Result({ entry, entries, first, busy, full, onAsk, onChange, onF
           {"unsettled" in literature && literature.unsettled && <p>{literature.unsettled}</p>}
           {literature.state === "failed" && <p>PubMed didn't answer, so this answer cites no papers.</p>}
         </div>}
-        {done && chosen && <Raw asked={chosen} busy={busy || full} onRun={(query) => change(query, "Your own query")} />}
+        {done && chosen && <Raw asked={chosen} busy={busy || full} onRun={(query) => onChange(query, "Your own query")} />}
         </PageContext>}
         {changing && !changing.error && !steps && <p className="run">Asking the hospitals</p>}
         {answer && answer.next.length > 0 && <div className="next">{answer.next.map((text) => <button key={text} type="button" className="link" disabled={busy || full} onClick={() => onAsk(text)}>{text}</button>)}</div>}
       </div>
-      {ready && done && chosen && (chosen.sites?.result.total.sitesCounted ?? 0) > 0 && <RequestCard key={chosen.search.number} asked={chosen} name={named ? chosen.change ?? chosen.search.label : undefined} uncounted={chosen === base ? strictest : undefined} need={chosen.search.need ?? (chosen.change ? base?.search.need ?? null : null)} />}
     </article>
   );
 }

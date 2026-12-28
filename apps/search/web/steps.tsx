@@ -48,6 +48,6 @@ export function Steps({ entry }: { entry: Entry }) {
   if (live) return list;
   const papers = literature?.state === "done" ? literature.papers : 0, searches = planned.length;
   const did = [papers > 0 && `read ${plural(papers, "paper")}`, searches > 0 && `ran ${plural(searches, "search", "searches")}`].filter(Boolean).join(" and ");
-  if (!did && !steps.some((p) => p.type === "reasoning" && p.text.trim())) return null;
-  return <details className="done"><summary>{did ? did[0]!.toUpperCase() + did.slice(1) : "Thought about your question"}</summary>{list}</details>;
+  // Thoughts alone say nothing that the answer doesn't.
+  return did && <details className="done"><summary>{did[0]!.toUpperCase() + did.slice(1)}</summary>{list}</details>;
 }
