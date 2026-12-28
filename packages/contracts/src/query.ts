@@ -26,13 +26,16 @@ const event = {
   /** Any of these, or a narrower one. */
   codes: Codes,
   value: ValueRange.optional(),
-  result: z.enum(["positive", "negative"]).optional(),
+  result: z.enum(["positive", "negative", "above-normal", "below-normal"]).optional()
+    .describe("above-normal and below-normal are for numbers: outside the normal range that the laboratory reported with the result."),
+  onTreatment: Codes.optional().describe("For an observation such as a response or a progression: it was recorded about any of these treatments, or a narrower one."),
 };
-const measured = (e: { type: EventType; value?: unknown; result?: unknown }) => e.type === "measurement" || (e.value === undefined && e.result === undefined);
-const NOT_MEASURED = { message: "only a measurement has a value or a result" };
+const makesSense = (e: { type: EventType; value?: unknown; result?: unknown; onTreatment?: unknown }) =>
+  (e.type === "measurement" || (e.value === undefined && e.result === undefined)) && !(e.value && (e.result === "above-normal" || e.result === "below-normal")) && (e.type === "observation" || e.onTreatment === undefined);
+const NO_SENSE = { message: "only a measurement has a value or a result, not a value together with above-normal or below-normal, and only an observation has onTreatment" };
 
 /** Something on record about a patient, whenever it was. */
-export const RecordedEvent = z.strictObject(event).refine(measured, NOT_MEASURED);
+export const RecordedEvent = z.strictObject(event).refine(makesSense, NO_SENSE);
 export type RecordedEvent = z.infer<typeof RecordedEvent>;
 
 /**
@@ -43,12 +46,14 @@ export const Timing = z.strictObject({
   when: z.enum(["before", "after", "around"]).describe("around means on either side, the same day included. It needs withinDays."),
   event: RecordedEvent,
   occurrence: z.enum(["last", "any"]).optional().describe("Which one, if there are several. The first if left out. With several codes, the first or last of any of them."),
-  withinDays: oneOf(7, 14, 30, 60, 90, 180, 365, 730, 1825).optional(),
-}).refine((t) => t.when !== "around" || t.withinDays !== undefined, { message: "around needs withinDays", path: ["withinDays"] });
+  withinDays: oneOf(1, 3, 7, 14, 30, 60, 90, 180, 365, 730, 1095, 1825).optional().describe("At most this many days apart."),
+  atLeastDays: oneOf(7, 14, 30, 60, 90, 180, 365, 730, 1095, 1825).optional().describe("At least this many days apart. With withinDays, a window that starts and ends some time away from the event."),
+}).refine((t) => t.when !== "around" || t.withinDays !== undefined, { message: "around needs withinDays", path: ["withinDays"] })
+  .refine((t) => t.atLeastDays === undefined || (t.when !== "around" && t.atLeastDays < (t.withinDays ?? Infinity)), { message: "atLeastDays needs before or after, and must be less than withinDays", path: ["atLeastDays"] });
 export type Timing = z.infer<typeof Timing>;
 
 /** An event that can also be placed around another one. */
-export const TimedEvent = z.strictObject({ ...event, timing: Timing.optional() }).refine(measured, NOT_MEASURED);
+export const TimedEvent = z.strictObject({ ...event, timing: Timing.optional() }).refine(makesSense, NO_SENSE);
 export type TimedEvent = z.infer<typeof TimedEvent>;
 
 /**

@@ -26,6 +26,7 @@ test("a question rejects unknown keys, and timing that refers to nothing or has 
   assert.ok(!Query.safeParse({ ...query, sql: "select 1" }).success);
   const timed = (timing: object) => Query.safeParse({ ...query, specimenGroups: [{ types: [plasma], timing }] }).success;
   assert.deepEqual([timed({ when: "before" }), timed({ when: "around", event: start }), timed({ when: "around", event: start, withinDays: 7 })], [false, false, true]);
+  assert.deepEqual([timed({ when: "before", event: start, atLeastDays: 365, withinDays: 1095 }), timed({ when: "after", event: start, atLeastDays: 90, withinDays: 90 }), timed({ when: "around", event: start, atLeastDays: 7, withinDays: 30 })], [true, false, false]);
   assert.ok(!Query.safeParse({ ...query, sameDay: true, specimenGroups: [{ types: [plasma], minDraws: 2 }] }).success);
   assert.deepEqual(eventsIn({ ...query, hasAnyOf: [[query.has![0]!, { ...start, timing: { when: "after", event: start } }]] }).map((e) => e.type),
     ["diagnosis", "diagnosis", "treatment", "treatment", "treatment", "treatment"]);
@@ -44,6 +45,8 @@ test("values belong to measurements, and every limit comes in steps", () => {
   assert.ok(has({ type: "measurement", codes: [a1c], value: { min: 6.5, unit: "%" } }));
   assert.ok(!has({ type: "measurement", codes: [a1c], value: { unit: "%" } }));
   assert.ok(!has({ type: "diagnosis", codes: [plasma], result: "positive" }));
+  const onTreatment = start.codes;
+  assert.deepEqual([has({ type: "observation", codes: [plasma], onTreatment }), has({ type: "diagnosis", codes: [plasma], onTreatment }), has({ type: "measurement", codes: [a1c], result: "above-normal" }), has({ type: "measurement", codes: [a1c], result: "above-normal", value: { min: 7, unit: "%" } })], [true, false, true, false]);
   const value = (min: number) => has({ type: "measurement", codes: [a1c], value: { min, unit: "%" } });
   assert.deepEqual([value(130), value(6.51), value(0.0001)], [true, false, false]);
   const tube = (group: object) => Query.safeParse({ version: 5, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma], ...group }] }).success;

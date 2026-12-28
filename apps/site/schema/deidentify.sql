@@ -50,11 +50,11 @@ INSERT INTO store.procedure_occurrence
     FROM procedure_occurrence p JOIN new_person n ON n.old_id = p.person_id ORDER BY ALL);
 INSERT INTO store.measurement
   SELECT row_number() OVER (), * FROM (
-    SELECT n.person_id, m.measurement_concept_id, m.measurement_date - n.days_back, m.value_as_number, m.value_as_concept_id
+    SELECT n.person_id, m.measurement_concept_id, m.measurement_date - n.days_back, m.value_as_number, m.value_as_concept_id, m.range_low, m.range_high
     FROM measurement m JOIN new_person n ON n.old_id = m.person_id ORDER BY ALL);
 INSERT INTO store.observation
   SELECT row_number() OVER (), * FROM (
-    SELECT n.person_id, o.observation_concept_id, o.observation_date - n.days_back
+    SELECT n.person_id, o.observation_concept_id, o.observation_date - n.days_back, o.drug_concept_id
     FROM observation o JOIN new_person n ON n.old_id = o.person_id ORDER BY ALL);
 INSERT INTO store.specimen
   SELECT ns.specimen_id, np.person_id, s.specimen_concept_id, s.specimen_date - np.days_back, s.anatomic_site_concept_id
@@ -63,7 +63,8 @@ INSERT INTO store.specimen
 -- Birth dates stop here. Ages of 90 and over are grouped, because they are rare enough to identify someone. least() skips NULL, so an unknown age has to be kept unknown.
 INSERT INTO store.specimen_inventory
   SELECT ns.specimen_id, parent.specimen_id, i.is_available, CASE WHEN p.birth_date IS NOT NULL THEN least(date_sub('year', p.birth_date, s.specimen_date), 90) END,
-         i.volume_ml, i.freeze_thaw_cycles, i.hours_to_processing, i.tube_type, i.preservation, i.tissue_status
+         i.volume_ml, i.freeze_thaw_cycles, i.hours_to_processing, i.tube_type, i.preservation, i.tissue_status,
+         i.tumor_origin, i.tumor_percent, i.rna_integrity, i.viability_percent, i.cells_millions
   FROM specimen_inventory i JOIN new_specimen ns ON ns.old_id = i.specimen_id
   JOIN specimen s ON s.specimen_id = i.specimen_id JOIN person p USING (person_id)
   LEFT JOIN new_specimen parent ON parent.old_id = i.parent_specimen_id

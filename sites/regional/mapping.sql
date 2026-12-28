@@ -33,7 +33,7 @@ INSERT INTO condition_occurrence
   FROM src_condition JOIN people ON id = patient
   JOIN concept c ON c.domain_id = 'Condition' AND c.vocabulary_id = 'SNOMED' AND c.concept_code = snomed;
 
-INSERT INTO observation
+INSERT INTO observation (observation_id, person_id, observation_concept_id, observation_date)
   SELECT row_number() OVER (), * FROM (
     SELECT person_id, c.concept_id, first_day(onset) FROM src_condition JOIN people ON id = patient
     JOIN concept c ON c.domain_id = 'Observation' AND c.vocabulary_id = 'SNOMED' AND c.concept_code = snomed
@@ -61,21 +61,20 @@ INSERT INTO procedure_occurrence
 
 -- Numbers go in only in the store's unit. CRP comes in mg/dL and is converted;
 -- anything else in an unexpected unit is left out.
-INSERT INTO measurement
-  SELECT row_number() OVER (), person_id, c.concept_id, first_day("effectiveDateTime"),
-         CASE WHEN u.unit = 'mg/L' AND "valueQuantity".code = 'mg/dL' THEN "valueQuantity".value * 10 ELSE "valueQuantity".value END, NULL
+INSERT INTO measurement (measurement_id, person_id, measurement_concept_id, measurement_date, value_as_number, range_low, range_high)
+  SELECT row_number() OVER (), person_id, c.concept_id, first_day("effectiveDateTime"), "valueQuantity".value * scale, "referenceRange"[1].low.value * scale, "referenceRange"[1].high.value * scale
   FROM read_json(getvariable('native_dir') || '/Observation.ndjson', columns = {
     subject: 'STRUCT(reference VARCHAR)', code: 'STRUCT(coding STRUCT("system" VARCHAR, code VARCHAR)[])', "effectiveDateTime": 'VARCHAR',
-    "valueQuantity": 'STRUCT("value" DOUBLE, code VARCHAR)'})
+    "valueQuantity": 'STRUCT("value" DOUBLE, code VARCHAR)', "referenceRange": 'STRUCT(low STRUCT("value" DOUBLE), high STRUCT("value" DOUBLE))[]'})
   JOIN people ON id = patient_id(subject)
   JOIN concept c ON c.domain_id = 'Measurement' AND c.vocabulary_id = 'LOINC' AND c.concept_code = code_in(code, 'http://loinc.org')
-  JOIN measurement_unit u ON u.measurement_concept_id = c.concept_id
+  JOIN measurement_unit u ON u.measurement_concept_id = c.concept_id, LATERAL (SELECT CASE WHEN u.unit = 'mg/L' AND "valueQuantity".code = 'mg/dL' THEN 10 ELSE 1 END AS scale)
   WHERE "valueQuantity".code = u.unit OR (u.unit = 'mg/L' AND "valueQuantity".code = 'mg/dL');
 
 -- A metastasis with only a year can't be placed before or after a specimen. If
 -- any of a patient's records is like that, their first metastasis is unknown,
 -- so the patient gets no date at all rather than a wrong one.
-INSERT INTO measurement
+INSERT INTO measurement (measurement_id, person_id, measurement_concept_id, measurement_date, value_as_number, value_as_concept_id)
   SELECT -row_number() OVER (ORDER BY person_id), person_id, concept_for('SNOMED', '399409002'),
          min(TRY_CAST(left(onset, 10) AS DATE)), NULL, NULL
   FROM src_condition JOIN secondary_cancer USING (snomed) JOIN people ON id = patient

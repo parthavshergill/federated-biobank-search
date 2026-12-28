@@ -203,6 +203,17 @@ test("a wrong unit is caught before the hospitals see it", () => {
   assert.deepEqual(wrong({ min: 1, unit: "%" }, "16112-5"), ["Estrogen receptor in tissue has no numeric value"]);
 });
 
+test("a normal range needs a number, and a treatment has to be a listed drug", () => {
+  const wrong = (event: object) =>
+    unknownCodes({ version: 5, intendedUse: ["academic-research"], has: [event], specimenGroups: [{ types: [plasma] }] } as Parameters<typeof unknownCodes>[0]).length;
+  const high = (code: string) => wrong({ type: "measurement", codes: [{ system: "LOINC", code }], result: "above-normal" });
+  assert.deepEqual([high("4548-4"), high("16112-5")], [0, 1]);
+  const g12c = (result: string) => wrong({ type: "measurement", codes: [{ system: "ClinVar", code: "12578" }], result });
+  assert.deepEqual([g12c("positive"), g12c("negative")], [0, 1]);
+  const progressed = (code: string) => wrong({ type: "observation", codes: [{ system: "SNOMED", code: "1371415000" }], onTreatment: [{ system: "RxNorm", code }] });
+  assert.deepEqual([progressed("224905"), progressed("1")], [0, 1]);
+});
+
 type Said = { thought?: string } & ({ last: unknown } | { calls: [name: string, input: unknown][] });
 /** A model that says what `next` returns, given what it was sent. */
 function standIn(next: (prompt: string, tools: string[]) => Said | undefined): Model {

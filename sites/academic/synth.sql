@@ -35,8 +35,10 @@ CREATE TABLE warehouse_condition AS
 CREATE TABLE warehouse_medication AS
   SELECT 500000 + i AS person_id, upper(drug) || ' INJ/TAB' AS drug_name, on_date AS start_date FROM drug;
 CREATE TABLE warehouse_procedure AS SELECT 500000 + i AS person_id, cpt, on_date AS performed_on FROM procedure;
+-- The normal range is printed as text: 3.5-5, <200 or >40.
 CREATE TABLE warehouse_lab AS
-  SELECT 500000 + i AS person_id, n.test_name, value::VARCHAR AS result, on_date AS resulted_on
+  SELECT 500000 + i AS person_id, n.test_name, value::VARCHAR AS result, on_date AS resulted_on,
+         CASE WHEN r.low IS NULL THEN '<' || r.high WHEN r.high IS NULL THEN '>' || r.low ELSE r.low || '-' || r.high END AS reference_range
   FROM lab JOIN (VALUES ('4548-4', 'HGB A1C'), ('13457-7', 'LDL CALC'), ('98979-8', 'EGFR CKD-EPI'), ('2857-1', 'PSA TOTAL'), ('1988-5', 'CRP'),
                         ('33762-6', 'NT-PROBNP'), ('3016-3', 'TSH'), ('1742-6', 'ALT'), ('5385-0', 'TRAB'), ('31017-7', 'TTG IGA'), ('72260-3', 'CSF PTAU181'), ('103675-5', 'PTAU181 PLASMA'), ('104663-0', 'PTAU217'), ('2742-5', 'ACE'), ('2890-2', 'UPCR'),
                ('3209-4', 'FACTOR VIII'),
@@ -72,9 +74,10 @@ CREATE TABLE warehouse_lab AS
                ('25907-7', 'STOOL ELASTASE'), ('2668-2', 'UR NOREPI 24H'), ('38494-1', 'METANEPHRINE'), ('2756-5', 'UR PH'), ('2889-4', 'UR PROT 24H'), ('9279-1', 'RESP RATE'), ('72514-3', 'PAIN SCORE'), ('8280-0', 'WAIST'), ('2703-7', 'PO2 ART'),
                ('2019-8', 'PCO2 ART'), ('28542-9', 'MPV'), ('74117-3', 'ADALIMUMAB'), ('14836-1', 'METHOTREXATE'),
                ('48498-0', 'SAA'), ('14628-2', 'BILE ACIDS'), ('2338-2', 'GLUCAGON'), ('27882-0', 'PROINSULIN'), ('32554-8', 'THIAMINE'), ('30552-4', 'VITAMIN B6'), ('62419-7', 'GALECTIN 3'),
-               ('53622-7', 'ADAMTS13'), ('91670-0', 'CSF OREXIN A'), ('1668-3', '17-OH PROGESTERONE'), ('92665-9', 'GDF15')) n(loinc, test_name) USING (loinc)
+               ('53622-7', 'ADAMTS13'), ('91670-0', 'CSF OREXIN A'), ('1668-3', '17-OH PROGESTERONE'), ('92665-9', 'GDF15'),
+               ('105304-0', 'PD-L1 TPS'), ('105303-2', 'PD-L1 CPS'), ('85329-1', 'ER PCT'), ('85325-9', 'PR PCT'), ('29593-1', 'KI-67 PCT'), ('94076-7', 'TMB'), ('35266-6', 'GLEASON'), ('44648-4', 'NOTTINGHAM'), ('92839-0', 'BRESLOW'), ('72089-6', 'NIHSS'), ('75859-9', 'MRS'), ('44760-7', 'MELD'), ('98152-2', 'CHILD-PUGH'), ('98488-0', 'FIB-4'), ('75842-5', 'CDAI')) n(loinc, test_name) USING (loinc) LEFT JOIN lab_range r USING (i, loinc)
   UNION ALL
-  SELECT 500000 + i, test_name, CASE WHEN is_positive THEN 'Positive' ELSE 'Negative' END, on_date
+  SELECT 500000 + i, test_name, CASE WHEN is_positive THEN 'Positive' ELSE 'Negative' END, on_date, NULL
   FROM marker JOIN (VALUES ('16112-5', 'ER IHC'), ('16113-3', 'PR IHC'), ('85319-2', 'HER2 IHC'), ('92843-2', 'FLT3 D835'), ('100022-3', 'IDH1 MUT'), ('100023-1', 'IDH2 MUT'), ('49556-4', 'P16 IHC'),
                ('8093-7', 'SSA AB'), ('43625-3', 'ACHR AB'), ('21619-2', 'APOE MUT'), ('48174-7', 'MTB NAA'), ('104715-8', 'HCV RNA'), ('3206-0', 'FVIII INHIBITOR'), ('4821-5', 'HLA-B27'),
                ('55135-8', 'ABL1 KD MUT'), ('21654-9', 'CFTR MUT'),
@@ -97,7 +100,22 @@ CREATE TABLE warehouse_lab AS
                ('17547-1', 'ROTAVIRUS AG'), ('14211-7', 'HEV IGG'), ('2349-9', 'UR GLUCOSE'),
                ('30246-3', 'CMV PCR'), ('15210-8', 'THYROGLOBULIN AB'), ('43914-1', 'B2GP1 IGG'), ('8076-2', 'JO1 AB'),
                ('80686-9', 'CYP2C9 MUT'), ('72512-7', 'VKORC1 MUT'), ('47403-1', 'CYP2D6 MUT'), ('66489-6', 'CYP2C19 MUT'), ('93412-5', 'SLCO1B1 MUT'),
-               ('21694-5', 'HFE MUT'), ('81846-8', 'C9ORF72 RPT')) n(loinc, test_name) USING (loinc);
+               ('21694-5', 'HFE MUT'), ('81846-8', 'C9ORF72 RPT'), ('21733-1', 'RET MUT')) n(loinc, test_name) USING (loinc);
+-- The sequencing lab names the mutation as text.
+CREATE TABLE warehouse_variant AS
+  SELECT 500000 + i AS person_id, name, on_date AS reported_on FROM variant JOIN (VALUES
+    ('12578', 'KRAS G12C'), ('12582', 'KRAS G12D'), ('12583', 'KRAS G12V'), ('12579', 'KRAS G12R'), ('12580', 'KRAS G13D'), ('177881', 'KRAS Q61H'), ('16609', 'EGFR L858R'), ('16613', 'EGFR T790M'), ('163343', 'EGFR EX19DEL'),
+    ('375941', 'BRAF V600K'), ('13900', 'NRAS Q61R'), ('73058', 'NRAS Q61K'), ('13652', 'PIK3CA H1047R'), ('13655', 'PIK3CA E545K'), ('31944', 'PIK3CA E542K'), ('12374', 'TP53 R175H'), ('12366', 'TP53 R273H'), ('12356', 'TP53 R248Q'),
+    ('156444', 'IDH1 R132H'), ('14716', 'IDH2 R140Q'), ('375987', 'IDH2 R172K'), ('3764845', 'ESR1 D538G'), ('3257895', 'ESR1 Y537S'), ('16339', 'FGFR3 S249C'), ('37055', 'MYD88 L265P'), ('7105', 'CFTR F508del'), ('7120', 'CFTR G551D'),
+    ('15333', 'HBB E6V'), ('17864', 'APOE E4'), ('17848', 'APOE E2'), ('1940', 'LRRK2 G2019S'), ('4290', 'GBA N370S'), ('4288', 'GBA L444P'), ('17662', 'BRCA1 185delAG'), ('17677', 'BRCA1 5382insC'), ('9325', 'BRCA2 6174delT'),
+    ('13426', 'TTR V122I'), ('13417', 'TTR V30M'), ('17967', 'SERPINA1 E342K'), ('17969', 'SERPINA1 E264V'), ('14763', 'SOD1 A4V'), ('9', 'HFE C282Y'), ('10', 'HFE H63D'), ('642', 'F5 R506Q'), ('13852', 'KIT D816V'),
+    ('822', 'APC I1307K'), ('13919', 'RET M918T'), ('7115', 'CFTR G542X')) n(variant, name) USING (variant);
+-- What is only picked from a list: a tumor's grade, HER2 low, and the class of heart failure.
+CREATE TABLE warehouse_grading AS
+  SELECT 500000 + i AS person_id, 'Tumor grade' AS scale, 'G' || grade AS answer, on_date AS graded_on FROM tumor_grade
+  UNION ALL SELECT 500000 + i, 'Gleason grade group', grade_group::VARCHAR, on_date FROM gleason
+  UNION ALL SELECT 500000 + i, 'HER2', 'Low', on_date FROM her2_low
+  UNION ALL SELECT 500000 + i, 'NYHA', ['I', 'II', 'III', 'IV'][class], on_date FROM heart_class;
 -- What people said about smoking, drinking and periods, for seven in ten.
 CREATE TABLE warehouse_social AS
   SELECT 500000 + i AS person_id, CASE WHEN is_smoker THEN 'Current' WHEN rnd(i, 'smoked') < 0.2 THEN 'Former' ELSE 'Never' END AS tobacco,
@@ -109,8 +127,8 @@ CREATE TABLE warehouse_blood_group AS
   FROM p WHERE rnd(i, 'typed') < 0.6;
 -- The oncology clinic keeps its own log of treatment: one row for each line of therapy, with what the scans showed.
 CREATE TABLE warehouse_oncology AS
-  SELECT 500000 + i AS person_id, line AS line_no, t.on_date AS started_on, r.outcome AS best_response, r.seen_on AS responded_on, x.seen_on AS progressed_on
-  FROM treatment_line t LEFT JOIN (FROM response WHERE outcome != 'progression') r USING (i, line) LEFT JOIN (FROM response WHERE outcome = 'progression') x USING (i, line);
+  SELECT 500000 + i AS person_id, line AS line_no, regimen, t.on_date AS started_on, r.outcome AS best_response, r.seen_on AS responded_on, x.seen_on AS progressed_on
+  FROM treatment_line t JOIN (SELECT i, line, string_agg(upper(drug), ' + ' ORDER BY drug) AS regimen FROM cancer_drug GROUP BY ALL) USING (i, line) LEFT JOIN (FROM response WHERE outcome != 'progression') r USING (i, line) LEFT JOIN (FROM response WHERE outcome = 'progression') x USING (i, line);
 
 -- Tumor boards write the stage as a group, such as IIA, and skip one patient in five.
 CREATE TABLE warehouse_staging AS
@@ -216,6 +234,11 @@ CREATE TABLE lims_specimen AS
          specimen_class, organ, drawn AS collected_on,
          -- Filled in by pathology, for 19 pieces of tissue in 20.
          CASE WHEN organ IS NULL OR specimen_class = 'Placenta' OR rnd(i, 'pathology' || a) < 0.05 THEN NULL WHEN a BETWEEN 301 AND 399 AND a % 10 IN (1, 2) THEN 'Adjacent normal' WHEN is_healthy OR a BETWEEN 600 AND 699 THEN 'Normal' WHEN is_cancer AND a NOT BETWEEN 450 AND 499 THEN 'Tumor' ELSE 'Lesional' END AS pathology,
+         -- Where a tumor came from and how much of the piece is tumor, for nine in ten, and a count for frozen cells.
+         CASE WHEN pathology = 'Tumor' AND rnd(i, 'origin' || a) < 0.93 THEN CASE a WHEN 500 THEN 'Metastatic' ELSE 'Primary' END END AS tumor_origin,
+         CASE WHEN pathology = 'Tumor' AND rnd(i, 'reviewed' || a) < 0.9 THEN 5 * (2 + (rnd(i, 'tumor content' || a) ** 0.7 * 17)::INT) END AS tumor_pct,
+         CASE WHEN specimen_class = 'PBMC' AND drawn >= DATE '2015-01-01' THEN round(98 - rnd(i, 'viability' || d) ** 2 * 45) END AS viability_pct,
+         CASE WHEN specimen_class = 'PBMC' THEN round(1 + rnd(i, 'cells' || d) * 24, 1) END AS cells_million,
          -- Older tubes were not always measured.
          CASE WHEN drawn >= DATE '2016-01-01' OR rnd(i, 'measured' || d) < 0.6 THEN volume_ul END AS volume_ul,
          CASE WHEN volume_ul IS NOT NULL THEN floor(rnd(i, 'thaw' || d || '-' || a) ** 2 * 4)::INT END AS thaw_count,
@@ -229,5 +252,5 @@ CREATE TABLE lims_assay AS
   USING (specimen_class) WHERE rnd(label, assay) < share;
 
 CREATE TABLE exports AS SELECT t AS table_name, t || '.parquet' AS file_name FROM (VALUES
-  ('warehouse_person'), ('warehouse_condition'), ('warehouse_medication'), ('warehouse_procedure'), ('warehouse_lab'), ('warehouse_staging'), ('warehouse_oncology'), ('warehouse_social'), ('warehouse_blood_group'),
+  ('warehouse_person'), ('warehouse_condition'), ('warehouse_medication'), ('warehouse_procedure'), ('warehouse_lab'), ('warehouse_staging'), ('warehouse_variant'), ('warehouse_grading'), ('warehouse_oncology'), ('warehouse_social'), ('warehouse_blood_group'),
   ('lims_participant'), ('lims_specimen'), ('lims_assay')) e(t);

@@ -45,6 +45,16 @@ is the one at diagnosis: it stays the same when the cancer spreads later, which 
 progression and death. The store dates them like any other event, so "pembrolizumab as second line" is that drug around second
 line treatment. No query field was needed. Hospitals without a treatment log answer "indeterminate".
 
+**A response belongs to a treatment.** "Progressed on osimertinib" is one fact, and progression at some time plus osimertinib at some time is another. So an
+observation can name the treatment it is about (`onTreatment`), and the store has one row for each drug of that line. A hospital that logs responses without the drug answers "indeterminate".
+
+**A mutation and a drug class are codes too.** A mutation is its ClinVar number, under the gene's LOINC code, so a hospital that knows only the gene gives an upper limit. A class such as
+GLP-1 receptor agonist is its MED-RT code, over the RxNorm codes of the drugs. Members come from RxClass, plus the class on the FDA label where RxClass has none for an ingredient.
+Both lists are in the public domain. Scores and grades are LOINC numbers and SNOMED codes, like other results.
+
+**Normal is what the laboratory said.** `above-normal` compares a number with the range that came with that result, because ranges differ by laboratory, age and sex. The platform
+holds no ranges of its own. A result without a range is neither above nor below.
+
 **Same day means a collection day.** `sameDay` finds tissue and blood from one visit. The store has dates and no visits, so two visits on one day count as one.
 
 **A healthy donor is recorded, not inferred.** Having no diagnosis on file doesn't show that someone is
@@ -109,7 +119,11 @@ looks only at the noisy count, so a true zero also reads as "too few". At `epsil
   data, so repeating or reordering a question gives nothing new.
 - *Equal questions are written one way first* (`plainQuery`), where their form shows that they are equal: two alternatives of one kind are one event with both
   codes, and an event that something is placed around needn't be listed again. A collection year that every specimen meets is dropped too, going by the
-  date of the data and `collectingSince` in `site.json`, never by the oldest specimen in the store, which would say something about a patient. Codes that cover each other aren't compared, so some equal questions still differ.
+  date of the data and `collectingSince` in `site.json`, never by the oldest specimen in the store, which would say something about a patient. A condition goes if a stricter one already covers it, such
+  as a gene beside one of its mutations, or within 60 days beside within 30. So does a limit beyond a score's scale, and a specimen type that never has the number asked for. What only the rows could
+  show stays: an HbA1c of at least 4.0 and of at least 4.1 may be the same people, and both cost budget.
+- *Different questions can still close in on dates.* There are 136 windows and gaps before or after one event, nearly all different counts, and counts for several of them roughly show when things happened in a small group.
+  We kept the windows of 1 and 3 days, because sepsis and stroke studies need them. Only a budget limits this.
 - *An answer is one count.* Specimens are the patients times the tubes the question needs from each, so they need no noise of
   their own and cost nothing. An answer costs one `epsilon`, down from up to four when it also counted every matching tube.
 - *The guarantee holds up to a total.* `budget` caps what one build of the data can give away, over all

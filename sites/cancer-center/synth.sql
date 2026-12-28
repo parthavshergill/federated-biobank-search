@@ -32,15 +32,17 @@ CREATE TABLE registry AS
          compact(dx_date) AS date_dx,
          -- 1 to 4 for solid tumors, 0 in situ, 8 not applicable, 9 unknown.
          CASE WHEN p.diagnosis = 'breast-cancer' AND rnd(p.i, 'insitu') < 0.16 THEN '0' WHEN tumor_stage.i IS NULL THEN '8' WHEN rnd(p.i, 'unstaged') < 0.06 THEN '9' ELSE stage::VARCHAR END AS stage_group,
+         -- 1 to 4, or 9 for unknown. Prostate cancer has a Gleason score instead.
+         coalesce(tumor_grade.grade, 9)::VARCHAR AS grade_group, gleason.score AS gleason_score, gleason.grade_group AS gleason_grade_group,
          CASE WHEN mets.on_date = dx_date THEN '1' ELSE '0' END AS mets_at_dx,
          CASE WHEN mets.on_date > dx_date THEN left(compact(mets.on_date), CASE WHEN rnd(p.i, 'noday') < 0.1 THEN 6 ELSE 8 END) END AS date_distant_recurrence, -- day unknown
          CASE WHEN p.diagnosis = 'breast-cancer' THEN summary(p.i, '16112-5') END AS er_summary,
          CASE WHEN p.diagnosis = 'breast-cancer' THEN summary(p.i, '16113-3') END AS pr_summary,
-         CASE WHEN p.diagnosis = 'breast-cancer' THEN summary(p.i, '85319-2') END AS her2_summary,
+         CASE WHEN p.diagnosis = 'breast-cancer' THEN summary(p.i, '85319-2') END AS her2_summary, CASE WHEN her2_low.i IS NOT NULL THEN '1' END AS her2_low,
          CASE WHEN proc.i IS NULL OR proc.cpt LIKE '3824%' THEN '00' WHEN p.diagnosis = 'breast-cancer' AND proc.cpt = '19303' THEN '41' ELSE coalesce(op.code, '30') END AS surgery_code,
          CASE WHEN proc.cpt LIKE '3824%' THEN '10' ELSE '00' END AS transplant_code, compact(proc.on_date) AS date_surgery,
          compact(radiation.on_date) AS date_radiation, compact(chemo.on_date) AS date_chemo, CASE WHEN death.i IS NULL THEN '1' ELSE '0' END AS vital_status, compact(death.died_on) AS date_of_death
-  FROM p LEFT JOIN histology h ON h.diagnosis = p.diagnosis LEFT JOIN mets ON mets.i = p.i LEFT JOIN tumor_stage ON tumor_stage.i = p.i
+  FROM p LEFT JOIN histology h ON h.diagnosis = p.diagnosis LEFT JOIN mets ON mets.i = p.i LEFT JOIN tumor_stage ON tumor_stage.i = p.i LEFT JOIN tumor_grade ON tumor_grade.i = p.i LEFT JOIN gleason ON gleason.i = p.i LEFT JOIN her2_low ON her2_low.i = p.i
     -- Only the first operation is on file.
     LEFT JOIN (SELECT i, diagnosis, arg_min(cpt, on_date) AS cpt, min(on_date) AS on_date FROM procedure WHERE cpt IN ('19303', '19301', '44140', '32480', '55866', '58661', '58150', '50230', '48150', '43620', '60240', '38240', '38241', '51595', '54530', '50240', '43107', '47120', '47562', '61304') GROUP BY ALL) proc ON proc.i = p.i AND proc.diagnosis = p.diagnosis
     LEFT JOIN (VALUES ('breast-cancer', '19301', '22'), ('prostate-cancer', '55866', '50'), ('ovarian-cancer', '58661', '25'), ('serous-ovarian-cancer', '58661', '25'), ('endometrial-cancer', '58150', '40'),
@@ -62,7 +64,16 @@ CREATE TABLE molecular AS
                ('38530-2', 'BRCA2 MUT'), ('60033-8', 'PIK3CA MUT'), ('21739-8', 'TP53 MUT'), ('83052-1', 'PD-L1 IHC'), ('62862-8', 'MSI IHC'), ('18474-7', 'HER2 TISSUE IHC'),
                ('90927-5', 'RET FUSION'), ('90926-7', 'MET AMP'), ('100026-4', 'MET MUT'), ('93813-4', 'NTRK FUSION'), ('104295-1', 'ESR1 MUT'), ('21624-2', 'ATM MUT'), ('21719-0', 'NRAS MUT'), ('58483-9', 'BRAF MUT'), ('95784-5', 'FGFR2 FUSION'),
                ('21676-2', 'FGFR3 MUT'), ('54448-6', 'NPM1 MUT'), ('77171-7', 'KIT EX11'), ('104293-6', 'PDGFRA MUT'), ('105010-3', 'FRA IHC'), ('60252-4', 'MGMT METH'), ('93796-1', 'MYCN AMP'), ('33055-5', 'KI-67 IHC'), ('49457-5', 'AR IHC'),
-               ('96969-1', 'MYD88 MUT'), ('21551-7', 'PML-RARA'), ('20990-8', 'APC MUT'), ('41086-0', 'MLH1 MUT'), ('41084-5', 'MSH2 MUT'), ('21731-5', 'RB1 MUT')) n(loinc, test) USING (loinc);
+               ('96969-1', 'MYD88 MUT'), ('21551-7', 'PML-RARA'), ('20990-8', 'APC MUT'), ('41086-0', 'MLH1 MUT'), ('41084-5', 'MSH2 MUT'), ('21731-5', 'RB1 MUT'), ('21733-1', 'RET MUT')) n(loinc, test) USING (loinc);
+-- Its panel tells apart the common mutations of a few genes, by name.
+CREATE TABLE hotspot AS
+  SELECT mrn(i) AS mrn, name, compact(on_date) AS date_reported FROM variant JOIN (VALUES
+    ('12578', 'KRAS G12C'), ('12582', 'KRAS G12D'), ('12583', 'KRAS G12V'), ('12579', 'KRAS G12R'), ('12580', 'KRAS G13D'), ('177881', 'KRAS Q61H'), ('16609', 'EGFR L858R'), ('16613', 'EGFR T790M'), ('163343', 'EGFR EX19DEL'),
+    ('375941', 'BRAF V600K'), ('13900', 'NRAS Q61R'), ('73058', 'NRAS Q61K'), ('13652', 'PIK3CA H1047R'), ('13655', 'PIK3CA E545K'), ('31944', 'PIK3CA E542K'), ('156444', 'IDH1 R132H'), ('14716', 'IDH2 R140Q'), ('375987', 'IDH2 R172K'),
+    ('13919', 'RET M918T')) n(variant, name) USING (variant);
+-- Pathology scores that are numbers.
+CREATE TABLE pathology_score AS
+  SELECT mrn(i) AS mrn, score, value, compact(on_date) AS date_reported FROM lab JOIN (VALUES ('105304-0', 'PDL1 TPS'), ('29593-1', 'KI67 PCT'), ('94076-7', 'TMB')) n(loinc, score) USING (loinc);
 
 CREATE TABLE bsi_study AS FROM (VALUES
   ('ST-01', 'Broad research and AI'), ('ST-02', 'Broad research'), ('ST-03', 'This study only'), ('ST-04', 'Non-profit research')) s(study_id, consent_scope);
@@ -72,7 +83,8 @@ CREATE TABLE bsi_subject AS
   FROM p;
 
 -- UDF_101 is the MRN here, UDF_102 the hours from collection to freezer, UDF_103 the tube and
--- UDF_104 whether tissue is tumor (T) or normal tissue from beside it (N). The
+-- UDF_104 whether tissue is tumor (T) or normal tissue from beside it (N). UDF_105 is P for the primary tumor and
+-- M for a metastasis, UDF_106 the percentage of tumor cells and UDF_107 the RNA integrity number of tissue. The
 -- numbers would differ at another BSI site.
 CREATE TABLE draw AS
   SELECT i, diagnosis, d, (dx_date - days(60) + days(rnd(i, 'draw' || d) * 1500))::DATE AS drawn
@@ -94,7 +106,11 @@ CREATE TABLE bsi_vial AS
          -- One in ten has no recorded processing time.
          CASE WHEN rnd(i, 'nohours' || d) >= 0.1 THEN round(0.5 + rnd(i, 'hours' || d) ** 2 * 24, 1) END AS "UDF_102",
          CASE WHEN is_tissue THEN NULL WHEN m.material = 'Serum' THEN 'SST' WHEN m.material = 'Bone Marrow' THEN 'HEP' WHEN rnd(i, 'tube' || d) < 0.45 AND drawn >= DATE '2017-01-01' THEN 'STRECK' WHEN rnd(i, 'tube' || d) > 0.92 THEN 'ACD' ELSE 'EDTA' END AS "UDF_103",
-         CASE WHEN is_tissue AND rnd(i, 'reviewed' || d || m.n) < 0.95 THEN CASE WHEN m.n IN (9, 10) THEN 'N' ELSE 'T' END END AS "UDF_104"
+         CASE WHEN is_tissue AND rnd(i, 'reviewed' || d || m.n) < 0.95 THEN CASE WHEN m.n IN (9, 10) THEN 'N' ELSE 'T' END END AS "UDF_104",
+         CASE WHEN "UDF_104" = 'T' THEN CASE d WHEN 9 THEN 'M' ELSE 'P' END END AS "UDF_105",
+         CASE WHEN "UDF_104" = 'T' AND rnd(i, 'tumor content seen' || d || m.n) < 0.85 THEN 5 * (3 + (rnd(i, 'tumor content' || d || m.n) ** 0.7 * 16)::INT) END AS "UDF_106",
+         -- Fixing tissue in formalin breaks RNA.
+         CASE WHEN is_tissue AND rnd(i, 'rin seen' || d || m.n) < 0.8 THEN round(CASE m.material WHEN 'Frozen Tissue' THEN 5 + rnd(i, 'rin' || d || m.n) * 4.6 ELSE 1.6 + rnd(i, 'rin' || d || m.n) * 3 END, 1) END AS "UDF_107"
   FROM (SELECT i, diagnosis, d, drawn, organs[1 + floor(rnd(i, 'organ') * len(organs))::INT] AS organ
         FROM draw LEFT JOIN (SELECT diagnosis, list(organ ORDER BY organ) AS organs FROM disease_material WHERE material = 'tissue' GROUP BY diagnosis) USING (diagnosis)
         UNION ALL -- a biopsy of the first metastasis, for one person in three
@@ -103,4 +119,4 @@ CREATE TABLE bsi_vial AS
     LEFT JOIN (SELECT i, organ, min(on_date) AS biopsied_on, max(on_date) AS operated_on FROM procedure JOIN procedure_tissue USING (snomed) WHERE on_date >= DATE '2012-06-01' GROUP BY ALL) USING (i, organ) LEFT JOIN (SELECT diagnosis, true AS has_marrow FROM disease_material WHERE material = 'marrow') USING (diagnosis), (SELECT *, material IN ('FFPE Block', 'Frozen Tissue') AS is_tissue FROM kind) m
   WHERE (NOT is_tissue OR organ IS NOT NULL) AND (d < 9 OR m.n IN (3, 8)) AND (m.material != 'Bone Marrow' OR has_marrow) AND rnd(i, 'kept' || d || m.n) < share;
 
-CREATE TABLE exports AS SELECT t AS table_name, t || '.csv' AS file_name FROM (VALUES ('registry'), ('treatment'), ('molecular'), ('bsi_study'), ('bsi_subject'), ('bsi_vial')) e(t);
+CREATE TABLE exports AS SELECT t AS table_name, t || '.csv' AS file_name FROM (VALUES ('registry'), ('treatment'), ('molecular'), ('hotspot'), ('pathology_score'), ('bsi_study'), ('bsi_subject'), ('bsi_vial')) e(t);

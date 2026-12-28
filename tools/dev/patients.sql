@@ -1247,7 +1247,7 @@ CREATE TABLE disease_drug AS FROM (VALUES
   ('breast-cancer', 'fulvestrant', '282357', 0.10), ('breast-cancer', 'capecitabine', '194000', 0.12), ('ductal-breast-cancer', 'letrozole', '72965', 0.45),
   ('ductal-breast-cancer', 'palbociclib', '1601374', 0.12), ('ductal-breast-cancer', 'doxorubicin', '3639', 0.30), ('ductal-breast-cancer', 'cyclophosphamide', '3002', 0.35),
   ('ductal-breast-cancer', 'Paclitaxel', '56946', 0.30), ('lung-cancer', 'nivolumab', '1597876', 0.12), ('lung-cancer', 'durvalumab', '1919503', 0.12),
-  ('lung-cancer', 'pemetrexed', '68446', 0.30), ('lung-cancer', 'atezolizumab', '1792776', 0.08), ('lung-cancer', 'alectinib', '1727455', 0.75), ('lung-cancer', 'sotorasib', '2550714', 0.40),
+  ('lung-cancer', 'pemetrexed', '68446', 0.30), ('lung-cancer', 'atezolizumab', '1792776', 0.08), ('lung-cancer', 'alectinib', '1727455', 0.75), ('lung-cancer', 'sotorasib', '2550714', 0.65),
   ('lung-cancer', 'cisplatin', '2555', 0.20), ('lung-cancer', 'docetaxel', '72962', 0.12), ('small-cell-lung-cancer', 'etoposide', '4179', 0.70),
   ('small-cell-lung-cancer', 'atezolizumab', '1792776', 0.35), ('colon-cancer', 'fluorouracil', '4492', 0.45), ('colon-cancer', 'oxaliplatin', '32592', 0.40),
   ('colon-cancer', 'irinotecan', '51499', 0.20), ('colon-cancer', 'bevacizumab', '253337', 0.20), ('colon-cancer', 'cetuximab', '318341', 0.20),
@@ -1288,7 +1288,7 @@ CREATE TABLE disease_drug AS FROM (VALUES
   ('cystic-fibrosis', 'elexacaftor', '2256951', 0.65), ('cystic-fibrosis', 'dornase alfa', '337623', 0.50), ('sickle-cell-disease', 'voxelotor', '2265678', 0.08),
   ('sickle-cell-disease', 'crizanlizumab', '2262279', 0.08), ('covid-19', 'nirmatrelvir', '2587892', 0.12), ('covid-19', 'remdesivir', '2284718', 0.15),
   ('covid-19', 'dexamethasone', '3264', 0.15),
-  ('lung-cancer', 'lorlatinib', '2103164', 0.40), ('lung-adenocarcinoma', 'lorlatinib', '2103164', 0.40), ('lung-adenocarcinoma', 'alectinib', '1727455', 0.75), ('lung-adenocarcinoma', 'sotorasib', '2550714', 0.40),
+  ('lung-cancer', 'lorlatinib', '2103164', 0.40), ('lung-adenocarcinoma', 'lorlatinib', '2103164', 0.40), ('lung-adenocarcinoma', 'alectinib', '1727455', 0.75), ('lung-adenocarcinoma', 'sotorasib', '2550714', 0.65),
   ('breast-cancer', 'abemaciclib', '1946825', 0.12), ('breast-cancer', 'trastuzumab deruxtecan', '2267582', 0.40), ('breast-cancer', 'olaparib', '1597582', 0.40), ('ductal-breast-cancer', 'pertuzumab', '1298944', 0.55),
   ('multiple-myeloma', 'teclistamab', '2619426', 0.20), ('stomach-cancer', 'zolbetuximab', '2695869', 0.30), ('stomach-cancer', 'trastuzumab deruxtecan', '2267582', 0.35), ('bladder-cancer', 'BCG, live, Tice strain', '221050', 0.40),
   ('hiv', 'dolutegravir', '1433868', 0.35), ('duchenne', 'eteplirsen', '1810569', 0.15), ('type-2-diabetes', 'exenatide', '60548', 0.05), ('osteoarthritis', 'acetaminophen', '161', 0.50), ('muscle-pain', 'acetaminophen', '161', 0.40),
@@ -1951,7 +1951,9 @@ CREATE TABLE disease_lab AS FROM (VALUES
   ('amyloidosis', '48498-0', 10, 300), ('rheumatoid-arthritis', '48498-0', 7, 120), ('sepsis', '48498-0', 80, 900), ('primary-biliary-cholangitis', '14628-2', 15, 180), ('cirrhosis', '14628-2', 12, 150),
   ('type-1-diabetes', '2338-2', 60, 200), ('type-1-diabetes', '27882-0', 0.5, 4), ('type-2-diabetes', '2338-2', 90, 230), ('type-2-diabetes', '27882-0', 9, 60), ('alcohol-dependence', '32554-8', 25, 75), ('hfref', '62419-7', 15, 45),
   ('hfpef', '62419-7', 14, 40), ('siadh', '2951-2', 115, 131), ('siadh', '2692-2', 240, 272), ('gilbert', '1975-2', 1.4, 4),
-  ('ttp', '53622-7', 0.5, 9.5), ('narcolepsy', '91670-0', 10, 110), ('congenital-adrenal-hyperplasia', '1668-3', 900, 9500), ('heart-failure', '92665-9', 1300, 7000)
+  ('ttp', '53622-7', 0.5, 9.5), ('narcolepsy', '91670-0', 10, 110), ('congenital-adrenal-hyperplasia', '1668-3', 900, 9500), ('heart-failure', '92665-9', 1300, 7000),
+  ('stroke', '72089-6', 1, 22), ('stroke', '75859-9', 1, 5), ('cirrhosis', '44760-7', 7, 32), ('cirrhosis', '98152-2', 5, 13), ('cirrhosis', '98488-0', 2.8, 9), ('hepatic-fibrosis', '98488-0', 1.5, 3.6),
+  ('hepatitis-c', '98488-0', 0.8, 4.5), ('hepatitis-b', '98488-0', 0.7, 3.2), ('steatohepatitis', '98488-0', 0.9, 4), ('fatty-liver', '98488-0', 0.5, 1.9), ('rheumatoid-arthritis', '75842-5', 2, 48), ('melanoma', '92839-0', 0.3, 6.5)
 ) d(diagnosis, loinc, low, high);
 
 -- The same, for a disease whose stage says what a test shows.
@@ -2046,7 +2048,8 @@ CREATE TABLE disease_marker AS FROM (VALUES
   ('scarlet-fever', '18481-2', 0.92), ('pelvic-inflammatory', '21613-5', 0.30), ('epididymitis', '21613-5', 0.25), ('burning-urination', '630-4', 0.55),
   ('cytomegalovirus', '30246-3', 0.90), ('kidney-transplant-rejection', '30246-3', 0.15), ('hashimoto-thyroiditis', '15210-8', 0.75), ('graves-disease', '15210-8', 0.50), ('antiphospholipid', '43914-1', 0.65),
   ('lupus', '43914-1', 0.20), ('dermatomyositis', '8076-2', 0.20), ('polymyositis', '8076-2', 0.30), ('bacteremia', '600-7', 0.95),
-  ('hemochromatosis', '21694-5', 0.92), ('als', '81846-8', 0.08), ('frontotemporal-dementia', '81846-8', 0.12)
+  ('hemochromatosis', '21694-5', 0.92), ('als', '81846-8', 0.08), ('frontotemporal-dementia', '81846-8', 0.12),
+  ('medullary-thyroid-cancer', '21733-1', 0.65)
 ) d(diagnosis, loinc, positive);
 -- Drugs that are only given to people who have a marker, or who don't have it, in diseases that are tested for it. One of the tests is enough.
 CREATE TABLE drug_marker AS FROM (VALUES
@@ -2065,7 +2068,8 @@ CREATE TABLE drug_marker AS FROM (VALUES
   ('tofersen', '40833-6', true), ('avapritinib', '104293-6', true), ('tretinoin', '21551-7', true), ('abacavir', '50956-2', false), ('satralizumab', '43638-6', true), ('inebilizumab', '43638-6', true), ('ravulizumab', '43638-6', true),
   ('ravulizumab', '43625-3', true), ('eculizumab', '43638-6', true), ('eculizumab', '43625-3', true), ('zilucoplan', '43625-3', true), ('efgartigimod alfa', '43625-3', true),
   ('brentuximab vedotin', '10432-3', true), ('rituximab', '10438-0', true), ('obinutuzumab', '10438-0', true),
-  ('gilteritinib', '79210-1', true), ('midostaurin', '79210-1', true), ('quizartinib', '79210-1', true)
+  ('gilteritinib', '79210-1', true), ('midostaurin', '79210-1', true), ('quizartinib', '79210-1', true),
+  ('selpercatinib', '21733-1', true), ('pralsetinib', '21733-1', true)
 ) d(drug, loinc, is_positive);
 -- Drugs given together: whoever gets the second also gets the first, if its share is at least as large.
 CREATE TABLE drug_pair AS FROM (VALUES
@@ -2321,7 +2325,9 @@ INSERT INTO has_disease
 -- How far a disease has gone, where doctors stage it. Three in ten have none on record. A kidney transplant means the last stage.
 CREATE TABLE disease_stage AS FROM (VALUES
   ('chronic-kidney-disease', 1, 0.05, '431855005', 'N18.1'), ('chronic-kidney-disease', 2, 0.20, '431856006', 'N18.2'), ('chronic-kidney-disease', 3, 0.70, '433144002', 'N18.30'),
-  ('chronic-kidney-disease', 4, 0.90, '431857002', 'N18.4'), ('chronic-kidney-disease', 5, 1.00, '433146000', 'N18.5')
+  ('chronic-kidney-disease', 4, 0.90, '431857002', 'N18.4'), ('chronic-kidney-disease', 5, 1.00, '433146000', 'N18.5'),
+  ('cervical-dysplasia', 1, 0.45, '285836003', 'N87.0'), ('cervical-dysplasia', 2, 0.72, '285838002', 'N87.1'), ('cervical-dysplasia', 3, 1.00, '92564006', 'D06.9'),
+  ('asthma', 1, 0.60, '426979002', 'J45.30'), ('asthma', 2, 1.00, '427295004', 'J45.40')
 ) d(diagnosis, stage, upto, snomed, icd10cm);
 CREATE TABLE staged AS
   SELECT i, h.diagnosis, s.stage, s.snomed, s.icd10cm, s.stage = 5 OR rnd(i, 'stage on record') < 0.7 AS on_record
@@ -2347,9 +2353,34 @@ CREATE TABLE tumor_stage AS
 
 -- What each test would say, and for three patients in four what it did say: at once if the disease is acute, within a month for a tumor. Everyone else has a few such tests too.
 -- 58415-1 is one of the mutations that 58483-9 finds.
-CREATE TABLE marker_truth AS SELECT i, loinc, h.dx_date, a.diagnosis IS NOT NULL AS is_acute, p.is_cancer, rnd(i, 'marker' || CASE loinc WHEN '58483-9' THEN '58415-1' ELSE loinc END) < positive AS is_positive
+CREATE TABLE marker_truth AS SELECT i, h.diagnosis, loinc, h.dx_date, a.diagnosis IS NOT NULL AS is_acute, p.is_cancer, rnd(i, 'marker' || CASE loinc WHEN '58483-9' THEN '58415-1' ELSE loinc END) < positive AS is_positive
   FROM has_disease h JOIN disease_marker USING (diagnosis) JOIN (SELECT i, is_cancer, is_female FROM p) p USING (i) LEFT JOIN disease_acute a USING (diagnosis) LEFT JOIN first_seen ON name = loinc
   WHERE (since IS NULL OR h.dx_date >= since) AND (loinc != '82675-0' OR is_female) QUALIFY row_number() OVER (PARTITION BY i, loinc ORDER BY positive DESC, h.dx_date) = 1;
+-- Which mutation of the gene it is, as a ClinVar number. Shares add up in order, and what is left is some other mutation. No diagnosis: anyone else.
+CREATE TABLE gene_variant AS FROM (VALUES
+  (NULL, '21702-6', '12578', 0.4), (NULL, '21702-6', '12583', 0.59), (NULL, '21702-6', '12582', 0.76), (NULL, '21702-6', '177881', 0.82), (NULL, '21702-6', '12580', 0.85), (NULL, '21702-6', '12579', 0.86),
+  ('lung-cancer', '21702-6', '12578', 0.4), ('lung-cancer', '21702-6', '12583', 0.59), ('lung-cancer', '21702-6', '12582', 0.76), ('lung-cancer', '21702-6', '177881', 0.82), ('lung-cancer', '21702-6', '12580', 0.85),
+  ('lung-cancer', '21702-6', '12579', 0.86), ('lung-adenocarcinoma', '21702-6', '12578', 0.4), ('lung-adenocarcinoma', '21702-6', '12583', 0.59), ('lung-adenocarcinoma', '21702-6', '12582', 0.76),
+  ('lung-adenocarcinoma', '21702-6', '177881', 0.82), ('lung-adenocarcinoma', '21702-6', '12580', 0.85), ('lung-adenocarcinoma', '21702-6', '12579', 0.86), ('colon-cancer', '21702-6', '12582', 0.3),
+  ('colon-cancer', '21702-6', '12583', 0.52), ('colon-cancer', '21702-6', '12580', 0.71), ('colon-cancer', '21702-6', '12578', 0.79), ('colon-cancer', '21702-6', '177881', 0.82), ('colon-cancer', '21702-6', '12579', 0.83),
+  ('rectal-cancer', '21702-6', '12582', 0.3), ('rectal-cancer', '21702-6', '12583', 0.52), ('rectal-cancer', '21702-6', '12580', 0.71), ('rectal-cancer', '21702-6', '12578', 0.79), ('rectal-cancer', '21702-6', '177881', 0.82),
+  ('rectal-cancer', '21702-6', '12579', 0.83), ('small-bowel-cancer', '21702-6', '12582', 0.3), ('small-bowel-cancer', '21702-6', '12583', 0.52), ('small-bowel-cancer', '21702-6', '12580', 0.71),
+  ('small-bowel-cancer', '21702-6', '12578', 0.79), ('small-bowel-cancer', '21702-6', '177881', 0.82), ('small-bowel-cancer', '21702-6', '12579', 0.83), ('pancreatic-cancer', '21702-6', '12582', 0.42),
+  ('pancreatic-cancer', '21702-6', '12583', 0.74), ('pancreatic-cancer', '21702-6', '12579', 0.89), ('pancreatic-cancer', '21702-6', '177881', 0.95), ('pancreatic-cancer', '21702-6', '12578', 0.965), (NULL, '21665-5', '163343', 0.38),
+  (NULL, '21665-5', '16609', 0.78), (NULL, '21665-5', '16613', 0.84), (NULL, '58483-9', '375941', 0.9), ('melanoma', '58483-9', '375941', 0.9), (NULL, '21719-0', '13900', 0.42), (NULL, '21719-0', '73058', 0.76),
+  ('melanoma', '21719-0', '13900', 0.42), ('melanoma', '21719-0', '73058', 0.76), (NULL, '60033-8', '13652', 0.4), (NULL, '60033-8', '13655', 0.64), (NULL, '60033-8', '31944', 0.79), (NULL, '21739-8', '12374', 0.07),
+  (NULL, '21739-8', '12366', 0.14), (NULL, '21739-8', '12356', 0.2), (NULL, '100022-3', '156444', 0.5), ('astrocytoma', '100022-3', '156444', 0.9), ('oligodendroglioma', '100022-3', '156444', 0.9),
+  ('brain-cancer', '100022-3', '156444', 0.9), ('glioblastoma', '100022-3', '156444', 0.9), ('bile-duct-cancer', '100022-3', '156444', 0.05), (NULL, '100023-1', '14716', 0.72), (NULL, '100023-1', '375987', 0.92),
+  (NULL, '104295-1', '3764845', 0.36), (NULL, '104295-1', '3257895', 0.6), (NULL, '21676-2', '16339', 0.6), (NULL, '96969-1', '37055', 0.97), (NULL, '21654-9', '7105', 0.86), (NULL, '21654-9', '7115', 0.9),
+  (NULL, '21654-9', '7120', 0.94), ('sickle-cell-disease', '21689-5', '15333', 0.98), ('sickle-cell-trait', '21689-5', '15333', 0.98), ('alzheimers-disease', '21619-2', '17864', 0.94), ('alzheimers-disease', '21619-2', '17848', 1),
+  ('mild-cognitive-impairment', '21619-2', '17864', 0.94), ('mild-cognitive-impairment', '21619-2', '17848', 1), (NULL, '21619-2', '17864', 0.62), (NULL, '21619-2', '17848', 1), (NULL, '53876-9', '1940', 0.85),
+  (NULL, '41104-1', '4290', 0.5), (NULL, '41104-1', '4288', 0.75), ('parkinsons-disease', '41104-1', '4290', 0.5), ('parkinsons-disease', '41104-1', '4288', 0.75), ('gaucher-disease', '41104-1', '4290', 0.72),
+  ('gaucher-disease', '41104-1', '4288', 0.92), (NULL, '21636-6', '17662', 0.12), (NULL, '21636-6', '17677', 0.22), (NULL, '38530-2', '9325', 0.12), (NULL, '48033-5', '13426', 0.5), (NULL, '48033-5', '13417', 0.78),
+  (NULL, '21723-2', '17967', 0.85), (NULL, '21723-2', '17969', 0.98), (NULL, '40833-6', '14763', 0.35), ('hemochromatosis', '21694-5', '9', 0.85), ('hemochromatosis', '21694-5', '10', 0.98), (NULL, '21694-5', '9', 0.35),
+  (NULL, '21694-5', '10', 0.97), (NULL, '21667-1', '642', 1), (NULL, '20990-8', '822', 0.08), (NULL, '21733-1', '13919', 0.55)
+) d(diagnosis, loinc, variant, upto);
+-- Drugs that work on one mutation only.
+CREATE TABLE drug_variant AS FROM (VALUES ('sotorasib', '12578'), ('adagrasib', '12578'), ('avapritinib', '13852')) d(drug, variant);
 CREATE TABLE marker AS
   SELECT i, loinc, is_positive, (dx_date + days(CASE WHEN is_acute THEN rnd(i, 'tested on') * 2 WHEN is_cancer THEN 7 + rnd(i, 'tested on') * 20 ELSE rnd(i, 'tested on') * 10 END))::DATE AS on_date
   FROM marker_truth WHERE rnd(i, 'tested' || loinc) < CASE WHEN loinc IN ('16112-5', '16113-3', '85319-2') THEN 0.94 ELSE 0.75 END AND on_date < today()
@@ -2367,12 +2398,26 @@ CREATE TABLE marker AS
                          ('80686-9', 0.35, 0.02), ('72512-7', 0.6, 0.02), ('47403-1', 0.45, 0.025), ('66489-6', 0.55, 0.025), ('93412-5', 0.28, 0.02),
                          ('21694-5', 0.12, 0.01)) t(loinc, positive, share)) ANTI JOIN marker_truth USING (i, loinc) LEFT JOIN first_seen ON name = loinc
   WHERE rnd(i, 'tested' || loinc) < share AND on_date < today() AND (since IS NULL OR on_date >= since) AND (loinc != '82675-0' OR is_female);
+CREATE TABLE variant_truth AS
+  SELECT i, loinc, variant, NULL::DATE AS found_on FROM (
+    SELECT *, CASE WHEN (diagnosis, loinc) IN (SELECT (diagnosis, loinc) FROM gene_variant WHERE diagnosis IS NOT NULL) THEN diagnosis END AS listed FROM (
+      SELECT i, diagnosis, loinc FROM marker_truth WHERE is_positive UNION ALL SELECT i, NULL, loinc FROM marker ANTI JOIN marker_truth USING (i, loinc) WHERE is_positive)) t
+    JOIN gene_variant v USING (loinc) WHERE v.diagnosis IS NOT DISTINCT FROM listed AND rnd(i, 'variant' || loinc) < upto
+      -- V600E has its own test, so what the wider test finds besides it is mostly V600K.
+      AND (loinc != '58483-9' OR i NOT IN (SELECT i FROM marker_truth WHERE loinc = '58415-1' AND is_positive))
+  QUALIFY row_number() OVER (PARTITION BY i, loinc ORDER BY upto) = 1
+  UNION ALL
+  SELECT i, NULL, '13852', (dx_date + days(rnd(i, 'variant on') * 30))::DATE AS found_on FROM has_disease WHERE diagnosis = 'mastocytosis' AND rnd(i, 'variant') < 0.9 AND found_on < today();
+CREATE TABLE variant AS
+  SELECT i, loinc, variant, on_date FROM variant_truth JOIN marker USING (i, loinc) WHERE is_positive
+  UNION ALL SELECT i, loinc, variant, found_on FROM variant_truth WHERE loinc IS NULL;
 -- Who would get which drug: the marker has to fit, where the disease is tested for it, and drugs given together are given to the same people.
 CREATE TABLE prescribed AS
   SELECT i, h.diagnosis, h.dx_date, d.drug, rxnorm, coalesce(partner, lower(d.drug)) AS plan, coalesce(since, DATE '1900-01-01') AS since
   FROM has_disease h JOIN disease_drug d ON d.diagnosis = h.diagnosis LEFT JOIN drug_pair ON drug_pair.drug = lower(d.drug) LEFT JOIN drug_since ON lower(drug_since.drug) = lower(d.drug)
   WHERE rnd(i, 'takes' || CASE WHEN partner IS NOT NULL AND EXISTS (FROM disease_drug o WHERE o.diagnosis = h.diagnosis AND lower(o.drug) = partner) THEN partner ELSE lower(d.drug) END) < share
-    AND ((h.diagnosis, lower(d.drug)) NOT IN (SELECT (k.diagnosis, m.drug) FROM disease_marker k JOIN drug_marker m USING (loinc)) OR (i, lower(d.drug)) IN (SELECT (t.i, m.drug) FROM marker_truth t JOIN drug_marker m USING (loinc, is_positive)));
+    AND ((h.diagnosis, lower(d.drug)) NOT IN (SELECT (k.diagnosis, m.drug) FROM disease_marker k JOIN drug_marker m USING (loinc)) OR (i, lower(d.drug)) IN (SELECT (t.i, m.drug) FROM marker_truth t JOIN drug_marker m USING (loinc, is_positive)))
+    AND ((lower(d.drug) NOT IN (SELECT drug FROM drug_variant) OR h.diagnosis NOT IN ('lung-cancer', 'lung-adenocarcinoma', 'colon-cancer', 'mastocytosis')) OR (i, lower(d.drug)) IN (SELECT (i, drug) FROM variant_truth JOIN drug_variant USING (variant)));
 
 -- Cancer drugs come in lines of therapy: a new line starts when the last one stops working.
 CREATE TABLE cancer_drug AS
@@ -2480,7 +2525,7 @@ CREATE TABLE expected AS
 -- Tests that only serve to find the disease: at most one, and few have it.
 CREATE TABLE lab_once AS FROM (VALUES ('heart-failure', '92665-9', 0.05), ('narcolepsy', '91670-0', 0.4), ('type-2-diabetes', '2338-2', 0.04), ('type-1-diabetes', '2338-2', 0.06), ('type-2-diabetes', '27882-0', 0.05), ('type-1-diabetes', '27882-0', 0.05), ('type-2-diabetes', '1518-0', 0.08), ('prediabetes', '1518-0', 0.25), ('gestational-diabetes', '1518-0', 0.95), ('cystic-fibrosis', '1518-0', 0.6)) d(diagnosis, loinc, share);
 -- Up to three tests for each: the first when the disease is found, the others later. Scores and rates are whole numbers.
-CREATE MACRO result(i, salt, loinc, low, high) AS round(low + rnd(i, salt || loinc) * (high - low), CASE WHEN loinc IN ('72172-0', '72106-8', '44261-6', '70274-6', '89247-1', '9274-2', '8867-4', '59408-5', '8480-6', '8462-4', '49051-6', '8339-4', '777-3', '9279-1', '72514-3', '13945-1', '5821-4') THEN 0 WHEN high < 3 THEN 2 ELSE 1 END);
+CREATE MACRO result(i, salt, loinc, low, high) AS round(low + rnd(i, salt || loinc) * (high - low), CASE WHEN loinc IN ('72172-0', '72106-8', '44261-6', '70274-6', '89247-1', '9274-2', '8867-4', '59408-5', '8480-6', '8462-4', '49051-6', '8339-4', '777-3', '9279-1', '72514-3', '13945-1', '5821-4', '105304-0', '105303-2', '85329-1', '85325-9', '29593-1', '35266-6', '44648-4', '72089-6', '75859-9', '44760-7', '98152-2') THEN 0 WHEN high < 3 THEN 2 ELSE 1 END);
 CREATE TABLE lab AS
   SELECT i, loinc, result(i, 'value' || n, loinc, low, high) AS value, (dx_date + days(rnd(i, 'labdate' || n || loinc) * CASE WHEN n > 1 THEN least(1500, until - dx_date) WHEN until < today() THEN 2 ELSE 10 END))::DATE AS on_date
   FROM expected LEFT JOIN lab_once once USING (diagnosis, loinc) LEFT JOIN first_seen ON name = loinc, range(1, 4) t(n) WHERE rnd(i, 'lab done' || n || loinc) < CASE WHEN n = 1 THEN coalesce(once.share, 0.75) WHEN once.share IS NOT NULL THEN 0 ELSE 0.5 END AND on_date < today() AND (since IS NULL OR on_date >= since);
@@ -2519,7 +2564,7 @@ CREATE TABLE ordinary_lab AS FROM (VALUES
   ('6265-3', 0.1, 0.3, 0.01, NULL), ('6085-5', 0.1, 0.3, 0.01, NULL), ('15283-5', 0.1, 0.3, 0.01, NULL),
   ('789-8', 4, 5.7, 0.4, NULL), ('13945-1', 1, 3, 0.12, NULL), ('5821-4', 1, 5, 0.12, NULL), ('2161-8', 20, 280, 0.1, NULL), ('2336-6', 2, 3.5, 0.15, NULL), ('27811-9', 80, 125, 0.02, NULL), ('2639-3', 15, 85, 0.03, NULL),
   ('74103-3', 40, 130, 0.01, NULL), ('15069-8', 200, 285, 0.02, NULL), ('25907-7', 210, 600, 0.01, NULL), ('2668-2', 15, 80, 0.01, NULL), ('38494-1', 10, 60, 0.015, NULL), ('2756-5', 5, 7.8, 0.15, NULL),
-  ('2889-4', 30, 145, 0.04, NULL), ('9279-1', 12, 20, 0.35, NULL), ('72514-3', 1, 4, 0.25, NULL), ('8280-0', 68, 112, 0.1, NULL), ('2703-7', 78, 102, 0.02, NULL), ('2019-8', 35, 45, 0.02, NULL), ('28542-9', 7.5, 11.5, 0.25, NULL),
+  ('2889-4', 30, 145, 0.04, NULL), ('9279-1', 12, 20, 0.35, NULL), ('72514-3', 1, 4, 0.25, NULL), ('98488-0', 0.4, 1.4, 0.04, NULL), ('8280-0', 68, 112, 0.1, NULL), ('2703-7', 78, 102, 0.02, NULL), ('2019-8', 35, 45, 0.02, NULL), ('28542-9', 7.5, 11.5, 0.25, NULL),
   ('48498-0', 0.5, 6.4, 0.02, NULL), ('14628-2', 1, 10, 0.03, NULL), ('2338-2', 20, 110, 0.01, NULL), ('27882-0', 2, 8, 0.01, NULL), ('32554-8', 72, 180, 0.02, NULL), ('30552-4', 5, 50, 0.02, NULL), ('62419-7', 5, 17.5, 0.01, NULL),
   ('1668-3', 15, 180, 0.01, NULL), ('92665-9', 300, 1150, 0.01, NULL)
 ) t(loinc, low, high, share, who);
@@ -2543,7 +2588,53 @@ INSERT INTO lab
   SELECT i, loinc, result(i, 'level value', loinc, low, high), (on_date + days(7 + rnd(i, 'level date' || loinc) * 200))::DATE AS measured_on
   FROM (SELECT i, lower(drug) AS drug, on_date FROM drug) JOIN drug_lab USING (drug) WHERE rnd(i, 'level' || loinc) < share AND measured_on < today();
 
+-- How far a tumor's cells have changed, 1 to 4, and the scores that prostate and breast cancer have for it.
+CREATE TABLE tumor_grade AS
+  SELECT i, CASE WHEN rnd(i, 'grade') < CASE stage WHEN 1 THEN 0.30 WHEN 2 THEN 0.18 ELSE 0.08 END THEN 1 WHEN rnd(i, 'grade') < CASE stage WHEN 1 THEN 0.75 WHEN 2 THEN 0.62 ELSE 0.42 END THEN 2
+         WHEN rnd(i, 'grade') < 0.94 OR diagnosis IN ('breast-cancer', 'ductal-breast-cancer', 'lobular-breast-cancer', 'triple-negative-breast-cancer') THEN 3 ELSE 4 END AS grade, on_date
+  FROM tumor_stage JOIN (SELECT i, diagnosis FROM p) USING (i) WHERE diagnosis NOT IN ('prostate-cancer', 'melanoma', 'uveal-melanoma', 'small-cell-lung-cancer') AND rnd(i, 'graded') < 0.85;
+CREATE TABLE gleason AS
+  SELECT i, grade_group, CASE grade_group WHEN 1 THEN 6 WHEN 2 THEN 7 WHEN 3 THEN 7 WHEN 4 THEN 8 ELSE 9 + (rnd(i, 'gleason 10') < 0.15)::INT END AS score, on_date
+  FROM (SELECT i, CASE WHEN rnd(i, 'gleason') < 0.20 THEN 1 WHEN rnd(i, 'gleason') < 0.55 THEN 2 WHEN rnd(i, 'gleason') < 0.75 THEN 3 WHEN rnd(i, 'gleason') < 0.87 THEN 4 ELSE 5 END AS grade_group, on_date
+        FROM tumor_stage JOIN (SELECT i, diagnosis FROM p) USING (i) WHERE diagnosis = 'prostate-cancer' AND rnd(i, 'graded') < 0.92);
+-- Tests that give a number besides positive or negative, and the numbers that go with each.
+CREATE TABLE marker_score AS FROM (VALUES
+  ('83052-1', '105304-0', true, 1, 100, 0.85), ('83052-1', '105304-0', false, 0, 0, 0.85), ('83052-1', '105303-2', true, 1, 100, 0.5), ('83052-1', '105303-2', false, 0, 0, 0.5), ('62862-8', '94076-7', true, 18, 65, 0.5), ('62862-8', '94076-7', false, 0.8, 14, 0.5),
+  ('16112-5', '85329-1', true, 10, 100, 0.8), ('16112-5', '85329-1', false, 0, 0, 0.8), ('16113-3', '85325-9', true, 5, 100, 0.8), ('16113-3', '85325-9', false, 0, 0, 0.8), ('33055-5', '29593-1', true, 20, 90, 0.9), ('33055-5', '29593-1', false, 1, 19, 0.9)
+) d(marker, loinc, is_positive, low, high, share);
+INSERT INTO lab
+  SELECT i, s.loinc, result(i, 'score', s.loinc, low, high), on_date FROM marker m JOIN marker_score s ON s.marker = m.loinc AND s.is_positive = m.is_positive WHERE rnd(i, 'scored' || s.loinc) < share
+  UNION ALL SELECT i, '35266-6', score, on_date FROM gleason
+  UNION ALL SELECT i, '44648-4', CASE grade WHEN 1 THEN 3 WHEN 2 THEN 6 ELSE 8 END + floor(rnd(i, 'nottingham') * CASE grade WHEN 1 THEN 3 ELSE 2 END), on_date
+    FROM tumor_grade JOIN (SELECT i, diagnosis FROM p) USING (i) WHERE diagnosis IN ('breast-cancer', 'ductal-breast-cancer', 'lobular-breast-cancer');
+-- Breast cancer that is not HER2 positive but has some of it.
+CREATE TABLE her2_low AS
+  SELECT i, on_date FROM marker WHERE loinc = '85319-2' AND NOT is_positive AND rnd(i, 'her2 low') < 0.55 AND i IN (SELECT i FROM p WHERE diagnosis IN ('breast-cancer', 'ductal-breast-cancer', 'lobular-breast-cancer', 'triple-negative-breast-cancer'));
+-- How much heart failure limits someone, 1 to 4.
+CREATE TABLE heart_class AS
+  SELECT i, CASE WHEN rnd(i, 'heart class') < 0.18 THEN 1 WHEN rnd(i, 'heart class') < 0.62 THEN 2 WHEN rnd(i, 'heart class') < 0.93 THEN 3 ELSE 4 END AS class, min((dx_date + days(rnd(i, 'heart class on') * 120))::DATE) AS on_date
+  FROM has_disease WHERE diagnosis IN ('heart-failure', 'hfref', 'hfpef') AND rnd(i, 'heart classed') < 0.65 GROUP BY i HAVING on_date < today();
+
+-- The normal range that a laboratory prints beside a result: as in ordinary_lab, unless another is listed. For some tests only one side means anything.
+CREATE TABLE normal_range AS
+  WITH other AS (FROM (VALUES ('8480-6', 90, 140), ('8462-4', 60, 90), ('1558-6', 70, 100), ('2345-7', 70, 140), ('13457-7', NULL, 130), ('2093-3', NULL, 200), ('2571-8', NULL, 150), ('2085-9', 40, NULL), ('30522-7', NULL, 3), ('1989-3', 20, 100), ('1518-0', NULL, 140),
+      ('98979-8', 60, NULL), ('59408-5', 95, NULL), ('19926-5', 70, NULL), ('72172-0', 26, NULL), ('72106-8', 24, NULL), ('1988-5', NULL, 10), ('4548-4', NULL, 5.7), ('9318-7', NULL, 30), ('26881-3', NULL, 7), ('1834-1', NULL, 10), ('2039-6', NULL, 5), ('24108-3', NULL, 37), ('10334-1', NULL, 35),
+      ('6875-9', NULL, 30), ('9811-1', NULL, 100), ('38445-3', NULL, 50), ('33935-8', NULL, 20), ('10835-7', NULL, 30), ('2064-4', 20, 50), ('24467-3', 500, 1500), ('5385-0', NULL, 1.8), ('31017-7', NULL, 10), ('2742-5', NULL, 65), ('2890-2', NULL, 200), ('3209-4', 50, 150), ('30160-6', NULL, 300),
+      ('72260-3', NULL, 60), ('2077-6', NULL, 30), ('53622-7', 50, NULL), ('69990-0', NULL, 5), ('26465-5', NULL, 5), ('2342-4', 40, 70), ('9780-8', 15, NULL), ('8339-4', 2500, 4000), ('6106-9', NULL, 0.35), ('7258-7', NULL, 0.35), ('6718-1', NULL, 0.35), ('1986-9', 0.8, 3.9)) t(loinc, low, high)),
+  one_sided AS (SELECT unnest(['1742-6', '1920-8', '1975-2', '4537-7', '48065-7', '89579-7', '33762-6', '5130-0', '19113-0', '2324-2', '3040-3', '33959-8', '11572-5', '101281-4', '103675-5', '104663-0', '30934-4', '67151-1', '2857-1', '13965-9', '1992-7', '8099-4', '13926-1', '6206-7', '96269-6',
+      '2880-3', '77615-3', '88055-9', '10886-0', '3074-2', '33211-4', '26848-2', '27415-9', '34694-0', '15060-7', '21582-2', '55180-4', '2157-6', '2889-4', '48498-0', '14628-2', '97604-3', '77307-7', '20563-3', '6833-8', '6098-8', '6096-2', '6265-3', '6085-5', '15283-5', '98488-0', '13945-1', '5821-4']) AS loinc)
+  SELECT loinc, NULL::BOOLEAN AS is_female, low, high FROM other
+  UNION ALL
+  SELECT loinc, CASE who WHEN 'women' THEN true WHEN 'men' THEN false WHEN 'men over 45' THEN false END, CASE WHEN one_sided.loinc IS NULL THEN low END, high
+  FROM ordinary_lab ANTI JOIN other USING (loinc) LEFT JOIN one_sided USING (loinc) WHERE loinc NOT IN ('39156-5', '8280-0', '8664-5', '10365-5', '72514-3', '2161-8', '44261-6', '70274-6')
+  UNION ALL FROM (VALUES ('4544-3', true, 35, 46), ('4544-3', false, 40, 51)) t(loinc, is_female, low, high);
+CREATE TABLE lab_range AS
+  SELECT i, loinc, low, high FROM (SELECT DISTINCT i, loinc FROM lab) JOIN (SELECT i, p.is_female AS woman FROM p) USING (i) JOIN normal_range r USING (loinc) WHERE r.is_female IS NULL OR r.is_female = woman;
+
 -- Nothing happens to anyone after their death.
+DELETE FROM variant USING death WHERE variant.i = death.i AND on_date > died_on;
+DELETE FROM heart_class USING death WHERE heart_class.i = death.i AND on_date > died_on;
+DELETE FROM her2_low USING death WHERE her2_low.i = death.i AND on_date > died_on;
 DELETE FROM drug USING death WHERE drug.i = death.i AND on_date > died_on;
 DELETE FROM procedure USING death WHERE procedure.i = death.i AND on_date > died_on;
 DELETE FROM lab USING death WHERE lab.i = death.i AND on_date > died_on;
