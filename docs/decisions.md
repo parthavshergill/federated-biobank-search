@@ -247,7 +247,7 @@ every code, so a misreading shows.
 it fits in the Worker. The model sees only what the hospitals released.
 
 **Claude Opus 5.5, for the demo and after.** Principle 06 promises zero data retention at model providers. Anthropic
-offers that for Opus 5.5 and Sonnet 5.6, but Opus 5.6 keeps prompts and answers for 30 days unless Anthropic approves the
+offers that for Opus 5.5, Sonnet 5.6 and Haiku 5.5, but Opus 5.6 keeps prompts and answers for 30 days unless Anthropic approves the
 organization ([terms](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention), read 28 December 2026).
 Zero retention has to be agreed with Anthropic first, and it isn't yet, so today's demo falls under their standard 30 days.
 That departs from principle 06 and is acceptable only because every patient is synthetic. Before real data: sign the
@@ -257,6 +257,12 @@ agreement, and keep to models and features it covers.
 a little faster but wrote and thought more. Its safety filter also declined three of four study goals, all ordinary
 biomedical questions, so an older Sonnet answered those. Opus 5.5 declined one of the four. Sonnet's answers named what wasn't checked
 more often than what to order.
+
+**Haiku 5.5 was tried and not used.** On the same day it answered all four study goals itself, for about $0.05 each where Opus
+costs about $0.25. It was no faster (26 to 53 seconds), because it thinks several times as much. Its answers were weaker: for resistance to a
+lung cancer drug it ordered tumors from any time, also from before the drug, and it left a researcher's budget unused. Most answers
+also went back once, usually for typed-out numbers. It can run under zero retention, like Opus 5.5. Above 100,000 tokens a request costs
+five times as much, and our instructions are just over that. If cost ever matters more than quality, shorten them first.
 
 **Most of a turn's wait was not the model.** A study goal took about 80 seconds and now takes about 40. Hospital containers
 have two CPUs, because the largest one needed up to five seconds per query on a quarter of one. The model gets at most two rounds of
