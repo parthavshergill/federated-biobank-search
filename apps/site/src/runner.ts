@@ -115,7 +115,7 @@ function compile(query: Query, notOffered: Code[]): Compiled {
   const perVisit = `PARTITION BY ${visit.map((c) => `s.${c}`).join(", ")}`;
 
   const groups = query.specimenGroups.map((group, i) => {
-    const tests = [`s.specimen_concept_id IN (${conceptsFor(group.types)})`];
+    const types = `s.specimen_concept_id IN (${conceptsFor(group.types)})`, tests: string[] = [];
     for (const field of Object.keys(COLUMNS) as SpecimenField[]) if (group[field] !== undefined) tests.push(...fieldTests(field, group[field]));
     if (group.timing) tests.push(at("s.specimen_date", "s.person_id", group.timing));
     for (const use of query.intendedUse) tests.push(`s.specimen_id IN (SELECT specimen_id FROM specimen_permitted_use WHERE permitted_use = ${bind(use)})`);
@@ -128,10 +128,12 @@ function compile(query: Query, notOffered: Code[]): Compiled {
     const together: string[] = [];
     if (group.minTotalVolumeMl !== undefined) together.push(`round(sum(inv.volume_ml) OVER (${perVisit}), 6) >= ${bind(group.minTotalVolumeMl)}`);
     if (group.minDraws !== undefined) together.push(`count(DISTINCT s.specimen_date) OVER (PARTITION BY s.person_id) >= ${bind(group.minDraws)}`);
+    // The cohort's specimens first, or DuckDB may look up the uses of every specimen in the store.
     parts.push({ name: `group_${i}`, sql: `
+      WITH theirs AS MATERIALIZED (
+        SELECT s.* FROM specimen s JOIN cohort USING (person_id) WHERE ${types})
       SELECT s.person_id, s.specimen_date, s.specimen_id
-      FROM specimen s
-      JOIN cohort USING (person_id)
+      FROM theirs s
       JOIN specimen_inventory inv USING (specimen_id)
       WHERE ${tests.join("\n        AND ")}${together.length > 0 ? `\n      QUALIFY ${together.join("\n        AND ")}` : ""}` });
     return `group_${i}`;
@@ -171,13 +173,15 @@ function breakdownSql(by: Breakdown, dataAsOf: string): string {
   return `
     SELECT value, count(*)::INT AS patients
     FROM (
-      SELECT m.person_id, CASE WHEN ${SPLITS[by]} IN (${groups.map((g) => `'${g}'`).join(", ")}) THEN ${SPLITS[by]} ELSE '${groups.at(-1)}' END AS value
-      FROM matched_specimens m
-      JOIN specimen s USING (specimen_id)
-      JOIN specimen_inventory inv USING (specimen_id)
-      JOIN person p ON p.person_id = m.person_id
+      SELECT person_id, CASE WHEN split IN (${groups.map((g) => `'${g}'`).join(", ")}) THEN split ELSE '${groups.at(-1)}' END AS value
+      FROM (
+        SELECT DISTINCT m.person_id, ${SPLITS[by]} AS split
+        FROM matched_specimens m
+        JOIN specimen s USING (specimen_id)
+        JOIN specimen_inventory inv USING (specimen_id)
+        JOIN person p ON p.person_id = m.person_id)
       GROUP BY 1, 2
-      QUALIFY row_number() OVER (PARTITION BY m.person_id ORDER BY hash(m.person_id, value)) <= ${GROUPS_PER_PATIENT[by]})
+      QUALIFY row_number() OVER (PARTITION BY person_id ORDER BY hash(person_id, value)) <= ${GROUPS_PER_PATIENT[by]})
     GROUP BY value`;
 }
 
