@@ -125,6 +125,7 @@
     "hyperemesis": 0.22, "hellp": 0.22, "undescended-testis": 0.15, "cleft-palate": 0.15, "croup": 0.15,
     "spina-bifida": 0.12, "polyhydramnios": 0.2, "eclampsia": 0.2, "rotavirus": 0.12, "rheumatic-fever": 0.15,
     "testicular-torsion": 0.12, "fifth-disease": 0.1, "scarlet-fever": 0.1, "intussusception": 0.1,
-    "precocious-puberty": 0.12, "short-stature": 0.15, "roseola": 0.1, "pyloric-stenosis": 0.12, "rickets": 0.08
+    "precocious-puberty": 0.12, "short-stature": 0.15, "roseola": 0.1, "pyloric-stenosis": 0.12, "rickets": 0.08,
+    "pouchitis": 0.2, "proctitis": 0.2, "oral-leukoplakia": 0.2, "asbestosis": 0.2
   }
 }

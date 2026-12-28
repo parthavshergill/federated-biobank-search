@@ -481,7 +481,7 @@ CREATE TABLE disease AS FROM (VALUES
   ('burn', '125666000', 'T30.0', 0.38, 2, 80, NULL),
   ('sjs', '73442001', 'L51.1', 0.58, 10, 80, NULL),
   ('overactive-bladder', '786457000', 'N32.81', 0.7, 40, 92, NULL),
-  ('interstitial-cystitis', '111409009', 'N30.10', 0.88, 25, 75, NULL),
+  ('interstitial-cystitis', '36139001', 'N30.10', 0.88, 25, 75, NULL),
   ('erectile-dysfunction', '860914002', 'N52.9', 0, 35, 85, NULL),
   ('adenomyosis', '784314006', 'N80.03', 1, 30, 52, NULL),
   ('ovarian-cyst', '79883001', 'N83.209', 1, 16, 55, NULL),
@@ -802,7 +802,11 @@ CREATE TABLE disease AS FROM (VALUES
   ('granuloma-annulare', '65508009', 'L92.0', .68, 10, 70, NULL),
   ('takotsubo', '441541008', 'I51.81', .9, 50, 88, NULL),
   ('chemo-neuropathy', '767659008', 'G62.0', .6, 30, 88, NULL),
-  ('febrile-seizure', '41497008', 'R56.00', .45, .5, 5, NULL)
+  ('febrile-seizure', '41497008', 'R56.00', .45, .5, 5, NULL),
+  ('pouchitis', '426508001', 'K91.850', .48, 18, 75, NULL),
+  ('proctitis', '3951002', 'K62.89', .45, 18, 85, NULL),
+  ('oral-leukoplakia', '414603003', 'K13.21', .35, 40, 85, NULL),
+  ('asbestosis', '22607003', 'J61', .07, 50, 90, NULL)
 ) d(diagnosis, snomed, icd10cm, female, age_from, age_to, cancer);
 
 -- What people often have as well, each decided on its own. The shares are made up, but follow
@@ -918,7 +922,9 @@ CREATE TABLE disease_linked AS FROM (VALUES
   ('celiac-disease', 'iga-deficiency', -200, 200, 0.03), ('osteoarthritis', 'baker-cyst', -400, 800, 0.05),
   ('alzheimers-disease', 'mild-cognitive-impairment', -1500, -250, 0.35), ('multiple-myeloma', 'mgus', -2200, -200, 0.25), ('breast-cancer', 'ductal-carcinoma-in-situ', -2500, -200, 0.04),
   ('ductal-breast-cancer', 'ductal-carcinoma-in-situ', -2500, -200, 0.05), ('cervical-cancer', 'cervical-dysplasia', -2500, -150, 0.45), ('prematurity', 'retinopathy-of-prematurity', 30, 80, 0.2),
-  ('turner-syndrome', 'congenital-heart-disease', -10, 300, 0.3), ('cystic-fibrosis', 'bronchiectasis', -200, 1500, 0.45), ('scleroderma', 'raynaud', -1500, -30, 0.85), ('gout', 'kidney-stones', -1000, 1000, 0.12)
+  ('turner-syndrome', 'congenital-heart-disease', -10, 300, 0.3), ('cystic-fibrosis', 'bronchiectasis', -200, 1500, 0.45), ('scleroderma', 'raynaud', -1500, -30, 0.85), ('gout', 'kidney-stones', -1000, 1000, 0.12),
+  ('alpha-1-deficiency', 'emphysema', -600, 1500, 0.5), ('down-syndrome', 'acute-lymphoblastic-leukemia', 300, 4500, 0.05), ('pouchitis', 'ulcerative-colitis', -5000, -2600, 1), ('mesothelioma', 'asbestosis', -2500, -60, 0.2),
+  ('asbestosis', 'lung-cancer', 200, 3000, 0.08), ('oral-cancer', 'oral-leukoplakia', -2000, -100, 0.2), ('oral-leukoplakia', 'oral-cancer', 200, 2500, 0.06)
 ) d(diagnosis, other, days_from, days_to, share);
 -- What a disease feels like or leads to, for everyone who has it. Written down between days_from and days_to days from the diagnosis.
 CREATE TABLE disease_symptom AS FROM (VALUES
@@ -1004,7 +1010,8 @@ CREATE TABLE disease_symptom AS FROM (VALUES
   ('keratitis', 'blurred-vision', -3, 0, 0.4), ('sickle-cell-crisis', 'joint-pain', -2, 0, 0.5), ('sickle-cell-crisis', 'chest-pain', -1, 1, 0.3), ('sickle-cell-crisis', 'back-pain', -2, 0, 0.4),
   ('sjogren', 'dry-mouth', -300, 0, 0.85), ('pyloric-stenosis', 'nausea-vomiting', -10, 0, 0.9), ('pyloric-stenosis', 'dehydration', -2, 0, 0.4),
   ('type-2-diabetes', 'diabetic-neuropathy', 60, 2000, 0.1), ('type-2-diabetes', 'diabetic-retinopathy', 60, 2000, 0.08),
-  ('febrile-seizure', 'fever', -1, 0, 0.95)
+  ('febrile-seizure', 'fever', -1, 0, 0.95),
+  ('asbestosis', 'shortness-of-breath', -400, 0, 0.7), ('asbestosis', 'cough', -300, 0, 0.5), ('proctitis', 'rectal-bleeding', -60, 0, 0.6), ('pouchitis', 'diarrhea', -20, 0, 0.8)
 ) d(diagnosis, symptom, days_from, days_to, share);
 -- Benign growths that are taken out or biopsied and then examined, and how often.
 CREATE TABLE disease_removed AS FROM (VALUES
@@ -1051,7 +1058,8 @@ CREATE TABLE disease_background AS FROM (VALUES
   ('wound-infection', 0.003), ('brain-aneurysm', 0.0025), ('sulfa-allergy', 0.02), ('dry-mouth', 0.005), ('gingivitis', 0.006), ('keratitis', 0.003), ('farsightedness', 0.01), ('astigmatism', 0.015), ('double-vision', 0.002),
   ('kidney-cyst', 0.008), ('rickets', 0.0003), ('wheezing', 0.005), ('colitis', 0.001), ('pneumonitis', 0.0003), ('impacted-tooth', 0.006), ('sunburn', 0.002), ('mastitis', 0.002), ('melasma', 0.003), ('ganglion', 0.004),
   ('baker-cyst', 0.003), ('gilbert', 0.003), ('siadh', 0.0015), ('bacteremia', 0.002), ('food-poisoning', 0.002), ('postherpetic-neuralgia', 0.0005), ('iga-deficiency', 0.0012), ('granuloma-annulare', 0.0008), ('takotsubo', 0.0012),
-  ('febrile-seizure', 0.03)
+  ('febrile-seizure', 0.03),
+  ('proctitis', 0.002), ('oral-leukoplakia', 0.003), ('asbestosis', 0.001)
 ) d(diagnosis, share);
 -- The most common diseases, which anyone may have beside the first: the share at 20 and at 80 years of age.
 CREATE TABLE disease_common AS FROM (VALUES
@@ -1076,7 +1084,8 @@ CREATE TABLE disease_before AS FROM (VALUES
   ('alcohol-dependence', 'alcoholic-hepatitis', 2), ('mild-cognitive-impairment', 'alzheimers-disease', 1), ('colon-polyps', 'colon-cancer', 1), ('colon-polyps', 'rectal-cancer', 1), ('actinic-keratosis', 'squamous-skin-cancer', 1),
   ('endometrial-hyperplasia', 'endometrial-cancer', 1), ('cervical-dysplasia', 'cervical-cancer', 1), ('ductal-carcinoma-in-situ', 'breast-cancer', 1), ('mgus', 'multiple-myeloma', 1), ('type-2-diabetes', 'diabetic-neuropathy', 2),
   ('type-2-diabetes', 'diabetic-retinopathy', 2), ('type-2-diabetes', 'diabetic-kidney-disease', 2), ('type-2-diabetes', 'diabetic-macular-edema', 2), ('type-2-diabetes', 'diabetic-foot-ulcer', 3), ('raynaud', 'scleroderma', 1),
-  ('mitral-regurgitation', 'heart-failure', 1)
+  ('mitral-regurgitation', 'heart-failure', 1),
+  ('oral-leukoplakia', 'oral-cancer', 1), ('asbestosis', 'mesothelioma', 2), ('ulcerative-colitis', 'pouchitis', 7)
 ) d(diagnosis, later, apart);
 -- Over within weeks: tests done later no longer show it.
 CREATE TABLE disease_acute AS FROM (VALUES
@@ -1603,7 +1612,8 @@ CREATE TABLE disease_drug AS FROM (VALUES
   ('pregnancy', 'Rho(D) immune globulin', '35465', 0.12),
   ('diverticulitis', 'metronidazole', '6922', 0.70), ('diverticulitis', 'ciprofloxacin', '2551', 0.55), ('chemo-neuropathy', 'duloxetine', '72625', 0.40), ('chemo-neuropathy', 'gabapentin', '25480', 0.30),
   ('guillain-barre', 'immunoglobulin G, human', '1426680', 0.75),
-  ('prostate-cancer', 'lutetium Lu 177 vipivotide tetraxetan', '2597053', 0.06)
+  ('prostate-cancer', 'lutetium Lu 177 vipivotide tetraxetan', '2597053', 0.06),
+  ('prostate-cancer', 'radium chloride Ra-223', '1424174', 0.05), ('pouchitis', 'ciprofloxacin', '2551', 0.60), ('pouchitis', 'metronidazole', '6922', 0.45), ('proctitis', 'mesalamine', '52582', 0.50)
 ) d(diagnosis, drug, rxnorm, share);
 
 CREATE TABLE disease_procedure AS FROM (VALUES
@@ -1719,7 +1729,8 @@ CREATE TABLE disease_procedure AS FROM (VALUES
   ('diabetic-foot-ulcer', '225148005', '11042', 0.60), ('diabetic-foot-ulcer', '18678000', '99183', 0.12), ('pressure-ulcer', '225148005', '11042', 0.40), ('carbon-monoxide', '18678000', '99183', 0.30),
   ('hemorrhoids', '24496007', '46260', 0.08), ('rotator-cuff', '56060000', '29827', 0.35), ('colon-cancer', '398740003', '44320', 0.12), ('rectal-cancer', '398740003', '44320', 0.35), ('diverticulitis', '398740003', '44320', 0.06),
   ('crohns-disease', '398740003', '44320', 0.05), ('short-bowel', '225372007', 'B4197', 0.70), ('bowel-obstruction', '225372007', 'B4197', 0.12), ('necrotizing-enterocolitis', '225372007', 'B4197', 0.80),
-  ('urinary-retention', '410024004', '51702', 0.70), ('sepsis', '410024004', '51702', 0.50), ('neurogenic-bladder', '410024004', '51702', 0.50), ('pregnancy', '18946005', '01967', 0.40)
+  ('urinary-retention', '410024004', '51702', 0.70), ('sepsis', '410024004', '51702', 0.50), ('neurogenic-bladder', '410024004', '51702', 0.50), ('pregnancy', '18946005', '01967', 0.40),
+  ('gpa-vasculitis', '7246002', '50200', 0.45), ('microscopic-polyangiitis', '7246002', '50200', 0.70), ('pouchitis', '26390003', '44150', 1.00), ('proctitis', '73761001', '45378', 0.50), ('asbestosis', '127783003', '94010', 0.85)
 ) d(diagnosis, snomed, cpt, share);
 
 -- When a procedure is done, in days from the diagnosis. Without a diagnosis the row is for any. What isn't here takes place within two years, or within five days if the disease is acute.
@@ -1736,7 +1747,8 @@ CREATE TABLE procedure_timing AS FROM (VALUES
   (NULL, '142505009', -20, 5), (NULL, '386791007', 0, 30), (NULL, '29303009', -3, 1), (NULL, '16310003', -15, 10), (NULL, '168537006', -10, 3), (NULL, '392003006', -30, 20), (NULL, '241686001', -30, 0), (NULL, '127783003', -20, 10),
   (NULL, '54550000', -5, 20), ('pregnancy', '16310003', 0, 60),
   (NULL, '51110005', -30, 20), (NULL, '42803009', -30, 20), (NULL, '450556004', -15, 20), (NULL, '56241004', -5, 3), (NULL, '252515007', -30, 60), (NULL, '91602002', 0, 10),
-  (NULL, '18946005', 0, 1), ('pregnancy', '18946005', 100, 260), (NULL, '410024004', 0, 4), (NULL, '56060000', 20, 200), (NULL, '398740003', 10, 150), (NULL, '24496007', 10, 300)
+  (NULL, '18946005', 0, 1), ('pregnancy', '18946005', 100, 260), (NULL, '410024004', 0, 4), (NULL, '56060000', 20, 200), (NULL, '398740003', 10, 150), (NULL, '24496007', 10, 300),
+  ('pouchitis', '26390003', -2500, -200)
 ) d(diagnosis, snomed, days_from, days_to);
 -- The part of the body an operation or biopsy takes tissue from.
 CREATE TABLE procedure_tissue AS FROM (VALUES
@@ -1938,7 +1950,8 @@ CREATE TABLE disease_lab AS FROM (VALUES
   ('immune-thrombocytopenia', '28542-9', 11, 15),
   ('amyloidosis', '48498-0', 10, 300), ('rheumatoid-arthritis', '48498-0', 7, 120), ('sepsis', '48498-0', 80, 900), ('primary-biliary-cholangitis', '14628-2', 15, 180), ('cirrhosis', '14628-2', 12, 150),
   ('type-1-diabetes', '2338-2', 60, 200), ('type-1-diabetes', '27882-0', 0.5, 4), ('type-2-diabetes', '2338-2', 90, 230), ('type-2-diabetes', '27882-0', 9, 60), ('alcohol-dependence', '32554-8', 25, 75), ('hfref', '62419-7', 15, 45),
-  ('hfpef', '62419-7', 14, 40), ('siadh', '2951-2', 115, 131), ('siadh', '2692-2', 240, 272), ('gilbert', '1975-2', 1.4, 4)
+  ('hfpef', '62419-7', 14, 40), ('siadh', '2951-2', 115, 131), ('siadh', '2692-2', 240, 272), ('gilbert', '1975-2', 1.4, 4),
+  ('ttp', '53622-7', 0.5, 9.5), ('narcolepsy', '91670-0', 10, 110), ('congenital-adrenal-hyperplasia', '1668-3', 900, 9500), ('heart-failure', '92665-9', 1300, 7000)
 ) d(diagnosis, loinc, low, high);
 
 -- The same, for a disease whose stage says what a test shows.
@@ -2032,7 +2045,8 @@ CREATE TABLE disease_marker AS FROM (VALUES
   ('rotavirus', '17547-1', 0.93), ('hepatitis-e', '14211-7', 0.95), ('type-1-diabetes', '2349-9', 0.70), ('type-2-diabetes', '2349-9', 0.45), ('diabetic-ketoacidosis', '2349-9', 0.97), ('rheumatic-fever', '18481-2', 0.30),
   ('scarlet-fever', '18481-2', 0.92), ('pelvic-inflammatory', '21613-5', 0.30), ('epididymitis', '21613-5', 0.25), ('burning-urination', '630-4', 0.55),
   ('cytomegalovirus', '30246-3', 0.90), ('kidney-transplant-rejection', '30246-3', 0.15), ('hashimoto-thyroiditis', '15210-8', 0.75), ('graves-disease', '15210-8', 0.50), ('antiphospholipid', '43914-1', 0.65),
-  ('lupus', '43914-1', 0.20), ('dermatomyositis', '8076-2', 0.20), ('polymyositis', '8076-2', 0.30), ('bacteremia', '600-7', 0.95)
+  ('lupus', '43914-1', 0.20), ('dermatomyositis', '8076-2', 0.20), ('polymyositis', '8076-2', 0.30), ('bacteremia', '600-7', 0.95),
+  ('hemochromatosis', '21694-5', 0.92), ('als', '81846-8', 0.08), ('frontotemporal-dementia', '81846-8', 0.12)
 ) d(diagnosis, loinc, positive);
 -- Drugs that are only given to people who have a marker, or who don't have it, in diseases that are tested for it. One of the tests is enough.
 CREATE TABLE drug_marker AS FROM (VALUES
@@ -2115,7 +2129,8 @@ CREATE TABLE drug_since AS FROM (VALUES
   ('abrocitinib', DATE '2022-01-01'), ('crisaborole', DATE '2016-12-01'), ('ritlecitinib', DATE '2023-06-01'), ('beremagene geperpavec', DATE '2023-05-01'), ('avacincaptad pegol', DATE '2023-08-01'), ('lifitegrast', DATE '2016-07-01'),
   ('voretigene neparvovec', DATE '2017-12-01'), ('berotralstat', DATE '2020-12-01'), ('garadacimab', DATE '2025-06-01'), ('donidalorsen', DATE '2025-08-01'), ('sebetralstat', DATE '2025-07-01'), ('elapegademase', DATE '2018-10-01'),
   ('nirsevimab', DATE '2023-07-01'), ('suvorexant', DATE '2014-08-01'),
-  ('lutetium Lu 177 vipivotide tetraxetan', DATE '2022-04-01')
+  ('lutetium Lu 177 vipivotide tetraxetan', DATE '2022-04-01'),
+  ('radium chloride Ra-223', DATE '2013-05-15')
 ) d(drug, since);
 
 -- What is collected besides blood, and the part of the body tissue comes from.
@@ -2249,7 +2264,9 @@ CREATE TABLE disease_material AS FROM (VALUES
   ('glomerulonephritis', 'urine', NULL), ('glomerulonephritis', 'tissue', 'kidney'), ('genital-warts', 'tissue', 'skin'), ('endometrial-hyperplasia', 'tissue', 'endometrium'), ('eclampsia', 'placenta', 'placenta'),
   ('polyhydramnios', 'amniotic fluid', NULL), ('mycoplasma-pneumonia', 'throat swab', NULL), ('mycoplasma-pneumonia', 'sputum', NULL), ('scarlet-fever', 'throat swab', NULL), ('pelvic-inflammatory', 'cervical swab', NULL),
   ('pelvic-inflammatory', 'vaginal swab', NULL),
-  ('kidney-cyst', 'urine', NULL), ('pneumonitis', 'lavage', NULL), ('colitis', 'stool', NULL), ('food-poisoning', 'stool', NULL), ('wound-infection', 'wound swab', NULL), ('keratitis', 'tears', NULL)
+  ('kidney-cyst', 'urine', NULL), ('pneumonitis', 'lavage', NULL), ('colitis', 'stool', NULL), ('food-poisoning', 'stool', NULL), ('wound-infection', 'wound swab', NULL), ('keratitis', 'tears', NULL),
+  ('pouchitis', 'tissue', 'ileum'), ('pouchitis', 'stool', NULL), ('proctitis', 'tissue', 'rectum'), ('proctitis', 'stool', NULL), ('oral-leukoplakia', 'tissue', 'mouth'), ('oral-leukoplakia', 'saliva', NULL),
+  ('asbestosis', 'lavage', NULL)
 ) d(diagnosis, material, organ);
 
 SELECT CASE WHEN count(*) > 0 THEN error('synth.json names an unknown diagnosis: ' || any_value(diagnosis)) END
@@ -2347,7 +2364,8 @@ CREATE TABLE marker AS
                          ('17850-9', 0.55, 0.05), ('17851-7', 0.12, 0.05), ('92130-4', 0.12, 0.06), ('92134-6', 0.03, 0.06), ('96503-8', 0.03, 0.06),
                          ('17547-1', 0.05, 0.02), ('14211-7', 0.08, 0.02), ('2349-9', 0.05, 0.12),
                          ('30246-3', 0.03, 0.03), ('15210-8', 0.08, 0.03), ('43914-1', 0.02, 0.02), ('8076-2', 0.01, 0.02),
-                         ('80686-9', 0.35, 0.02), ('72512-7', 0.6, 0.02), ('47403-1', 0.45, 0.025), ('66489-6', 0.55, 0.025), ('93412-5', 0.28, 0.02)) t(loinc, positive, share)) ANTI JOIN marker_truth USING (i, loinc) LEFT JOIN first_seen ON name = loinc
+                         ('80686-9', 0.35, 0.02), ('72512-7', 0.6, 0.02), ('47403-1', 0.45, 0.025), ('66489-6', 0.55, 0.025), ('93412-5', 0.28, 0.02),
+                         ('21694-5', 0.12, 0.01)) t(loinc, positive, share)) ANTI JOIN marker_truth USING (i, loinc) LEFT JOIN first_seen ON name = loinc
   WHERE rnd(i, 'tested' || loinc) < share AND on_date < today() AND (since IS NULL OR on_date >= since) AND (loinc != '82675-0' OR is_female);
 -- Who would get which drug: the marker has to fit, where the disease is tested for it, and drugs given together are given to the same people.
 CREATE TABLE prescribed AS
@@ -2460,7 +2478,7 @@ CREATE TABLE expected AS
     JOIN (SELECT diagnosis, NULL AS stage_snomed, loinc, low, high FROM disease_lab UNION ALL SELECT diagnosis, stage_snomed, loinc, l.low, l.high FROM stage_lab l JOIN disease_stage d ON d.snomed = l.stage_snomed) l
       ON l.diagnosis = h.diagnosis AND (l.stage_snomed IS NULL OR l.stage_snomed = s.snomed);
 -- Tests that only serve to find the disease: at most one, and few have it.
-CREATE TABLE lab_once AS FROM (VALUES ('type-2-diabetes', '2338-2', 0.04), ('type-1-diabetes', '2338-2', 0.06), ('type-2-diabetes', '27882-0', 0.05), ('type-1-diabetes', '27882-0', 0.05), ('type-2-diabetes', '1518-0', 0.08), ('prediabetes', '1518-0', 0.25), ('gestational-diabetes', '1518-0', 0.95), ('cystic-fibrosis', '1518-0', 0.6)) d(diagnosis, loinc, share);
+CREATE TABLE lab_once AS FROM (VALUES ('heart-failure', '92665-9', 0.05), ('narcolepsy', '91670-0', 0.4), ('type-2-diabetes', '2338-2', 0.04), ('type-1-diabetes', '2338-2', 0.06), ('type-2-diabetes', '27882-0', 0.05), ('type-1-diabetes', '27882-0', 0.05), ('type-2-diabetes', '1518-0', 0.08), ('prediabetes', '1518-0', 0.25), ('gestational-diabetes', '1518-0', 0.95), ('cystic-fibrosis', '1518-0', 0.6)) d(diagnosis, loinc, share);
 -- Up to three tests for each: the first when the disease is found, the others later. Scores and rates are whole numbers.
 CREATE MACRO result(i, salt, loinc, low, high) AS round(low + rnd(i, salt || loinc) * (high - low), CASE WHEN loinc IN ('72172-0', '72106-8', '44261-6', '70274-6', '89247-1', '9274-2', '8867-4', '59408-5', '8480-6', '8462-4', '49051-6', '8339-4', '777-3', '9279-1', '72514-3', '13945-1', '5821-4') THEN 0 WHEN high < 3 THEN 2 ELSE 1 END);
 CREATE TABLE lab AS
@@ -2502,7 +2520,8 @@ CREATE TABLE ordinary_lab AS FROM (VALUES
   ('789-8', 4, 5.7, 0.4, NULL), ('13945-1', 1, 3, 0.12, NULL), ('5821-4', 1, 5, 0.12, NULL), ('2161-8', 20, 280, 0.1, NULL), ('2336-6', 2, 3.5, 0.15, NULL), ('27811-9', 80, 125, 0.02, NULL), ('2639-3', 15, 85, 0.03, NULL),
   ('74103-3', 40, 130, 0.01, NULL), ('15069-8', 200, 285, 0.02, NULL), ('25907-7', 210, 600, 0.01, NULL), ('2668-2', 15, 80, 0.01, NULL), ('38494-1', 10, 60, 0.015, NULL), ('2756-5', 5, 7.8, 0.15, NULL),
   ('2889-4', 30, 145, 0.04, NULL), ('9279-1', 12, 20, 0.35, NULL), ('72514-3', 1, 4, 0.25, NULL), ('8280-0', 68, 112, 0.1, NULL), ('2703-7', 78, 102, 0.02, NULL), ('2019-8', 35, 45, 0.02, NULL), ('28542-9', 7.5, 11.5, 0.25, NULL),
-  ('48498-0', 0.5, 6.4, 0.02, NULL), ('14628-2', 1, 10, 0.03, NULL), ('2338-2', 20, 110, 0.01, NULL), ('27882-0', 2, 8, 0.01, NULL), ('32554-8', 72, 180, 0.02, NULL), ('30552-4', 5, 50, 0.02, NULL), ('62419-7', 5, 17.5, 0.01, NULL)
+  ('48498-0', 0.5, 6.4, 0.02, NULL), ('14628-2', 1, 10, 0.03, NULL), ('2338-2', 20, 110, 0.01, NULL), ('27882-0', 2, 8, 0.01, NULL), ('32554-8', 72, 180, 0.02, NULL), ('30552-4', 5, 50, 0.02, NULL), ('62419-7', 5, 17.5, 0.01, NULL),
+  ('1668-3', 15, 180, 0.01, NULL), ('92665-9', 300, 1150, 0.01, NULL)
 ) t(loinc, low, high, share, who);
 INSERT INTO lab
   WITH test AS (
