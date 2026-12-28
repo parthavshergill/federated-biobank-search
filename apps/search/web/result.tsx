@@ -1,5 +1,5 @@
 import type { Query } from "@fbs/contracts";
-import type { MouseEvent, ReactNode } from "react";
+import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import type { Asked, Entry } from "./conversation.ts";
 import { baseOf, chosenIn, type Act } from "./lines.ts";
 import { Compare, PageContext, Pieces, triedIn, Written } from "./pieces.tsx";
@@ -57,6 +57,10 @@ export function Result({ entry, entries, acts, first, noted, busy, full, onAsk, 
   // A limit tried on the page shows its count there, so it needs no second table.
   const elsewhere = changes.filter((a) => !triedIn(entry, page.searches, a));
 
+  // The button that changed the query can be far below the table that shows what it did.
+  const table = useRef<HTMLDivElement>(null), had = useRef(elsewhere.length);
+  useEffect(() => { if (elsewhere.length > had.current) table.current?.scrollIntoView({ block: "nearest" }); had.current = elsewhere.length; }, [elsewhere.length]);
+
   /** A figure in the answer leads to the figure on the page. */
   const jump = (event: MouseEvent) => {
     const link = (event.target as HTMLElement).closest("a.cite");
@@ -72,7 +76,7 @@ export function Result({ entry, entries, acts, first, noted, busy, full, onAsk, 
         {answer?.html && <Written className="answer" html={answer.html} />}
         {ready && <PageContext value={page}>
         <Pieces />
-        {elsewhere.length > 0 && base && <Compare numbers={[base, ...elsewhere.slice(-4)].map((a) => a.search.number)} />}
+        {elsewhere.length > 0 && base && <div ref={table}><Compare numbers={[base, ...elsewhere.slice(-4)].map((a) => a.search.number)} /></div>}
         {chosen && <section>
           {!noted && counts(entry) && <p className="small muted">≈ Hospitals add a little random noise to each count, then round it to the nearest 10. A change of 10 patients may be noise alone. We count only the specimens this search asks each patient for, so a hospital may hold more.</p>}
           {named && <h3>{chosen.change ?? chosen.search.label}</h3>}

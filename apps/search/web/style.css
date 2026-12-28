@@ -2,7 +2,8 @@
 :root { --serif: "STIX Two Text", "Times New Roman", serif; --sans: "Libre Franklin", Arial, sans-serif; --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
   --ink: #16161a; --muted: #5a5a63; --rule: #d4d4d8; --fill: #f3f3f5; --blue: #1a4fb4; --red: #b01020; --card: 320px; --gap: 64px; }
 * { box-sizing: border-box; min-width: 0; }
-body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; background: #fff; color: var(--ink); font: 400 16px/1.45 var(--sans); }
+body { margin: 0; background: #fff; color: var(--ink); font: 400 16px/1.45 var(--sans); }
+#root { min-height: 100vh; display: flex; flex-direction: column; }
 a, .link { color: var(--blue); } a:hover, .link:hover { color: var(--ink); }
 .link { border: 0; background: none; padding: 0; font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .link:disabled { color: var(--muted); text-decoration: none; cursor: default; }
@@ -27,7 +28,7 @@ form textarea:focus-visible { outline: 0; } textarea::placeholder { color: var(-
 #home li .link { width: 100%; padding: 9px 0; color: var(--ink); text-decoration: none; } #home li .link:hover { color: var(--blue); }
 
 main { flex: 1; }
-main { display: grid; grid-template-columns: minmax(0, 960px) var(--card); justify-content: space-between; align-items: start; gap: 32px var(--gap); margin: 0 5vw; }
+main { display: grid; align-content: start; grid-template-columns: minmax(0, 960px) var(--card); justify-content: space-between; align-items: start; gap: 32px var(--gap); margin: 0 5vw; }
 article { padding: 36px 0; border-bottom: 1px solid var(--rule); }
 article:last-child { border: 0; }
 /* Room to scroll a new question to the top, so its steps don't start under the follow-up box. */
@@ -69,6 +70,7 @@ aside .main { width: 100%; margin: 16px 0 10px; }
 /* Beside the request card, not over it. */
 #follow { position: sticky; bottom: 0; background: #fff; margin: 0 5vw; width: min(960px, 90vw - var(--card) - var(--gap)); border-top: 1px solid var(--ink); border-bottom: 0; padding: 8px 0; }
 #follow:focus-within { border-top: 2px solid var(--blue); padding: 7px 0 8px; }
+#down { position: absolute; left: 50%; bottom: calc(100% + 13px); width: 36px; height: 36px; margin-left: -18px; padding: 0; border: 1px solid var(--ink); border-radius: 0; background: #fff; color: var(--ink); font: 500 18px/1 var(--sans); cursor: pointer; } #down:hover { background: var(--fill); }
 #end { margin: 24px 5vw; }
 footer { padding: 12px 5vw 20px; font-size: 14px; color: var(--muted); }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
