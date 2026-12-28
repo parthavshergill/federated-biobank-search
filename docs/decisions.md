@@ -290,9 +290,10 @@ the query come from code. The model turns a goal into a query, lists what it ass
 and closes with a short answer whose figures are references that code fills in. It can misjudge
 a count, but it can't invent one.
 
-**The page shows fields and values as they are.** `has[0].codes` and `commercial-research` read worse than a
-sentence, but a new field or value then shows without any change to the page. Refusals show their reason
-codes the same way. The one addition is a code's official name beside its number.
+**Every field and value has a one-word name.** The page once showed `has[0].codes` and `commercial-research` as they
+are, which was hard to read. The names now stand in one list beside the query format (`labels.ts`). A new field without one doesn't
+compile, and a test finds a value without one, so adding either still needs no change to the page. Medical codes
+keep their official name. The model and the query editor still use the format itself.
 
 **A query can run without the model.** Removing a condition, or editing the query, asks the
 hospitals directly. It costs no model call, so it doesn't count towards the daily limit.

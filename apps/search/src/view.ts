@@ -1,6 +1,6 @@
 import { Query, tubesPerPatient } from "@fbs/contracts";
 import { z } from "zod";
-import { covers, describe, fields } from "./vocabulary.ts";
+import { covers, fields, labelAt, valueAt, type Field } from "./vocabulary.ts";
 
 const Search = z.int().positive().describe("A search number.");
 const Id = z.string().regex(/^[\w-]{1,30}$/);
@@ -58,8 +58,11 @@ export type View = z.infer<typeof View>;
 
 export const pieceList = Object.entries(PIECES).map(([name, { description }]) => `- ${name}: ${description}`).join("\n");
 
+/** Such as "Sex: Female" and "Volume ≥ 1 mL". */
+const pair = (label: string, value: string) => `${label}${/^[≥≤<]/.test(value) ? "" : ":"} ${value}`;
+
 /** What a change does, from the change itself, so that a button can't promise something else. */
-export const changeName = (path: string, value: z.infer<typeof Value>) => (value === null ? `Without ${path}` : `${path}: ${value}`);
+export const changeName = (path: string, value: z.infer<typeof Value>) => (value === null ? `Without ${labelAt(path).toLowerCase()}` : pair(labelAt(path), valueAt(path, value)));
 
 type Tree = { [key: string]: unknown } | unknown[];
 /** The query with one value put in or, with null, taken out. Undefined if the result can't be asked. */
@@ -110,6 +113,7 @@ export function within(narrow: unknown, wide: unknown, key = ""): boolean {
   return narrow === wide;
 }
 
+const named = (rows: Field[]) => rows.map((f) => pair(f.label, f.value)).join("; ");
 const MAX_STEPS = 6;
 /** Whether two queries ask each patient for as many specimens, so that their counts can stand in one funnel. */
 const alike = (a: Query, b: Query) => a.specimenGroups.length === b.specimenGroups.length && tubesPerPatient(a.specimenGroups) === tubesPerPatient(b.specimenGroups);
@@ -127,13 +131,12 @@ export function funnel(query: Query): { label: string; query: Query }[] {
     // Taking out one of several alternatives would make the query stricter.
     const last = all.findLast((f) => f.without && alike(left, f.without.query) && within(left, f.without.query))?.without;
     if (!last) break;
-    const values = all.filter((f) => f.path.startsWith(last.path)).map((f) => f.value);
-    added.unshift({ label: `${last.path}: ${values.join(", ")}`, query: left });
+    added.unshift({ label: named(all.filter((f) => f.path.startsWith(last.path))), query: left });
     left = last.query;
   }
   const rest = added.splice(MAX_STEPS - 1);
   if (rest.length > 0) added.push({ label: [added.pop()!, ...rest].map((s) => s.label).join("; "), query: whole });
-  return [{ label: describe(left), query: left }, ...added];
+  return [{ label: named(fields(left)), query: left }, ...added];
 }
 
 const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
