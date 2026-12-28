@@ -24,8 +24,6 @@ const restsOn = ({ view }: Entry) => (view?.pieces ?? []).flatMap(({ type, props
   return search ? [search] : type === "Funnel" ? searches.toReversed() : searches;
 });
 
-/** Everything asked under a question, the steps of its funnels included. */
-export const askedIn = (entry: Entry) => [...entry.asked, ...[...entry.funnel.values()].flat()];
 /** The search a question leads to: what the assistant suggests, then the first on the page with a count. */
 export function baseOf(entry: Entry): Asked | undefined {
   const planned = entry.asked.filter((a) => !a.change);
@@ -35,7 +33,7 @@ const newest = (entry: Entry) => entry.asked.findLast((a) => a.change);
 /** The search whose fields a question shows. */
 export function chosenIn(entry: Entry, acts: Act[]): Asked | undefined {
   const last = acts.findLast((a) => a.of === entry.key && !a.remove);
-  return (typeof last?.search === "number" ? askedIn(entry).find((a) => a.search.number === last.search) : undefined) ?? newest(entry) ?? baseOf(entry);
+  return (typeof last?.search === "number" ? entry.asked.find((a) => a.search.number === last.search) : undefined) ?? newest(entry) ?? baseOf(entry);
 }
 
 /** Whether two searches are ways to get the same patients, so that a request has one or the other. */
@@ -52,7 +50,7 @@ export const addOnsOf = (entries: Entry[]): { of: string; picks: AddOnPick[] } =
 
 /** The request as the conversation leaves it: what the assistant last put in it, with every later choice of the researcher. */
 export function linesOf(entries: Entry[], acts: Act[], /** The hospital to start with, if its storefront led here. */ from?: string): Requested[] {
-  const all = new Map(entries.flatMap(askedIn).map((a) => [a.search.number, a]));
+  const all = new Map(entries.flatMap((e) => e.asked).map((a) => [a.search.number, a]));
   let lines: Requested[] = [];
   for (const [i, entry] of entries.entries()) {
     const base = baseOf(entry), given = (entry.answer?.request?.lines ?? []).flatMap(({ search, want }) => { const asked = all.get(search); return asked ? [{ asked, want, from: entry.key }] : []; });

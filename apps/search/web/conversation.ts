@@ -21,8 +21,6 @@ export interface Entry {
   literature?: Reading;
   view?: View;
   asked: Asked[];
-  /** Searches counted one condition at a time, by their number. */
-  funnel: Map<number, Asked[]>;
   answer?: Answer;
   error?: string;
   /** A change that is being asked now, or that failed. */
@@ -52,15 +50,13 @@ function entriesOf(messages: SearchMessage[], busy: boolean, failure: Error | un
       if (part.type === "tool-search_hospitals") asked.push(part.output);
     }
     if (!got.answer && !(busy && last)) got.error ??= said(last ? failure : undefined);
-    const { change, query, funnel } = metadata ?? {};
+    const { change, query } = metadata ?? {};
     if (!change) {
-      entries.push({ key: id, title: parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join(""), direct: query !== undefined, steps: reply, asked, funnel: new Map(), ...got });
+      entries.push({ key: id, title: parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join(""), direct: query !== undefined, steps: reply, asked, ...got });
       continue;
     }
     const entry = entries.find((e) => e.key === change.of)!;
-    if (funnel === undefined) entry.asked.push(...asked.map((a) => ({ ...a, change: change.text })));
-    // One that failed can be tried again.
-    else if (asked.length > 0 && !got.error) entry.funnel.set(funnel, asked);
+    entry.asked.push(...asked.map((a) => ({ ...a, change: change.text })));
     entry.changing = got.answer ? undefined : { text: change.text, error: got.error };
   }
   return entries;
@@ -83,7 +79,7 @@ const transport = new DefaultChatTransport<SearchMessage>({
   prepareSendMessagesRequest({ messages }) {
     const { parts, metadata } = messages.at(-1)!, history = historyOf(messages);
     const question = parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("");
-    return { body: metadata?.query ? { query: metadata.query, history, ...(metadata.funnel !== undefined && { funnel: true }) } : { question, literature: metadata?.literature, card: metadata?.card, history } };
+    return { body: metadata?.query ? { query: metadata.query, history } : { question, literature: metadata?.literature, card: metadata?.card, history } };
   },
 });
 
@@ -98,7 +94,5 @@ export function useConversation() {
     run: (query: Query, title = "Your own query") => send(title, { query }),
     /** Asks a changed query beside the ones already there, with no language model. */
     change: (of: string, query: Query, text: string) => send(text, { query, change: { of, text } }),
-    /** Counts one of its searches a condition at a time, also without a model. */
-    funnel: (of: string, { search: { number, query } }: Asked) => send("Funnel", { query, change: { of, text: "Funnel" }, funnel: number }),
   };
 }

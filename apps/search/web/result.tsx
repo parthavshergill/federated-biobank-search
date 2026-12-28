@@ -1,11 +1,11 @@
 import type { Query } from "@fbs/contracts";
 import type { MouseEvent, ReactNode } from "react";
 import type { Asked, Entry } from "./conversation.ts";
-import { askedIn, baseOf, chosenIn, type Act } from "./lines.ts";
-import { Compare, Funnel, PageContext, Pieces, triedIn, Written } from "./pieces.tsx";
+import { baseOf, chosenIn, type Act } from "./lines.ts";
+import { Compare, PageContext, Pieces, triedIn, Written } from "./pieces.tsx";
 import { QueryEditor } from "./query.tsx";
 import { Steps } from "./steps.tsx";
-import { funnel, within } from "../src/view.ts";
+import { within } from "../src/view.ts";
 import { capital } from "./words.ts";
 
 /** The query as its fields and values. Every optional one can be taken out without the assistant. */
@@ -36,9 +36,9 @@ function Raw({ asked, busy, onRun }: { asked: Asked; busy: boolean; onRun(query:
 /** Whether a hospital gave a count under a question. */
 export const counts = (entry: Entry) => entry.asked.some((a) => a.sites?.result.total.sitesCounted);
 
-export function Result({ entry, entries, acts, first, noted, busy, full, onAsk, onPick, onChange, onFunnel }: {
+export function Result({ entry, entries, acts, first, noted, busy, full, onAsk, onPick, onChange }: {
   entry: Entry; entries: Entry[]; acts: Act[]; first: boolean; /** Whether an earlier question already explained the counts. */ noted: boolean; busy: boolean; full: boolean;
-  onAsk(text: string): void; onPick(search: number): void; onChange(query: Query, text: string): void; onFunnel(asked: Asked): void;
+  onAsk(text: string): void; onPick(search: number): void; onChange(query: Query, text: string): void;
 }) {
   const { asked, answer, literature, direct, error, changing } = entry, failed = error ?? changing?.error;
   // The assistant's searches stay in its steps until the answer is there, so that nothing moves once it is on the page.
@@ -46,13 +46,11 @@ export function Result({ entry, entries, acts, first, noted, busy, full, onAsk, 
   const changes = asked.filter((a) => a.change), planned = asked.filter((a) => !a.change);
   const base = baseOf(entry), chosen = chosenIn(entry, acts);
   const done = asked.length > 0 && asked.every((a) => a.sites?.result.complete) && chosen?.sites?.result.complete;
-  // A step picked in it keeps it open.
-  const steps = chosen && [...entry.funnel].find(([n, all]) => n === chosen.search.number || all.includes(chosen))?.[1];
   const named = asked.length > 1 || chosen !== base;
   const Title = first ? "h1" : "h2";
   const page = {
     entry, busy: busy || full, chosen: chosen?.search.number, onChoose: onPick, onChange, onAsk,
-    searches: new Map(entries.flatMap(askedIn).map((a) => [a.search.number, a])),
+    searches: new Map(entries.flatMap((e) => e.asked).map((a) => [a.search.number, a])),
     findings: new Map(entries.flatMap(({ literature: l }) => (l?.state === "done" ? l.findings : [])).map((f) => [f.number, f])),
   };
 
@@ -79,8 +77,6 @@ export function Result({ entry, entries, acts, first, noted, busy, full, onAsk, 
           {!noted && counts(entry) && <p className="small muted">≈ Hospitals add a little random noise to each count, then round it to the nearest 10. A change of 10 patients may be noise alone. We count only the specimens this search asks each patient for, so a hospital may hold more.</p>}
           {named && <h3>{chosen.change ?? chosen.search.label}</h3>}
           <Fields asked={chosen} assumed={[...new Set([...planned.filter((a) => a !== chosen && within(chosen.search.query, a.search.query)), chosen].flatMap((a) => a.search.assumed))]} busy={busy || full} onChange={onChange} />
-          {steps ? <div><h3>Funnel</h3><Funnel numbers={steps.map((a) => a.search.number)} /></div>
-            : done && funnel(chosen.search.query).length > 1 && <button type="button" className="plain" disabled={busy || full} onClick={() => onFunnel(chosen)}>Funnel</button>}
         </section>}
         {literature && (literature.state === "failed" || ("unsettled" in literature && literature.unsettled)) && <div className="small muted">
           {"unsettled" in literature && literature.unsettled && <p>{literature.unsettled}</p>}
@@ -88,7 +84,7 @@ export function Result({ entry, entries, acts, first, noted, busy, full, onAsk, 
         </div>}
         {done && chosen && <Raw asked={chosen} busy={busy || full} onRun={(query) => onChange(query, "Your own query")} />}
         </PageContext>}
-        {changing && !changing.error && !steps && <p className="run">Asking the hospitals</p>}
+        {changing && !changing.error && <p className="run">Asking the hospitals</p>}
         {answer && answer.next.length > 0 && <div className="next">{answer.next.map((text) => <button key={text} type="button" className="link" disabled={busy || full} onClick={() => onAsk(text)}>{text}</button>)}</div>}
       </div>
     </article>

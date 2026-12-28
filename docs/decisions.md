@@ -295,9 +295,9 @@ study design, and puts them in order. A piece only names a search or a finding, 
 the arrangement before it is shown. json-render did the same with a library, but its open format needed a stricter
 one on top, and it made the page larger. The answer isn't streamed word by word, because every figure in it is checked first.
 
-**A funnel counts one thing and runs only when asked.** It starts from the specimens a query asks each patient for and adds one
-condition at a time, so every step shows specimens remaining. Each step is one more noisy count from every hospital, which uses
-up privacy, so there are six at most and none until someone presses the button.
+**A funnel counts one thing and only draws searches that have already run.** Each bar adds a limit to the one before it and asks
+each patient for as many specimens, so every step shows specimens remaining. There was also a button that counted any query one
+condition at a time. It is gone, because each step was another noisy count from every hospital: slow to wait for, and it used up privacy.
 
 **The AI SDK runs the agent.** It calls the model, runs the tools, repeats, and streams each step to the page, inside the
 Worker and straight to Claude's API. Anthropic's hosted sessions keep the conversation until it is deleted, which rules out zero
