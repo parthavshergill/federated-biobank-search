@@ -1,11 +1,12 @@
 import type { Query } from "@fbs/contracts";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { Card } from "../src/agent.ts";
 import { useConversation } from "./conversation.ts";
 import { QueryEditor } from "./query.tsx";
 import { addOnsOf, linesOf, type Act } from "./lines.ts";
 import { RequestCard } from "./request.tsx";
 import { counts, Result } from "./result.tsx";
+import { useFollow } from "./scroll.ts";
 
 const EXAMPLES = [
   "We're developing a plasma ctDNA assay to detect breast cancer relapse early. Which specimens do we need?",
@@ -20,7 +21,7 @@ const STARTER: Query = {
   breakdown: "donor-age",
 };
 
-function AskForm({ id, label, button, busy, focus, onAsk }: { id: string; label: string; button: string; busy: boolean; focus?: boolean; onAsk(text: string): void }) {
+function AskForm({ id, label, button, busy, focus, onAsk, children }: { id: string; label: string; button: string; busy: boolean; focus?: boolean; onAsk(text: string): void; children?: ReactNode }) {
   const [text, setText] = useState("");
   const send = () => {
     if (!text.trim() || busy) return;
@@ -32,6 +33,7 @@ function AskForm({ id, label, button, busy, focus, onAsk }: { id: string; label:
   };
   return (
     <form id={id} onSubmit={(event) => { event.preventDefault(); send(); }}>
+      {children}
       <textarea rows={1} maxLength={1000} required autoFocus={focus} aria-label={label} placeholder={label} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={key} />
       <button className="main" disabled={busy}>{button}</button>
     </form>
@@ -45,8 +47,6 @@ export function App() {
   /** The hospital whose storefront led here. A request starts with it. */
   const [from, setFrom] = useState<string>();
   const [acts, setActs] = useState<Act[]>([]), act = (of: string, search: Act["search"], remove?: true) => setActs([...acts, { of, search, at: entries.length, ...(remove && { remove }) }]);
-  const end = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (entries.length > 0) end.current?.lastElementChild?.scrollIntoView(); }, [entries.length]);
   // A link from the catalog brings a query. Out of the address first, so that a reload doesn't ask again.
   useEffect(() => {
     const given = new URLSearchParams(location.search), text = given.get("query");
@@ -57,6 +57,7 @@ export function App() {
   }, []);
   const card = useRef<Card>(undefined), ask = (text: string) => talk.ask(text, literature, card.current);
   const last = entries.at(-1), lines = linesOf(entries, acts, from);
+  const { more, down } = useFollow({ questions: entries.length, busy, answered: last?.answer !== undefined || last?.error !== undefined });
   const state = !last ? "" : last.error ?? (busy ? "Searching" : "Results ready");
 
   return (
@@ -72,7 +73,7 @@ export function App() {
         </section>
       )}
       {entries.length > 0 && <main>
-        <div ref={end}>
+        <div>
         {entries.map((entry, i) => (
           <Result key={entry.key} entry={entry} entries={entries} acts={acts} first={i === 0} noted={entries.slice(0, i).some(counts)} busy={busy} full={full} onAsk={ask}
             onPick={(search) => act(entry.key, search)} onChange={(query, text) => { act(entry.key, "newest"); talk.change(entry.key, query, text); }} />
@@ -81,7 +82,9 @@ export function App() {
         {lines.length > 0 && <RequestCard lines={lines} given={addOnsOf(entries)} holds={card} onRemove={({ search: { number } }) => act(entries[0]!.key, number, true)} />}
       </main>}
       <p className="hidden" role="status">{state}</p>
-      {entries.length > 0 && !full && <AskForm id="follow" label="Follow-up" button="Ask" busy={busy} onAsk={ask} />}
+      {entries.length > 0 && !full && <AskForm id="follow" label="Follow-up" button="Ask" busy={busy} onAsk={ask}>
+        {more && <button type="button" id="down" aria-label="Scroll down" onClick={down}>↓</button>}
+      </AskForm>}
       {full && <p id="end">You've reached the end of this search. <a href="/">Start a new one</a>.</p>}
       <footer>All data is synthetic. We send your questions to an AI model and its search terms to PubMed, so leave out patient details.</footer>
     </>
