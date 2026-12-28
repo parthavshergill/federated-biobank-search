@@ -253,8 +253,8 @@ Zero retention has to be agreed with Anthropic first, and it isn't yet, so today
 That departs from principle 06 and is acceptable only because every patient is synthetic. Before real data: sign the
 agreement, and keep to models and features it covers.
 
-**Sonnet 5.6 was tried and not used.** On the same conversations (28 December 2026) it was no faster. It writes about 40% more
-tokens a second, but wrote more of them. Its safety filter also declined three of four study goals, all ordinary
+**Sonnet 5.6 was tried and not used.** On the same conversations (28 December 2026) it was no faster, because it writes
+a little faster but wrote and thought more. Its safety filter also declined three of four study goals, all ordinary
 biomedical questions, so an older Sonnet answered those. Opus 5.5 declined one of the four. Sonnet's answers named what wasn't checked
 more often than what to order.
 
