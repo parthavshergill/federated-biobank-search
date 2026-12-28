@@ -10,10 +10,21 @@ INSERT INTO concept
     AND vocabulary_id IN ('SNOMED', 'LOINC', 'RxNorm', 'Gender')
     AND domain_id IN ('Condition', 'Drug', 'Procedure', 'Measurement', 'Observation', 'Specimen', 'Spec Anatomic Site', 'Gender', 'Meas Value'));
 
+-- Mutations and drug classes are not standard codes in OMOP, so they come from our own list, under local ids.
+INSERT INTO concept
+  SELECT 2000000000 + position, name, domain, "system", code FROM vocabulary WHERE "system" IN ('ClinVar', 'MED-RT');
+
 INSERT INTO concept_ancestor
   SELECT ancestor_concept_id::BIGINT, descendant_concept_id::BIGINT FROM omop('CONCEPT_ANCESTOR')
   SEMI JOIN concept a ON a.concept_id = ancestor_concept_id::BIGINT SEMI JOIN concept d ON d.concept_id = descendant_concept_id::BIGINT
   UNION SELECT concept_id, concept_id FROM concept;
+-- What is under a class, and what a mutation is under.
+INSERT INTO concept_ancestor
+  SELECT DISTINCT over.ancestor_concept_id, under.descendant_concept_id
+  FROM vocabulary_parent v JOIN concept p ON p.vocabulary_id = v.parent_system AND p.concept_code = v.parent JOIN concept c ON c.vocabulary_id = v."system" AND c.concept_code = v.code
+    JOIN concept_ancestor over ON over.descendant_concept_id = p.concept_id JOIN concept_ancestor under ON under.ancestor_concept_id = c.concept_id
+  WHERE v."system" != v.parent_system
+  EXCEPT FROM concept_ancestor;
 
 -- OMOP doesn't fix units, so they come from our own list.
 INSERT INTO measurement_unit

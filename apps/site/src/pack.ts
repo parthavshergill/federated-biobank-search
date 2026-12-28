@@ -52,6 +52,7 @@ const SitePack = z.strictObject({
    */
   recordsValues: z.strictObject({
     tubeTypes: recordedValues(LISTED_VALUES.tubeTypes), preservations: recordedValues(LISTED_VALUES.preservations), tissueStatuses: recordedValues(LISTED_VALUES.tissueStatuses),
+    tumorOrigins: recordedValues(LISTED_VALUES.tumorOrigins),
   } satisfies Record<ListedField, z.ZodType>).default({}),
   /** What the hospital offers with its specimens at extra cost. Published as it stands. */
   addOns: AddOns.default([]),

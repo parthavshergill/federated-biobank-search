@@ -2,8 +2,9 @@ import { z } from "zod";
 
 /** A standard medical code. Local hospital codes never appear in a question. */
 export const Code = z.strictObject({
-  system: z.enum(["SNOMED", "LOINC", "RxNorm"]),
-  code: z.string().regex(/^[0-9]{1,18}(-[0-9])?$/),
+  /** ClinVar is for specific mutations, and MED-RT for classes of drugs. */
+  system: z.enum(["SNOMED", "LOINC", "RxNorm", "ClinVar", "MED-RT"]),
+  code: z.string().regex(/^N?[0-9]{1,18}(-[0-9])?$/),
 });
 export type Code = z.infer<typeof Code>;
 

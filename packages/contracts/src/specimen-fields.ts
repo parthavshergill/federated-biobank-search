@@ -25,6 +25,9 @@ export const Preservation = z.enum(["frozen", "formalin-fixed", "alcohol-fixed",
 /** What a piece of tissue is, as a pathologist or the operating room recorded it. */
 export const TissueStatus = z.enum(["tumor", "normal-adjacent", "affected", "normal"]);
 
+/** Whether a piece of tumor is from where the cancer began or from where it has spread. */
+export const TumorOrigin = z.enum(["primary", "metastasis"]);
+
 /**
  * How a value is compared with what is on record. "codes" means any of them or a narrower one, "any-of" that
  * it is one of them, and "all-of" that every one is there.
@@ -54,12 +57,17 @@ export const SPECIMEN_FIELDS = {
   tubeTypes: { kind: "any-of", needs: "tube-type", schema: z.array(TubeType).min(1).max(TubeType.options.length).describe("Any of these. The tube blood was drawn into. cfdna-stabilizer is a tube such as Streck, for cell-free DNA.") },
   preservations: { kind: "any-of", needs: "preservation", schema: z.array(Preservation).min(1).max(Preservation.options.length).describe("Any of these. formalin-fixed includes paraffin blocks.") },
   tissueStatuses: { kind: "any-of", needs: "tissue-status", schema: z.array(TissueStatus).min(1).max(TissueStatus.options.length).describe("Any of these, for tissue. normal-adjacent is healthy tissue from beside a tumor, and affected is tissue from another disease, such as an inflamed colon.") },
+  tumorOrigins: { kind: "any-of", needs: "tumor-origin", schema: z.array(TumorOrigin).min(1).max(TumorOrigin.options.length).describe("Any of these, for tumor tissue: from where the cancer began, or from where it spread to.") },
+  minTumorPercent: { kind: "at-least", needs: "tumor-percent", schema: oneOf(10, 20, 30, 50, 70, 80).describe("Tumor cells among all cells of the tissue, as a pathologist estimated it.") },
+  minRnaIntegrity: { kind: "at-least", needs: "rna-integrity", schema: oneOf(3, 5, 6, 7, 8, 9).describe("The RNA integrity number (RIN), from 1 to 10.") },
+  minViabilityPercent: { kind: "at-least", needs: "cell-viability", schema: oneOf(50, 70, 80, 90).describe("Living cells among all cells, when the cells were counted.") },
+  minCellsMillions: { kind: "at-least", needs: "cell-count", schema: oneOf(1, 2, 5, 10, 20, 50).describe("Cells in this one tube, in millions.") },
   analyses: { kind: "all-of", needs: "analyses", schema: z.array(Analysis).min(1).max(5).describe("All of these were already done on the specimen.") },
 } as const satisfies Record<string, Field>;
 export type SpecimenField = keyof typeof SPECIMEN_FIELDS;
 
 /** Fields that take values from a fixed list, with that list. */
-export const LISTED_VALUES = { tubeTypes: TubeType.options, preservations: Preservation.options, tissueStatuses: TissueStatus.options } satisfies { [F in ListedField]: readonly string[] };
+export const LISTED_VALUES = { tubeTypes: TubeType.options, preservations: Preservation.options, tissueStatuses: TissueStatus.options, tumorOrigins: TumorOrigin.options } satisfies { [F in ListedField]: readonly string[] };
 export type ListedField = { [F in SpecimenField]: (typeof SPECIMEN_FIELDS)[F]["kind"] extends "any-of" ? F : never }[SpecimenField];
 
 type OptionalFields = { [F in SpecimenField]: z.ZodOptional<(typeof SPECIMEN_FIELDS)[F]["schema"]> };

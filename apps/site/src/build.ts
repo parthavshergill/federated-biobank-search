@@ -57,6 +57,7 @@ const checks: Record<string, string> = {
       UNION ALL SELECT procedure_concept_id, 'Procedure' FROM procedure_occurrence
       UNION ALL SELECT measurement_concept_id, 'Measurement' FROM measurement
       UNION ALL SELECT observation_concept_id, 'Observation' FROM observation
+      UNION ALL SELECT drug_concept_id, 'Drug' FROM observation WHERE drug_concept_id IS NOT NULL
       UNION ALL SELECT specimen_concept_id, 'Specimen' FROM specimen
       UNION ALL SELECT anatomic_site_concept_id, 'Spec Anatomic Site' FROM specimen WHERE anatomic_site_concept_id IS NOT NULL
       UNION ALL SELECT value_as_concept_id, 'Meas Value' FROM measurement WHERE value_as_concept_id IS NOT NULL
@@ -65,6 +66,8 @@ const checks: Record<string, string> = {
     "SELECT count(*) FROM person ANTI JOIN (SELECT concept_id FROM concept WHERE domain_id = 'Gender' OR concept_id = 0) c ON c.concept_id = gender_concept_id",
   "numeric results have a unit":
     "SELECT count(*) FROM measurement ANTI JOIN measurement_unit USING (measurement_concept_id) WHERE value_as_number IS NOT NULL",
+  "normal ranges are for numbers":
+    "SELECT count(*) FROM measurement WHERE value_as_number IS NULL AND (range_low IS NOT NULL OR range_high IS NOT NULL)",
   "ages are possible": "SELECT count(*) FROM specimen_inventory WHERE donor_age NOT BETWEEN 0 AND 90",
 };
 
@@ -104,6 +107,9 @@ export async function createCanonicalSchema(db: DuckDBConnection, vocabularyDir?
     SELECT unnest(range(1, len(list) + 1)) AS position, unnest(list) AS entry FROM (
       SELECT from_json($1::JSON, '[{"domain":"VARCHAR","system":"VARCHAR","code":"VARCHAR","name":"VARCHAR","unit":"VARCHAR","parents":["VARCHAR"],"icd10cm":["VARCHAR"]}]') AS list))`,
   [JSON.stringify(VOCABULARY)]);
+  await db.run(`CREATE TEMP TABLE vocabulary_parent AS
+    SELECT "system", code, CASE WHEN contains(parent, ':') THEN split_part(parent, ':', 1) ELSE "system" END AS parent_system, split_part(parent, ':', -1) AS parent
+    FROM (SELECT "system", code, unnest(parents) AS parent FROM vocabulary)`);
   if (vocabularyDir) {
     await db.run(`SET VARIABLE vocabulary_dir = ${quoted(vocabularyDir)}`);
     await runFile(db, "omop-vocabulary.sql");
@@ -112,7 +118,7 @@ export async function createCanonicalSchema(db: DuckDBConnection, vocabularyDir?
     if (missing.length > 0) throw new Error(`the vocabulary files lack ${missing.length} codes the platform uses, such as ${missing[0]![0]}`);
   } else await runFile(db, "vocabulary.sql");
   await runFile(db, "mapping-helpers.sql");
-  await db.run("DROP TABLE vocabulary");
+  await db.run("DROP TABLE vocabulary; DROP TABLE vocabulary_parent");
 }
 
 export async function checkStore(db: DuckDBConnection, extra: Record<string, string> = {}): Promise<void> {

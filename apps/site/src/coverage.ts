@@ -5,6 +5,8 @@ import type { SitePack } from "./pack.ts";
 /** What a hospital has to record before it can check a condition on a patient's specimens together. A single specimen's are in SPECIMEN_FIELDS. */
 const NEEDS = { timing: "specimen-date", minDraws: "specimen-date", minTotalVolumeMl: "volume" } as const;
 
+const NORMAL_RANGE: RecordedEvent["result"][] = ["above-normal", "below-normal"];
+
 /**
  * One row if the code exists as this kind of thing: how it is measured, whether the site records it, and if not,
  * the closest wider codes that it does record: a patient could be under any of them. $4 lists what a site records of this kind (empty for
@@ -58,20 +60,36 @@ export async function coverage(db: DuckDBConnection, query: Query, { capabilitie
     }
     return whole ? unique(found) : undefined;
   };
-  const otherUnit = async ({ type, value }: RecordedEvent, code: Code) => value !== undefined && (await check(DOMAINS[type], code))?.unit !== value.unit;
+  /** What the site can't check of a number it has: it is in another unit, or came without a normal range. */
+  const unchecked = async ({ type, value, result }: RecordedEvent, code: Code): Promise<{ part: "value" | "result"; why: Undetermined["why"] } | undefined> => {
+    if (value === undefined && !NORMAL_RANGE.includes(result)) return undefined;
+    const unit = (await check(DOMAINS[type], code))?.unit;
+    if (value !== undefined && unit !== value.unit) return { part: "value", why: "other-unit" };
+    return NORMAL_RANGE.includes(result) && (!unit || !records("reference-range")) ? { part: "result", why: "not-recorded" } : undefined;
+  };
+
+  /** The treatments that an observation is about, or wider ones. Undefined if the site can't say. */
+  const treatments = async (codes: Code[], path: string) => {
+    if (records("observation-treatment")) return widen(`${path}.onTreatment`, codes, DOMAINS.treatment, recordsOnly.treatment, doesNotRecord.treatment);
+    undetermined.push({ path: `${path}.onTreatment`, why: "not-recorded" });
+    return undefined;
+  };
 
   /** Something a patient must have, whenever it was. Undefined if the site can't say who does, not even roughly. */
   const wider = async (event: RecordedEvent, path: string): Promise<RecordedEvent | undefined> => {
     if (!records(event.type)) { undetermined.push({ path: `${path}.type`, why: "not-recorded" }); return undefined; }
     const codes = await widen(`${path}.codes`, event.codes, DOMAINS[event.type], recordsOnly[event.type], doesNotRecord[event.type]);
     if (!codes) return undefined;
-    const { value, result, ...rest } = event;
+    const { onTreatment, ...kept } = { ...event, codes };
+    const about = onTreatment && await treatments(onTreatment, path);
+    if (about) Object.assign(kept, { onTreatment: about });
     for (const code of codes) {
-      if (!(await otherUnit(event, code))) continue;
-      undetermined.push({ path: `${path}.value`, why: "other-unit", code });
-      return { ...rest, codes };
+      const problem = await unchecked(kept, code);
+      if (!problem) continue;
+      undetermined.push({ path: `${path}.${problem.part}`, why: problem.why, code });
+      delete kept[problem.part];
     }
-    return { ...event, codes };
+    return kept;
   };
   /**
    * When something was. If the site can only tell roughly which event that refers to, the timing goes and what is left is that the patient has the
@@ -104,14 +122,24 @@ export async function coverage(db: DuckDBConnection, query: Query, { capabilitie
         return undefined;
       }
     }
+    const sure = async (codes: Code[], at: string, domain: string, only?: Code[], not?: Code[]) => {
+      const found: Code[] = [];
+      for (const code of codes) {
+        if ((await check(domain, code, only, not))?.recorded) found.push(code);
+        else undetermined.push({ path: `${path}.${at}`, why: "not-recorded", code });
+      }
+      return found;
+    };
+    const about = event.onTreatment && records("observation-treatment") ? await sure(event.onTreatment, "onTreatment", DOMAINS.treatment, recordsOnly.treatment, doesNotRecord.treatment) : [];
+    if (event.onTreatment && !records("observation-treatment")) undetermined.push({ path: `${path}.onTreatment`, why: "not-recorded" });
     const codes: Code[] = [];
-    for (const code of event.codes) {
-      const known = await check(DOMAINS[event.type], code, recordsOnly[event.type], doesNotRecord[event.type]);
-      if (!known?.recorded) undetermined.push({ path: `${path}.codes`, why: "not-recorded", code });
-      else if (await otherUnit(event, code)) undetermined.push({ path: `${path}.value`, why: "other-unit", code });
+    for (const code of await sure(event.codes, "codes", DOMAINS[event.type], recordsOnly[event.type], doesNotRecord[event.type])) {
+      const problem = await unchecked(event, code);
+      if (problem) undetermined.push({ path: `${path}.${problem.part}`, why: problem.why, code });
       else codes.push(code);
     }
-    return codes.length > 0 ? { ...event, codes, ...(timing && { timing }) } : undefined;
+    if (codes.length === 0 || (event.onTreatment && about.length === 0)) return undefined;
+    return { ...event, codes, ...(event.onTreatment && { onTreatment: about }), ...(timing && { timing }) };
   };
 
   // No breakdown: a patient counts in only a few groups, so a wider question can lower one.

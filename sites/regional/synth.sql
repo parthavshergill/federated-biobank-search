@@ -35,7 +35,8 @@ CREATE TABLE fhir_procedure AS
 CREATE TABLE fhir_observation AS
   SELECT 'Observation' AS "resourceType", patient(i) AS subject, coding('http://loinc.org', loinc) AS code, on_date::VARCHAR AS "effectiveDateTime",
          -- This lab reports CRP in mg/dL, not mg/L.
-         {'value': CASE WHEN loinc = '1988-5' THEN value / 10 ELSE value END, 'code': CASE WHEN loinc = '1988-5' THEN 'mg/dL' ELSE u.unit END} AS "valueQuantity", NULL::STRUCT(coding STRUCT("system" VARCHAR, code VARCHAR)[]) AS "valueCodeableConcept"
+         {'value': CASE WHEN loinc = '1988-5' THEN value / 10 ELSE value END, 'code': CASE WHEN loinc = '1988-5' THEN 'mg/dL' ELSE u.unit END} AS "valueQuantity", NULL::STRUCT(coding STRUCT("system" VARCHAR, code VARCHAR)[]) AS "valueCodeableConcept",
+         CASE WHEN r.loinc IS NOT NULL THEN [{'low': {'value': CASE WHEN loinc = '1988-5' THEN r.low / 10 ELSE r.low END}, 'high': {'value': CASE WHEN loinc = '1988-5' THEN r.high / 10 ELSE r.high END}}] END AS "referenceRange"
   FROM lab JOIN (VALUES ('4548-4', '%'), ('13457-7', 'mg/dL'), ('98979-8', 'mL/min/{1.73_m2}'), ('1988-5', ''), ('33762-6', 'pg/mL'), ('3016-3', 'm[IU]/L'), ('1742-6', 'U/L'), ('2857-1', 'ng/mL'), ('5385-0', '[IU]/L'), ('31017-7', '[arb''U]/mL'), ('72260-3', 'pg/mL'), ('103675-5', 'pg/mL'), ('104663-0', 'pg/mL'), ('2742-5', 'U/L'), ('2890-2', 'mg/g{creat}'),
                ('3209-4', '%'),
                ('2571-8', 'mg/dL'), ('2085-9', 'mg/dL'), ('2093-3', 'mg/dL'), ('10835-7', 'mg/dL'), ('1558-6', 'mg/dL'), ('1986-9', 'ng/mL'), ('10230-1', '%'), ('89579-7', 'ng/L'),
@@ -68,12 +69,13 @@ CREATE TABLE fhir_observation AS
                ('2668-2', 'ug/(24.h)'), ('38494-1', 'pg/mL'), ('2756-5', '[pH]'), ('2889-4', 'mg/(24.h)'), ('9279-1', '/min'), ('72514-3', '{score}'), ('8280-0', 'cm'), ('2703-7', 'mm[Hg]'), ('2019-8', 'mm[Hg]'), ('28542-9', 'fL'),
                ('74117-3', 'ug/mL'), ('14836-1', 'umol/L'),
                ('48498-0', 'mg/L'), ('14628-2', 'umol/L'), ('2338-2', 'pg/mL'), ('27882-0', 'pmol/L'), ('32554-8', 'nmol/L'), ('30552-4', 'ng/mL'), ('62419-7', 'ng/mL'),
-               ('53622-7', '%'), ('91670-0', 'ng/L'), ('1668-3', 'ng/dL'), ('92665-9', 'pg/mL')) u(loinc, unit) USING (loinc)
+               ('53622-7', '%'), ('91670-0', 'ng/L'), ('1668-3', 'ng/dL'), ('92665-9', 'pg/mL'),
+               ('72089-6', '{score}'), ('75859-9', '{score}'), ('44760-7', '{score}'), ('98152-2', '{score}'), ('98488-0', '{score}'), ('75842-5', '{score}')) u(loinc, unit) USING (loinc) LEFT JOIN lab_range r USING (i, loinc)
   UNION ALL -- smoking status, asked of four in five
-  SELECT 'Observation', patient(i), coding('http://loinc.org', '72166-2'), dx_date::VARCHAR, NULL, snomed(CASE WHEN is_smoker THEN '77176002' WHEN rnd(i, 'smoked') < 0.2 THEN '8517006' ELSE '266919005' END)
+  SELECT 'Observation', patient(i), coding('http://loinc.org', '72166-2'), dx_date::VARCHAR, NULL, snomed(CASE WHEN is_smoker THEN '77176002' WHEN rnd(i, 'smoked') < 0.2 THEN '8517006' ELSE '266919005' END), NULL
   FROM p WHERE rnd(i, 'social') < 0.8 AND dx_date - birth_date > 15 * 365
   UNION ALL -- and how active they are
-  SELECT 'Observation', patient(i), coding('http://loinc.org', '73985-4'), dx_date::VARCHAR, NULL, snomed(CASE WHEN rnd(i, 'active') < 0.45 THEN '228448000' ELSE '415510005' END)
+  SELECT 'Observation', patient(i), coding('http://loinc.org', '73985-4'), dx_date::VARCHAR, NULL, snomed(CASE WHEN rnd(i, 'active') < 0.45 THEN '228448000' ELSE '415510005' END), NULL
   FROM p WHERE rnd(i, 'activity asked') < 0.4 AND dx_date - birth_date > 15 * 365;
 
 CREATE TABLE draw AS

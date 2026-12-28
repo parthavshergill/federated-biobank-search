@@ -45,9 +45,11 @@ INSERT INTO procedure_occurrence
                ('31254', '1220582003'), ('42826', '173422009'), ('57522', '54535009'), ('77373', '115959002'), ('55875', '152198000')) t(cpt, snomed) USING (cpt);
 
 -- Lab results are already in the store's units.
-INSERT INTO measurement
+INSERT INTO measurement (measurement_id, person_id, measurement_concept_id, measurement_date, value_as_number, value_as_concept_id, range_low, range_high)
   SELECT row_number() OVER (), person_id, concept_for('LOINC', loinc), resulted_on, TRY_CAST(result AS DOUBLE),
-         CASE result WHEN 'Positive' THEN concept_for('LOINC', 'LA6576-8') WHEN 'Negative' THEN concept_for('LOINC', 'LA6577-6') END
+         CASE result WHEN 'Positive' THEN concept_for('LOINC', 'LA6576-8') WHEN 'Negative' THEN concept_for('LOINC', 'LA6577-6') END,
+         -- Ranges look like 3.5-5, <200 or >40.
+         nullif(regexp_extract(reference_range, '^>?([0-9.]+)', 1), '')::DOUBLE, nullif(regexp_extract(reference_range, '[<-]([0-9.]+)$', 1), '')::DOUBLE
   FROM native('warehouse_lab')
   JOIN (VALUES ('HGB A1C', '4548-4'), ('LDL CALC', '13457-7'), ('EGFR CKD-EPI', '98979-8'), ('PSA TOTAL', '2857-1'), ('CRP', '1988-5'), ('NT-PROBNP', '33762-6'), ('TSH', '3016-3'), ('ALT', '1742-6'), ('TRAB', '5385-0'), ('TTG IGA', '31017-7'), ('CSF PTAU181', '72260-3'), ('PTAU181 PLASMA', '103675-5'), ('PTAU217', '104663-0'), ('ACE', '2742-5'), ('UPCR', '2890-2'),
                ('FACTOR VIII', '3209-4'), ('FLT3 D835', '92843-2'), ('IDH1 MUT', '100022-3'), ('IDH2 MUT', '100023-1'), ('P16 IHC', '49556-4'), ('SSA AB', '8093-7'), ('ACHR AB', '43625-3'),
@@ -85,16 +87,33 @@ INSERT INTO measurement
                ('FGFR3 MUT', '21676-2'), ('NPM1 MUT', '54448-6'), ('KIT EX11', '77171-7'), ('PDGFRA MUT', '104293-6'), ('FRA IHC', '105010-3'), ('MGMT METH', '60252-4'), ('MYCN AMP', '93796-1'), ('KI-67 IHC', '33055-5'), ('AR IHC', '49457-5'),
                ('MYD88 MUT', '96969-1'), ('PML-RARA', '21551-7'), ('APC MUT', '20990-8'), ('MLH1 MUT', '41086-0'), ('MSH2 MUT', '41084-5'), ('RB1 MUT', '21731-5'), ('LRRK2 MUT', '53876-9'), ('GBA MUT', '41104-1'), ('SMN1 MUT', '41053-0'),
                ('HTT CAG', '21763-8'), ('SOD1 MUT', '40833-6'), ('NF1 MUT', '21717-4'), ('TSC2 MUT', '48980-7'), ('PKD MUT', '46207-7'), ('HBB MUT', '21689-5'), ('TTR MUT', '48033-5'), ('LDLR MUT', '56159-7'), ('SERPINA1 MUT', '21723-2'),
-               ('DMD MUT', '21247-2'), ('MECP2 MUT', '35137-9'), ('FMR1 CGG', '21759-6'), ('F5 MUT', '21667-1'), ('F2 MUT', '24475-6'), ('HLA-B5701', '50956-2'), ('DPYD MUT', '45284-7')) t(test_name, loinc)
+               ('DMD MUT', '21247-2'), ('MECP2 MUT', '35137-9'), ('FMR1 CGG', '21759-6'), ('F5 MUT', '21667-1'), ('F2 MUT', '24475-6'), ('HLA-B5701', '50956-2'), ('DPYD MUT', '45284-7'), ('RET MUT', '21733-1'),
+               ('PD-L1 TPS', '105304-0'), ('PD-L1 CPS', '105303-2'), ('ER PCT', '85329-1'), ('PR PCT', '85325-9'), ('KI-67 PCT', '29593-1'), ('TMB', '94076-7'), ('GLEASON', '35266-6'), ('NOTTINGHAM', '44648-4'), ('BRESLOW', '92839-0'), ('NIHSS', '72089-6'), ('MRS', '75859-9'), ('MELD', '44760-7'), ('CHILD-PUGH', '98152-2'), ('FIB-4', '98488-0'), ('CDAI', '75842-5')) t(test_name, loinc)
     USING (test_name);
+-- Only mutations that were found are reported.
+INSERT INTO measurement (measurement_id, person_id, measurement_concept_id, measurement_date, value_as_concept_id)
+  SELECT -2000000000 - row_number() OVER (), person_id, concept_for('ClinVar', variant), reported_on, concept_for('LOINC', 'LA6576-8')
+  FROM native('warehouse_variant') JOIN (VALUES
+    ('KRAS G12C', '12578'), ('KRAS G12D', '12582'), ('KRAS G12V', '12583'), ('KRAS G12R', '12579'), ('KRAS G13D', '12580'), ('KRAS Q61H', '177881'), ('EGFR L858R', '16609'), ('EGFR T790M', '16613'), ('EGFR EX19DEL', '163343'),
+    ('BRAF V600K', '375941'), ('NRAS Q61R', '13900'), ('NRAS Q61K', '73058'), ('PIK3CA H1047R', '13652'), ('PIK3CA E545K', '13655'), ('PIK3CA E542K', '31944'), ('TP53 R175H', '12374'), ('TP53 R273H', '12366'), ('TP53 R248Q', '12356'),
+    ('IDH1 R132H', '156444'), ('IDH2 R140Q', '14716'), ('IDH2 R172K', '375987'), ('ESR1 D538G', '3764845'), ('ESR1 Y537S', '3257895'), ('FGFR3 S249C', '16339'), ('MYD88 L265P', '37055'), ('CFTR F508del', '7105'), ('CFTR G551D', '7120'),
+    ('HBB E6V', '15333'), ('APOE E4', '17864'), ('APOE E2', '17848'), ('LRRK2 G2019S', '1940'), ('GBA N370S', '4290'), ('GBA L444P', '4288'), ('BRCA1 185delAG', '17662'), ('BRCA1 5382insC', '17677'), ('BRCA2 6174delT', '9325'),
+    ('TTR V122I', '13426'), ('TTR V30M', '13417'), ('SERPINA1 E342K', '17967'), ('SERPINA1 E264V', '17969'), ('SOD1 A4V', '14763'), ('HFE C282Y', '9'), ('HFE H63D', '10'), ('F5 R506Q', '642'), ('KIT D816V', '13852'),
+    ('APC I1307K', '822'), ('RET M918T', '13919'), ('CFTR G542X', '7115')) t(name, variant) USING (name);
+INSERT INTO measurement (measurement_id, person_id, measurement_concept_id, measurement_date)
+  SELECT -3000000000 - row_number() OVER (), person_id, concept_for('SNOMED', code), graded_on
+  FROM native('warehouse_grading') JOIN (VALUES
+    ('Tumor grade', 'G1', '1228848004'), ('Tumor grade', 'G2', '1228850007'), ('Tumor grade', 'G3', '1228851006'), ('Tumor grade', 'G4', '1228852004'), ('Gleason grade group', '1', '860742008'), ('Gleason grade group', '2', '860743003'),
+    ('Gleason grade group', '3', '860744009'), ('Gleason grade group', '4', '860745005'), ('Gleason grade group', '5', '860746006'), ('HER2', 'Low', '1381317004'), ('NYHA', 'I', '420300004'), ('NYHA', 'II', '421704003'),
+    ('NYHA', 'III', '420913000'), ('NYHA', 'IV', '422293003')) t(scale, answer, code) USING (scale, answer);
 -- This system records metastasis only as a secondary-cancer diagnosis code, so
 -- the first such code dates it.
-INSERT INTO measurement
+INSERT INTO measurement (measurement_id, person_id, measurement_concept_id, measurement_date, value_as_number, value_as_concept_id)
   SELECT -min(id), person_id, concept_id, min(start_date), NULL, NULL
   FROM coded WHERE domain_id = 'Measurement' GROUP BY person_id, concept_id;
 
 -- Stage groups can have a letter, such as IIA.
-INSERT INTO measurement
+INSERT INTO measurement (measurement_id, person_id, measurement_concept_id, measurement_date, value_as_number, value_as_concept_id)
   SELECT -1000000000 - row_number() OVER (ORDER BY person_id), person_id, concept_for('SNOMED', code), staged_on, NULL, NULL
   FROM native('warehouse_staging') JOIN (VALUES ('I', '13104003'), ('II', '60333009'), ('III', '50283003'), ('IV', '2640006')) t(stage, code) ON stage = rtrim(stage_group, 'ABC');
 
@@ -107,7 +126,7 @@ CREATE TEMP TABLE linked AS
   SELECT s.*, person_id, consent, consent_form, allows_industry, allows_genetics, allows_ai, row_number() OVER (ORDER BY s.label) AS specimen_id
   FROM native('lims_specimen') s JOIN participants USING (participant);
 
-INSERT INTO observation
+INSERT INTO observation (observation_id, person_id, observation_concept_id, observation_date)
   SELECT row_number() OVER (), * FROM (
     SELECT person_id, concept_for('SNOMED', CASE cohort WHEN 'Healthy volunteer' THEN '102512003' ELSE '102506008' END), enrolled_on FROM participants WHERE cohort IN ('Healthy volunteer', 'Healthy child')
     UNION ALL
@@ -123,13 +142,16 @@ INSERT INTO observation
     SELECT person_id, concept_for('SNOMED', CASE periods WHEN 'Regular' THEN '22636003' ELSE '76498008' END), asked_on FROM native('warehouse_social') WHERE periods IS NOT NULL
     UNION ALL
     SELECT person_id, concept_for('SNOMED', code), typed_on FROM native('warehouse_blood_group')
-    JOIN (VALUES ('A', '112144000'), ('B', '112149005'), ('AB', '165743006'), ('O', '58460004'), ('+', '165747007'), ('-', '165746003')) t(part, code) ON part IN (rtrim(blood_group, '+-'), right(blood_group, 1))
-    UNION ALL -- the oncology log: when each line of therapy started and how the tumor responded
-    SELECT person_id, concept_for('SNOMED', ['708255002', '708256001', '708257005'][line_no]), started_on FROM native('warehouse_oncology')
+    JOIN (VALUES ('A', '112144000'), ('B', '112149005'), ('AB', '165743006'), ('O', '58460004'), ('+', '165747007'), ('-', '165746003')) t(part, code) ON part IN (rtrim(blood_group, '+-'), right(blood_group, 1)));
+-- The oncology log: when each line of therapy started and how the tumor responded, once for each of its drugs.
+INSERT INTO observation (observation_id, person_id, observation_concept_id, observation_date, drug_concept_id)
+  SELECT -row_number() OVER (), * FROM (
+    WITH log AS (SELECT o.*, c.concept_id AS drug FROM (SELECT *, unnest(string_split(regimen, ' + ')) AS name FROM native('warehouse_oncology')) o JOIN concept c ON c.vocabulary_id = 'RxNorm' AND upper(c.concept_name) = o.name)
+    SELECT person_id, concept_for('SNOMED', ['708255002', '708256001', '708257005'][line_no]), started_on, drug FROM log
     UNION ALL
-    SELECT person_id, concept_for('SNOMED', CASE best_response WHEN 'complete' THEN '399056007' WHEN 'partial' THEN '399204005' END), responded_on FROM native('warehouse_oncology') WHERE best_response IS NOT NULL
+    SELECT person_id, concept_for('SNOMED', CASE best_response WHEN 'complete' THEN '399056007' WHEN 'partial' THEN '399204005' END), responded_on, drug FROM log WHERE best_response IS NOT NULL
     UNION ALL
-    SELECT person_id, concept_for('SNOMED', '1371415000'), progressed_on FROM native('warehouse_oncology') WHERE progressed_on IS NOT NULL);
+    SELECT person_id, concept_for('SNOMED', '1371415000'), progressed_on, drug FROM log WHERE progressed_on IS NOT NULL);
 
 INSERT INTO specimen (specimen_id, person_id, specimen_concept_id, specimen_date, anatomic_site_concept_id, specimen_source_id)
   SELECT specimen_id, person_id, concept_for('SNOMED', t.code), collected_on, concept_for('SNOMED', o.code), label
@@ -155,12 +177,13 @@ INSERT INTO specimen (specimen_id, person_id, specimen_concept_id, specimen_date
     USING (organ);
 
 -- Time to processing is not recorded here. The tube is part of the name for plasma only.
-INSERT INTO specimen_inventory (specimen_id, parent_specimen_id, is_available, volume_ml, freeze_thaw_cycles, tube_type, preservation, tissue_status)
+INSERT INTO specimen_inventory (specimen_id, parent_specimen_id, is_available, volume_ml, freeze_thaw_cycles, tube_type, preservation, tissue_status, tumor_origin, tumor_percent, viability_percent, cells_millions)
   SELECT l.specimen_id, parent.specimen_id, l.storage_status = 'Stored', l.volume_ul / 1000, l.thaw_count,
          CASE l.specimen_class WHEN 'Plasma (EDTA)' THEN 'edta' WHEN 'Plasma (Streck)' THEN 'cfdna-stabilizer' WHEN 'Plasma (Heparin)' THEN 'heparin' END,
          CASE WHEN l.specimen_class = 'FFPE Block' THEN 'formalin-fixed' ELSE 'frozen' END,
          CASE WHEN l.pathology IS NULL THEN NULL WHEN l.pathology = 'Tumor' THEN 'tumor' WHEN l.pathology = 'Adjacent normal' THEN 'normal-adjacent' WHEN l.pathology = 'Lesional' THEN 'affected' WHEN l.pathology = 'Normal' THEN 'normal'
-              ELSE error('unknown pathology label: ' || l.pathology) END
+              ELSE error('unknown pathology label: ' || l.pathology) END,
+         CASE l.tumor_origin WHEN 'Primary' THEN 'primary' WHEN 'Metastatic' THEN 'metastasis' END, l.tumor_pct, l.viability_pct, l.cells_million
   FROM linked l LEFT JOIN linked parent ON parent.label = l.parent_label;
 
 INSERT INTO specimen_analysis

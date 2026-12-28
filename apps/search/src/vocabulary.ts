@@ -1,4 +1,4 @@
-import { DOMAINS, eventsIn, EventType, LABELS, Query, SPECIMEN_FIELDS, VOCABULARY, type Code, type Concept } from "@fbs/contracts";
+import { DOMAINS, eventsIn, EventType, LABELS, parentsOf, Query, SPECIMEN_FIELDS, VOCABULARY, type Code, type Concept } from "@fbs/contracts";
 
 const inDomain = (domain: string) => VOCABULARY.filter((c) => c.domain === domain);
 
@@ -11,8 +11,10 @@ export const EVENTS = Object.fromEntries(EventType.options.map((type) => [type, 
 export const SPECIMEN_TYPES = inDomain("Specimen");
 export const BODY_SITES = inDomain("Spec Anatomic Site");
 /** Whether the first specimen type is the second or a wider one. */
-export const covers = (wide: Code, type: Code): boolean =>
-  wide.code === type.code || (find([...SPECIMEN_TYPES, ...Object.values(EVENTS).flat(), ...BODY_SITES], type)?.parents ?? []).some((code) => covers(wide, { ...type, code }));
+export const covers = (wide: Code, type: Code): boolean => {
+  const entry = find(VOCABULARY, type);
+  return (wide.system === type.system && wide.code === type.code) || (entry !== undefined && parentsOf(entry).some((parent) => covers(wide, parent)));
+};
 export const specimenName = (code: string) => SPECIMEN_TYPES.find((t) => t.code === code)?.name ?? code;
 
 const find = (entries: Concept[], { system, code }: Code) => entries.find((e) => e.system === system && e.code === code);
@@ -23,8 +25,10 @@ export function unknownCodes(query: Query): string[] {
     (codes ?? []).filter((c) => !find(entries, c)).map((c) => `${c.system} ${c.code} is not a listed ${as}`);
   const coded = Object.entries(SPECIMEN_FIELDS).flatMap(([name, field]) => (field.kind === "codes" ? [{ name, entries: inDomain(field.domain) }] : []));
   return [
-    ...eventsIn(query).flatMap(({ type, codes, value }) => [
+    ...eventsIn(query).flatMap(({ type, codes, value, result, onTreatment }) => [
       ...unknown(codes, EVENTS[type], type),
+      ...unknown(onTreatment, EVENTS.treatment, "treatment"),
+      ...(result === "above-normal" || result === "below-normal" ? codes.map((c) => find(EVENTS[type], c)).filter((e) => e && !e.unit).map((e) => `${e!.name} has no numeric value, so it can't be ${result}`) : []),
       ...(value ? codes.map((c) => find(EVENTS[type], c)).filter((e) => e && e.unit !== value.unit)
         .map((e) => (e!.unit ? `${e!.name} is measured in ${e!.unit}` : `${e!.name} has no numeric value`)) : []),
     ]),

@@ -36,6 +36,11 @@ export const COLUMNS: Record<SpecimenField, string> = {
   tubeTypes: "inv.tube_type",
   preservations: "inv.preservation",
   tissueStatuses: "inv.tissue_status",
+  tumorOrigins: "inv.tumor_origin",
+  minTumorPercent: "inv.tumor_percent",
+  minRnaIntegrity: "inv.rna_integrity",
+  minViabilityPercent: "inv.viability_percent",
+  minCellsMillions: "inv.cells_millions",
   analyses: "(SELECT list(analysis) FROM specimen_analysis a WHERE a.specimen_id = s.specimen_id)",
 };
 
@@ -56,7 +61,7 @@ function compile(query: Query, notOffered: Code[]): Compiled {
 
   // Events that something is placed around, each once.
   const parts: Compiled["parts"] = [], anchors = new Map<string, string>();
-  const at = (day: string, person: string, { when, event, occurrence, withinDays }: Timing) => {
+  const at = (day: string, person: string, { when, event, occurrence, withinDays, atLeastDays }: Timing) => {
     const key = canonical([event, occurrence]);
     let name = anchors.get(key);
     if (!name) {
@@ -70,14 +75,18 @@ function compile(query: Query, notOffered: Code[]): Compiled {
     if (when !== "around") tests.push(`${day} ${when === "before" ? "<" : ">"} e.event_date`);
     if (withinDays && when !== "after") tests.push(`${day} >= e.event_date - ${bind(withinDays)}::INT`);
     if (withinDays && when !== "before") tests.push(`${day} <= e.event_date + ${bind(withinDays)}::INT`);
+    if (atLeastDays) tests.push(when === "before" ? `${day} <= e.event_date - ${bind(atLeastDays)}::INT` : `${day} >= e.event_date + ${bind(atLeastDays)}::INT`);
     return `EXISTS (SELECT 1 FROM ${name} e WHERE ${tests.join(" AND ")})`;
   };
-  const eventRows = ({ type, codes, value, result, timing }: TimedEvent) => {
+  const eventRows = ({ type, codes, value, result, onTreatment, timing }: TimedEvent) => {
     const { table, concept, date } = EVENTS[type];
     const tests = [`${concept} IN (${conceptsFor(codes)})`];
     if (value?.min !== undefined) tests.push(`value_as_number >= ${bind(value.min)}`);
     if (value?.max !== undefined) tests.push(`value_as_number <= ${bind(value.max)}`);
-    if (result) tests.push(`value_as_concept_id = (SELECT concept_id FROM concept WHERE vocabulary_id = 'LOINC' AND concept_code = ${bind(RESULT_CODES[result])})`);
+    if (result === "above-normal") tests.push("value_as_number > range_high");
+    else if (result === "below-normal") tests.push("value_as_number < range_low");
+    else if (result) tests.push(`value_as_concept_id = (SELECT concept_id FROM concept WHERE vocabulary_id = 'LOINC' AND concept_code = ${bind(RESULT_CODES[result])})`);
+    if (onTreatment) tests.push(`drug_concept_id IN (${conceptsFor(onTreatment)})`);
     if (timing) tests.push(at(`t.${date}`, "t.person_id", timing));
     return `FROM ${table} t
       WHERE ${tests.join("\n        AND ")}`;

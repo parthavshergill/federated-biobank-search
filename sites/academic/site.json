@@ -3,7 +3,8 @@
   "name": "Large academic system",
   "capabilities": [
     "diagnosis", "treatment", "procedure", "measurement", "observation", "sex", "donor-age",
-    "specimen-type", "specimen-date", "body-site", "volume", "freeze-thaw-cycles", "tube-type", "preservation", "tissue-status", "analyses"
+    "specimen-type", "specimen-date", "body-site", "volume", "freeze-thaw-cycles", "tube-type", "preservation", "tissue-status", "analyses",
+    "reference-range", "observation-treatment", "tumor-origin", "tumor-percent", "cell-viability", "cell-count"
   ],
   "doesNotRecord": {
     "observation": [{ "system": "SNOMED", "code": "228448000" }],
@@ -25,6 +26,10 @@
     ],
     "tissueStatuses": [
       { "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }, { "system": "SNOMED", "code": "441652008" }], "values": ["tumor", "normal-adjacent", "affected", "normal"] },
+      { "values": [] }
+    ],
+    "tumorOrigins": [
+      { "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }, { "system": "SNOMED", "code": "441652008" }], "values": ["primary", "metastasis"] },
       { "values": [] }
     ]
   },
