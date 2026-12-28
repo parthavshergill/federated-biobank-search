@@ -217,11 +217,11 @@ test("a normal range needs a number, and a treatment has to be a listed drug", (
 
 type Said = { thought?: string } & ({ last: unknown } | { calls: [name: string, input: unknown][] });
 /** A model that says what `next` returns, given what it was sent. */
-function standIn(next: (prompt: string, tools: string[]) => Said | undefined): Model {
+function standIn(next: (prompt: string, tools: string[], mayCall: boolean) => Said | undefined): Model {
   let calls = 0;
   return new MockLanguageModelV4({
-    doStream: async ({ prompt, tools }) => {
-      const said = next(JSON.stringify(prompt.filter((m) => m.role !== "system")), (tools ?? []).map((t) => t.name));
+    doStream: async ({ prompt, tools, toolChoice }) => {
+      const said = next(JSON.stringify(prompt.filter((m) => m.role !== "system")), (tools ?? []).map((t) => t.name), toolChoice?.type !== "none");
       if (!said) throw new Error("nothing left to say");
       const none = { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0, text: 0, reasoning: 0 };
       return { stream: simulateReadableStream({ chunks: [
@@ -684,6 +684,17 @@ test("a finding whose quote or number isn't in the abstract is sent back once, t
   for (const fault of [/not in its abstract/, /has 7, which its quote does not/, /PMID 1 was not in the results/]) assert.match(seen.reading.at(-1)!, fault);
 });
 
+test("a model that keeps searching still has to answer", async () => {
+  const page = ["show_page", { pieces: [{ id: "root", type: "Hospitals", props: { search: 1 }, children: [] }] }] as [string, unknown];
+  const last = { answer: "Fine.", options: [], suggested: null, request: null, next: [] }, search = call("Plasma") as [string, unknown];
+  // With a page, two rounds are enough. Without one, it may go on until the last turn.
+  for (const [calls, asked] of [[[search, page], 2], [[search], 6]] as const) {
+    const all = await setup(standIn((_, __, mayCall) => (mayCall ? { calls: [...calls] } : { last }))).events("Plasma please");
+    assert.equal(all.at(-1)!.type, "answer");
+    assert.equal((all.at(-1) as { turn: { searches: unknown[] } }).turn.searches.length, asked);
+  }
+});
+
 test("literature can be turned off, and a search that fails doesn't stop the answer", async (t) => {
   const off = pair([[["find_literature", {}]], { ...closing, answer: "Fine.", options: [] }], []);
   const { events, app } = setup(off.model);
@@ -760,7 +771,7 @@ test("Claude is asked as its API allows, and its thoughts come through", async (
   assert.equal(new Set(bodies.map((b) => JSON.stringify(b.output_config))).size, 2);
   for (const body of bodies) {
     assert.doesNotMatch(JSON.stringify(body.output_config), /"(exclusiveMinimum|exclusiveMaximum|minimum|maximum|minLength|maxLength|maxItems|pattern)":/);
-    assert.deepEqual([body.model, body.thinking, body.fallbacks, body.cache_control], ["claude-opus-5-5", { type: "adaptive", display: "summarized" }, "default", { type: "ephemeral" }]);
+    assert.deepEqual([body.model, body.thinking, body.fallbacks, body.cache_control], ["claude-opus-5-5", { type: "adaptive", display: "summarized" }, "default", { type: "ephemeral", ttl: "1h" }]);
     // A thread would keep the conversation at the provider, and a forced tool is refused.
     assert.equal(body.thread, undefined);
     assert.doesNotMatch(JSON.stringify(body.tool_choice ?? {}), /any|"tool"/);

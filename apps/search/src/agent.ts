@@ -17,6 +17,8 @@ const POLL_MS = 300;
 /** Clearly less than a step of the main conversation may take, because this runs inside one. */
 const READ_MS = 60_000;
 const MAX_SEARCHES = 6;
+/** Replies with new searches. The second is for when the first found too little. */
+const MAX_ROUNDS = 2;
 const MAX_TURNS = 10;
 /** An answer longer than this goes back once to be shortened. The model is asked for 70. */
 const MAX_WORDS = 95;
@@ -165,7 +167,7 @@ ${list(BODY_SITES)}
 
 A count of specimens is a count of physical samples, such as tubes or blocks, so samples at different hospitals simply add up. A count of patients is of people. Only samples in stock count. The patient count is people who can give everything the query asks for, so with several specimen groups it is the number of complete sets. The specimen count is what those patients give together: the tubes asked for per patient, times the patients. Hospitals may hold more tubes from the same people, and don't say how many. So if the researcher asks how many tubes a hospital has, say that the count is one tube from each patient, or as many as the query asks for, and that the hospitals don't give their whole stock. With minTotalVolumeMl there is no specimen count, because the number of tubes that volume takes differs per patient, so give patients.
 
-Send all the queries you need in one reply, so that hospitals answer them together. Use as few as the question needs, and never more than ${MAX_SEARCHES} for one question. Use several only to compare things the researcher asked to compare, or to show what a limit costs. Never vary a query to work out a count a hospital withheld.
+Send all the queries you need in one reply, so that hospitals answer them together. Use as few as the question needs, and never more than ${MAX_SEARCHES} for one question. Use several only to compare things the researcher asked to compare, or to show what a limit costs. Never vary a query to work out a count a hospital withheld. When the counts are back, write your last message. Search once more only if no hospital could give a count, or an answer shows that a query was wrong. There is no third round.
 
 # When they name the specimens
 If the researcher already says which specimens they want, search straight away with one query. Don't look at the literature. Call show_page in the same reply with one Hospitals piece, or Compare if they named alternatives, and at most one more if it helps them judge or adjust the request, such as Breakdown or TryLimit. Put any choice they didn't state in "assumed", in plain words with the reason if it isn't obvious, so that it finishes the sentence "We assumed...", such as "90 days is close enough to 100". Restating their words in the hospitals' terms is not a choice, and neither is a limit you left out.
@@ -355,7 +357,7 @@ async function* answer({ hub, model, literature, clock, readMs = READ_MS }: Sear
   const asked = [...history.map((t) => t.question), question];
   // "Two hundred" may come back as 200.
   const userText = [...asked, ...asked.map(digits)].join("\n");
-  let view: View | null = null, looked = false, long: z.infer<typeof Closing> | undefined;
+  let view: View | null = null, looked = false, rounds = 0, long: z.infer<typeof Closing> | undefined;
 
   /** Queries that may go to the hospitals, by the id of their tool call, with the number each will get. */
   const planned = new Map<string, { number: number; call: z.infer<typeof SearchCall> }>(), refused = new Map<string, string>();
@@ -425,10 +427,12 @@ async function* answer({ hub, model, literature, clock, readMs = READ_MS }: Sear
 
   const talk = converse({
     model, instructions: SYSTEM + published(offers), tools: { ...(read && { find_literature }), show_page, search_hospitals }, messages, last: Closing, maxTurns: MAX_TURNS, signal,
+    enough: () => rounds >= MAX_ROUNDS && view !== null,
     // All of a reply's queries get their numbers before any tool runs, because show_page refers to them.
     onReply({ content }) {
-      const calls = content.flatMap((c) => (c.type === "tool-call" && !c.invalid ? [c] : [])), before = refused.size;
+      const calls = content.flatMap((c) => (c.type === "tool-call" && !c.invalid ? [c] : [])), before = refused.size, searched = planned.size;
       for (const c of calls) if (c.toolName === "search_hospitals") plan(c.toolCallId, c.input as z.infer<typeof SearchCall>);
+      if (planned.size > searched) rounds++;
       if (refused.size > before) for (const c of calls) if (c.toolName === "show_page") refused.set(c.toolCallId, "");
     },
     check(text) {

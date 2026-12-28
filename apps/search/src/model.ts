@@ -10,7 +10,8 @@ export function claude({ apiKey, baseURL }: { apiKey: string; baseURL?: string }
     effort: "low",
     // Without this the page would sit still while the model thinks.
     thinking: { type: "adaptive", display: "summarized" },
-    cacheControl: { type: "ephemeral" },
+    // The instructions hold every code, about 100,000 tokens. Reading them anew takes some seconds, so they last through a pause.
+    cacheControl: { type: "ephemeral", ttl: "1h" },
     // Safety filters sometimes decline ordinary biomedical questions. This retries on another model.
     fallbacks: "default",
     // The other way forces a tool call, which this model refuses.
@@ -36,6 +37,8 @@ export interface Talk<T> {
   /** The shape of the last message, once it stops calling tools. */
   last: z.ZodType;
   maxTurns: number;
+  /** Whether it has to answer with what it has. */
+  enough?: () => boolean;
   signal: AbortSignal;
   /** Called with each reply before any of its tools run. */
   onReply?: OnLanguageModelCallEndCallback;
@@ -44,10 +47,12 @@ export interface Talk<T> {
 }
 
 /** Lets the model call tools until its last message passes the check. Returns nothing if it runs out of turns. */
-export async function* converse<T>({ model, instructions, tools, messages, last, maxTurns, signal, onReply, check }: Talk<T>): AsyncGenerator<UIMessageChunk, T | undefined> {
+export async function* converse<T>({ model, instructions, tools, messages, last, maxTurns, enough, signal, onReply, check }: Talk<T>): AsyncGenerator<UIMessageChunk, T | undefined> {
   for (let left = maxTurns; left > 0;) {
     const result = streamText({
       model, instructions, tools, messages, output: Output.object({ schema: last }), stopWhen: isStepCount(left),
+      // The last turn is for the answer. Otherwise a model that keeps calling tools leaves none.
+      prepareStep: ({ stepNumber }) => (stepNumber === left - 1 || enough?.() ? { toolChoice: "none" } : {}),
       abortSignal: signal, timeout: { stepMs: 90_000 }, onLanguageModelCallEnd: onReply,
       onError: () => {}, // It is thrown below.
     });
