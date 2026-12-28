@@ -27,7 +27,8 @@ form textarea:focus-visible { outline: 0; } textarea::placeholder { color: var(-
 #home li .link { width: 100%; padding: 9px 0; color: var(--ink); text-decoration: none; } #home li .link:hover { color: var(--blue); }
 
 main { flex: 1; }
-article { display: grid; grid-template-columns: minmax(0, 960px) var(--card); justify-content: space-between; align-content: start; gap: 32px var(--gap); margin: 0 5vw; padding: 36px 0; border-bottom: 1px solid var(--rule); }
+main { display: grid; grid-template-columns: minmax(0, 960px) var(--card); justify-content: space-between; align-items: start; gap: 32px var(--gap); margin: 0 5vw; }
+article { padding: 36px 0; border-bottom: 1px solid var(--rule); }
 article:last-child { border: 0; }
 /* Room to scroll a new question to the top, so its steps don't start under the follow-up box. */
 article:last-child:not(:first-child) { min-height: calc(100vh - 60px); }
@@ -52,9 +53,15 @@ details > summary::-webkit-details-marker { display: none; }
 .raw textarea { min-height: 120px; field-sizing: content; }
 .raw p { margin: 8px 0 0; } .raw .main { margin-top: 12px; }
 
-aside { align-self: start; scroll-margin: 16px; } aside table + table { margin-top: 12px; } aside p { margin: 0 0 12px; } aside .small { margin: 0; } aside table + .small { margin: 10px 0; }
+/* One request beside the whole conversation, so it stays in sight. */
+aside { position: sticky; top: 0; max-height: calc(100vh - 63px); overflow: hidden auto; padding: 36px 12px 24px 2px; margin-right: -12px; scrollbar-width: thin; }
+/* The total and Save stay in sight when the groups and add-ons fill the screen. */
+aside .finish { position: sticky; bottom: -24px; padding-bottom: 12px; background: #fff; border-top: 1px solid var(--ink); } aside .total td { font-weight: 600; } aside .total .small { font-weight: 400; }
+aside .line + .line { margin-top: 16px; } aside .line table { margin: 0; } aside .line td { padding-top: 5px; padding-bottom: 5px; } aside .line p { margin: 8px 0 0; } aside .group { font-weight: 600; } aside details { margin: 12px 0; }
+aside .line + table { margin-top: 16px; }
+ aside table + table { margin-top: 12px; } aside p { margin: 0 0 12px; } aside .small { margin: 0; } aside table + .small { margin: 10px 0; }
 aside input[type=number] { width: 72px; min-height: 32px; border: 0; border-bottom: 1px solid var(--ink); border-radius: 0; background: #fff; text-align: right; font: 500 16px var(--sans); color: var(--ink); }
-aside label { display: block; cursor: pointer; } aside label.add { display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: baseline; }
+aside label { display: block; cursor: pointer; } aside .add { display: grid; grid-template-columns: 16px 1fr auto; gap: 10px; align-items: baseline; } aside div.add { grid-template-columns: 1fr auto; } aside div.add ~ label { margin-top: 6px; }
 aside input[type=checkbox] { accent-color: var(--ink); margin: 0; width: 16px; height: 16px; transform: translateY(2px); }
 aside select { width: 100%; min-height: 40px; margin-bottom: 12px; border: 0; border-bottom: 1px solid var(--ink); border-radius: 0; background: #fff; color: var(--ink); font: 500 16px var(--sans); }
 aside .main { width: 100%; margin: 16px 0 10px; }
@@ -66,7 +73,7 @@ aside .main { width: 100%; margin: 16px 0 10px; }
 footer { padding: 12px 5vw 20px; font-size: 14px; color: var(--muted); }
 .hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 1360px) { :root { --card: 300px; --gap: 40px; } }
-@media (max-width: 1100px) { article { grid-template-columns: minmax(0, 1fr); } #follow { width: auto; } }
+@media (max-width: 1100px) { main { grid-template-columns: minmax(0, 1fr); } aside { position: static; max-height: none; padding-top: 0; } main > :not(:only-child) > article:last-child:not(:first-child) { min-height: 0; } #follow { width: auto; } }
 @media (max-width: 600px) { #home { padding-top: 12vh; } .raw { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 html { scroll-padding-bottom: 80px; }
@@ -122,7 +129,7 @@ tbody th { font-weight: 400; }
 .try { max-width: 640px; } .try th:first-child { width: 200px; } .try label { display: flex; gap: 10px; align-items: center; } .try tr.chosen > * { background: var(--fill); } .try i { display: inline-block; height: 11px; margin-right: 8px; background: var(--ink); } .try td .small { margin-left: 12px; white-space: nowrap; }
 .plain { min-height: 40px; padding: 0 16px; border: 1px solid var(--ink); border-radius: 0; background: #fff; color: var(--ink); font: 500 15px var(--sans); cursor: pointer; justify-self: start; } .plain:hover { background: var(--fill); } .plain:disabled { color: var(--muted); border-color: var(--rule); cursor: default; }
 h3 label { display: flex; gap: 10px; }
-aside h3 { margin: 0 0 6px; } aside h3 ~ p { margin-bottom: 6px; }
+
 @media (min-width: 700px) { .hospitals tbody th { min-width: 200px; } }
 
 /* What the assistant does, in order, with a line that joins the steps. */

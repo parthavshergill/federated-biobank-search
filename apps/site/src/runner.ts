@@ -3,7 +3,7 @@ import { breakdownGroups, SPECIMEN_FIELDS, stockQuery, tubesFor, type Breakdown,
 import { GROUPS_PER_PATIENT } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
 import { canonical } from "./privacy.ts";
-import type { Step } from "./tracer.ts";
+import { untraced, type Step } from "./tracer.ts";
 
 type Param = string | number;
 
@@ -36,6 +36,11 @@ export const COLUMNS: Record<SpecimenField, string> = {
   tubeTypes: "inv.tube_type",
   preservations: "inv.preservation",
   tissueStatuses: "inv.tissue_status",
+  tumorOrigins: "inv.tumor_origin",
+  minTumorPercent: "inv.tumor_percent",
+  minRnaIntegrity: "inv.rna_integrity",
+  minViabilityPercent: "inv.viability_percent",
+  minCellsMillions: "inv.cells_millions",
   analyses: "(SELECT list(analysis) FROM specimen_analysis a WHERE a.specimen_id = s.specimen_id)",
 };
 
@@ -56,7 +61,7 @@ function compile(query: Query, notOffered: Code[]): Compiled {
 
   // Events that something is placed around, each once.
   const parts: Compiled["parts"] = [], anchors = new Map<string, string>();
-  const at = (day: string, person: string, { when, event, occurrence, withinDays }: Timing) => {
+  const at = (day: string, person: string, { when, event, occurrence, withinDays, atLeastDays }: Timing) => {
     const key = canonical([event, occurrence]);
     let name = anchors.get(key);
     if (!name) {
@@ -70,14 +75,18 @@ function compile(query: Query, notOffered: Code[]): Compiled {
     if (when !== "around") tests.push(`${day} ${when === "before" ? "<" : ">"} e.event_date`);
     if (withinDays && when !== "after") tests.push(`${day} >= e.event_date - ${bind(withinDays)}::INT`);
     if (withinDays && when !== "before") tests.push(`${day} <= e.event_date + ${bind(withinDays)}::INT`);
+    if (atLeastDays) tests.push(when === "before" ? `${day} <= e.event_date - ${bind(atLeastDays)}::INT` : `${day} >= e.event_date + ${bind(atLeastDays)}::INT`);
     return `EXISTS (SELECT 1 FROM ${name} e WHERE ${tests.join(" AND ")})`;
   };
-  const eventRows = ({ type, codes, value, result, timing }: TimedEvent) => {
+  const eventRows = ({ type, codes, value, result, onTreatment, timing }: TimedEvent) => {
     const { table, concept, date } = EVENTS[type];
     const tests = [`${concept} IN (${conceptsFor(codes)})`];
     if (value?.min !== undefined) tests.push(`value_as_number >= ${bind(value.min)}`);
     if (value?.max !== undefined) tests.push(`value_as_number <= ${bind(value.max)}`);
-    if (result) tests.push(`value_as_concept_id = (SELECT concept_id FROM concept WHERE vocabulary_id = 'LOINC' AND concept_code = ${bind(RESULT_CODES[result])})`);
+    if (result === "above-normal") tests.push("value_as_number > range_high");
+    else if (result === "below-normal") tests.push("value_as_number < range_low");
+    else if (result) tests.push(`value_as_concept_id = (SELECT concept_id FROM concept WHERE vocabulary_id = 'LOINC' AND concept_code = ${bind(RESULT_CODES[result])})`);
+    if (onTreatment) tests.push(`drug_concept_id IN (${conceptsFor(onTreatment)})`);
     if (timing) tests.push(at(`t.${date}`, "t.person_id", timing));
     return `FROM ${table} t
       WHERE ${tests.join("\n        AND ")}`;
@@ -115,7 +124,7 @@ function compile(query: Query, notOffered: Code[]): Compiled {
   const perVisit = `PARTITION BY ${visit.map((c) => `s.${c}`).join(", ")}`;
 
   const groups = query.specimenGroups.map((group, i) => {
-    const tests = [`s.specimen_concept_id IN (${conceptsFor(group.types)})`];
+    const types = `s.specimen_concept_id IN (${conceptsFor(group.types)})`, tests: string[] = [];
     for (const field of Object.keys(COLUMNS) as SpecimenField[]) if (group[field] !== undefined) tests.push(...fieldTests(field, group[field]));
     if (group.timing) tests.push(at("s.specimen_date", "s.person_id", group.timing));
     for (const use of query.intendedUse) tests.push(`s.specimen_id IN (SELECT specimen_id FROM specimen_permitted_use WHERE permitted_use = ${bind(use)})`);
@@ -128,10 +137,12 @@ function compile(query: Query, notOffered: Code[]): Compiled {
     const together: string[] = [];
     if (group.minTotalVolumeMl !== undefined) together.push(`round(sum(inv.volume_ml) OVER (${perVisit}), 6) >= ${bind(group.minTotalVolumeMl)}`);
     if (group.minDraws !== undefined) together.push(`count(DISTINCT s.specimen_date) OVER (PARTITION BY s.person_id) >= ${bind(group.minDraws)}`);
+    // The cohort's specimens first, or DuckDB may look up the uses of every specimen in the store.
     parts.push({ name: `group_${i}`, sql: `
+      WITH theirs AS MATERIALIZED (
+        SELECT s.* FROM specimen s JOIN cohort USING (person_id) WHERE ${types})
       SELECT s.person_id, s.specimen_date, s.specimen_id
-      FROM specimen s
-      JOIN cohort USING (person_id)
+      FROM theirs s
       JOIN specimen_inventory inv USING (specimen_id)
       WHERE ${tests.join("\n        AND ")}${together.length > 0 ? `\n      QUALIFY ${together.join("\n        AND ")}` : ""}` });
     return `group_${i}`;
@@ -153,8 +164,6 @@ function compile(query: Query, notOffered: Code[]): Compiled {
   return { parts, params };
 }
 
-const patients = async (db: DuckDBConnection, sql: string, params: Param[]) => (await db.runAndReadAll(sql, params)).getRows()[0]![0] as number;
-
 /** What each breakdown splits by, for one specimen. NULL means the last group. */
 const SPLITS: Record<Breakdown, string> = {
   "specimen-type": "(SELECT concept_code FROM concept WHERE concept_id = s.specimen_concept_id)",
@@ -168,33 +177,21 @@ const SPLITS: Record<Breakdown, string> = {
  * hash, so that no group reads low more than another. The pick looks at nobody else,
  * or the noise wouldn't cover it.
  */
-export function breakdownSql(by: Breakdown, dataAsOf: string): string {
+function breakdownSql(by: Breakdown, dataAsOf: string): string {
   const groups = breakdownGroups(by, dataAsOf);
   return `
     SELECT value, count(*)::INT AS patients
     FROM (
-      SELECT m.person_id, CASE WHEN ${SPLITS[by]} IN (${groups.map((g) => `'${g}'`).join(", ")}) THEN ${SPLITS[by]} ELSE '${groups.at(-1)}' END AS value
-      FROM matched_specimens m
-      JOIN specimen s USING (specimen_id)
-      JOIN specimen_inventory inv USING (specimen_id)
-      JOIN person p ON p.person_id = m.person_id
+      SELECT person_id, CASE WHEN split IN (${groups.map((g) => `'${g}'`).join(", ")}) THEN split ELSE '${groups.at(-1)}' END AS value
+      FROM (
+        SELECT DISTINCT m.person_id, ${SPLITS[by]} AS split
+        FROM matched_specimens m
+        JOIN specimen s USING (specimen_id)
+        JOIN specimen_inventory inv USING (specimen_id)
+        JOIN person p ON p.person_id = m.person_id)
       GROUP BY 1, 2
-      QUALIFY row_number() OVER (PARTITION BY m.person_id ORDER BY hash(m.person_id, value)) <= ${GROUPS_PER_PATIENT[by]})
+      QUALIFY row_number() OVER (PARTITION BY person_id ORDER BY hash(person_id, value)) <= ${GROUPS_PER_PATIENT[by]})
     GROUP BY value`;
-}
-const groupCounts = async (db: DuckDBConnection, sql: string, params: Param[]) =>
-  new Map((await db.runAndReadAll(sql, params)).getRows() as [string, number][]);
-
-/** Exact patients per group. For the release gate only. */
-export async function runBreakdown(db: DuckDBConnection, query: Query, notOffered: Code[], by: Breakdown, dataAsOf: string): Promise<Map<string, number>> {
-  const { parts, params } = compile(query, notOffered);
-  return groupCounts(db, `WITH ${parts.map((p) => `${p.name} AS (${p.sql})`).join(",\n")} ${breakdownSql(by, dataAsOf)}`, params);
-}
-
-/** Patients who fit the whole question, in one statement. Exact, so for the release gate only. */
-export async function runQuery(db: DuckDBConnection, query: Query, notOffered: Code[]): Promise<number> {
-  const { parts, params } = compile(query, notOffered);
-  return patients(db, `WITH ${parts.map((p) => `${p.name} AS (${p.sql})`).join(",\n")} ${COUNT}`, params);
 }
 
 /** One column of a stock summary: these types and narrower ones, for this use, without those that aren't offered for it. */
@@ -245,22 +242,28 @@ function renumbered(sql: string, params: Param[]): { sql: string; params: Param[
 }
 
 /**
- * The same SQL, but each named subquery runs alone into a temporary table so that
- * it can be timed. A little slower, and only for tracing.
+ * Patients who fit the whole question, and how they split if asked. Exact, so for the release gate only.
+ * Each named subquery runs alone into a temporary table. That is several times faster than one
+ * statement on a large store, the split can reuse the tables, and each step can be timed.
+ * The tables have fixed names, so one connection must never run two questions at once.
  */
-export async function runQueryInSteps(db: DuckDBConnection, query: Query, notOffered: Code[], step: Step): Promise<number> {
+export async function runQuery(db: DuckDBConnection, query: Query, notOffered: Code[], step: Step = untraced, split?: { by: Breakdown; dataAsOf: string }): Promise<{ patients: number; byValue?: Map<string, number> }> {
   const { parts, params } = compile(query, notOffered);
   const last = parts.pop()!;
   const save = ({ name, sql }: Compiled["parts"][number]) => {
     const own = renumbered(sql, params);
     return db.run(`CREATE OR REPLACE TEMP TABLE ${name} AS ${own.sql}`, own.params);
   };
+  const rows = async (sql: string) => (await db.runAndReadAll(sql)).getRows();
   try {
     for (const part of parts) await step(part.name, "sql", readable(part.sql, params), () => save(part));
-    return await step(last.name, "sql", `${readable(last.sql, params)};\n\n${COUNT}`, async () => {
+    const patients = await step(last.name, "sql", `${readable(last.sql, params)};\n\n${COUNT}`, async () => {
       await save(last);
-      return patients(db, COUNT, []);
+      return (await rows(COUNT))[0]![0] as number;
     });
+    if (!split) return { patients };
+    const sql = breakdownSql(split.by, split.dataAsOf);
+    return { patients, byValue: await step("breakdown", "sql", sql.trim(), async () => new Map(await rows(sql) as [string, number][])) };
   } finally {
     for (const { name } of [...parts, last]) await db.run(`DROP TABLE IF EXISTS temp.${name}`);
   }

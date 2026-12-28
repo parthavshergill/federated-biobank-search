@@ -1,3 +1,5 @@
+import type { Entry } from "../web/conversation.ts";
+import { linesOf } from "../web/lines.ts";
 import { needsPeople } from "../web/words.ts";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
@@ -15,9 +17,10 @@ import { pubmed, type Literature, type Paper } from "../src/literature.ts";
 import { memoryLimiter } from "../src/limiter.ts";
 import { claude, type Model } from "../src/model.ts";
 import { breakdownTable, fitting, offer, type Catalogue } from "../src/offer.ts";
+import { affordable, allocate, bill, choices, costText } from "../src/order.ts";
 import { memoryRequests, type SpecimenRequest } from "../src/requests.ts";
 import { describe, fields, unknownCodes } from "../src/vocabulary.ts";
-import { funnel, View, viewProblems, within } from "../src/view.ts";
+import { changeName, funnel, saidAmount, View, viewProblems, within } from "../src/view.ts";
 
 const plasma = { system: "SNOMED", code: "119361006" } as const;
 const breastCancer = { system: "SNOMED", code: "254837009" } as const;
@@ -86,27 +89,25 @@ test("a query shows as its fields and values, every one of them", () => {
     specimenGroups: [{ types: [plasma], timing: { when: "after", event: { type: "treatment", codes: [{ system: "RxNorm", code: "1991302" }, { system: "RxNorm", code: "1" }] }, withinDays: 365 }, maxFreezeThawCycles: 0, tubes: 2, analyses: ["proteomics", "rna-sequencing"] }],
     breakdown: "sex",
   };
-  assert.deepEqual(fields(all).map((f) => [f.path, f.value, f.without?.path]), [
-    ["intendedUse", "academic-research, ai-training", undefined],
-    ["sex", "female", "sex"],
-    ["has[0].type", "measurement", "has[0]"],
-    ["has[0].codes", "Hemoglobin A1c in blood LOINC 4548-4", undefined],
-    ["has[0].value.min", "6.5", "has[0].value"],
-    ["has[0].value.unit", "%", undefined],
-    ["lacks[0].type", "observation", "lacks[0]"],
-    ["lacks[0].codes", "Smoker SNOMED 77176002", undefined],
-    // The timing needs it.
+  assert.deepEqual(fields(all).map((f) => [f.label, f.value, f.codes, f.without?.path]), [
+    ["Use", "Academic research, AI training", undefined, undefined],
+    ["Sex", "Female", undefined, "sex"],
+    ["Measurement", "Hemoglobin A1c in blood", "LOINC 4548-4", "has[0]"],
+    ["Value", "≥ 6.5 %", undefined, "has[0].value"],
+    ["Excluded observation", "Smoker", "SNOMED 77176002", "lacks[0]"],
     // The last specimen group has to stay.
-    ["specimenGroups[0].types", "Plasma specimen SNOMED 119361006", undefined],
-    ["specimenGroups[0].timing.when", "after", "specimenGroups[0].timing"],
-    ["specimenGroups[0].timing.event.type", "treatment", undefined],
-    ["specimenGroups[0].timing.event.codes", "Semaglutide RxNorm 1991302, RxNorm 1", undefined],
-    ["specimenGroups[0].timing.withinDays", "365", "specimenGroups[0].timing.withinDays"],
-    ["specimenGroups[0].maxFreezeThawCycles", "0", "specimenGroups[0].maxFreezeThawCycles"],
-    ["specimenGroups[0].tubes", "2", "specimenGroups[0].tubes"],
-    ["specimenGroups[0].analyses", "proteomics, rna-sequencing", "specimenGroups[0].analyses"],
-    ["breakdown", "sex", "breakdown"],
+    ["Specimen", "Plasma specimen", "SNOMED 119361006", undefined],
+    ["Timing", "After semaglutide, RxNorm 1", "RxNorm 1991302, RxNorm 1", "specimenGroups[0].timing"],
+    ["Window", "≤ 365 days", undefined, "specimenGroups[0].timing.withinDays"],
+    ["Freeze-thaw cycles", "≤ 0", undefined, "specimenGroups[0].maxFreezeThawCycles"],
+    ["Tubes", "2", undefined, "specimenGroups[0].tubes"],
+    ["Analysis", "Proteomics, RNA sequencing", undefined, "specimenGroups[0].analyses"],
+    ["Breakdown", "Sex", undefined, "breakdown"],
   ]);
+  // The ends of a range go by its name, and two specimen groups are told apart.
+  assert.deepEqual(fields({ ...query, specimenGroups: [{ types: [plasma], donorAge: { from: 18, under: 65 } }, { types: [plasma] }] }).slice(2).map((f) => `${f.label}: ${f.value}`),
+    ["Specimen 1: Plasma specimen", "Age 1: ≥ 18 years", "Age 1: < 65 years", "Specimen 2: Plasma specimen"]);
+  assert.equal(changeName("specimenGroups[0].maxHoursToProcessing", 4), "Processing time ≤ 4 hours");
 });
 
 test("each field can be taken away, leaving a query that can still be asked", () => {
@@ -121,7 +122,7 @@ test("each field can be taken away, leaving a query that can still be asked", ()
 
 test("the intended use can be swapped for the other kind of researcher", () => {
   const { swap } = fields({ ...query, intendedUse: ["ai-training", "commercial-research"] })[0]!;
-  assert.equal(swap!.value, "academic-research");
+  assert.equal(swap!.label, "Use academic research");
   assert.deepEqual(swap!.query, { ...query, intendedUse: ["ai-training", "academic-research"] });
 });
 
@@ -130,20 +131,20 @@ test("a code's number is not a figure the model may type, but a value in the que
   assert.deepEqual([problems("Tubes of 5 mL.", asked, "").length, problems("We found 119361006.", asked, "").length, problems("We found 3.", asked, "").length], [0, 1, 1]);
 });
 
-test("a hospital that gives no count shows its status and reasons as they came", () => {
+test("a hospital that gives no count shows its status and what it could not check", () => {
   const site = (rest: object) => reason({ siteId: "s", name: "S", ...rest } as SiteResult);
   const semaglutide = { system: "RxNorm", code: "1991302" };
   assert.deepEqual([
     site({ status: "too-few" }), site({ status: "declined" }), site({ status: "declined", why: "intended-use" }),
     site({ status: "indeterminate", undetermined: [{ path: "sex", why: "not-recorded" }, { path: "has[0].codes", why: "not-recorded", code: semaglutide }], upTo: null }),
-  ], ["too-few", "declined", "declined: intended-use", "indeterminate: sex not-recorded, Semaglutide RxNorm 1991302 not-recorded"]);
+  ], ["Too few", "Declined", "Declined: use not offered", "Indeterminate: sex, semaglutide not recorded"]);
 });
 
 test("prices, add-ons and breakdowns follow the query", () => {
   const block = { system: "SNOMED", code: "441652008" } as const;
   const both: Query = { version: 5, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma] }, { types: [block] }] };
   assert.deepEqual(offer(both, terms), {
-    prices: [{ priceUsd: 85, per: "specimen" }, { priceUsd: 260, per: "specimen" }], perPatientUsd: 345, turnaroundDays: 35, permittedUses: ["academic-research"],
+    perPatientUsd: 345, unpriced: [], turnaroundDays: 35,
   });
   // Either type would do, and they cost different amounts.
   assert.equal(offer({ version: 5, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma, block] }] }, terms), undefined);
@@ -152,17 +153,19 @@ test("prices, add-ons and breakdowns follow the query", () => {
   const more: Query = { ...both, specimenGroups: [{ types: [plasma], tubes: 2 }, { types: [plasma], minDraws: 3 }] };
   assert.equal(offer(more, terms)!.perPatientUsd, 5 * 85);
   const forBlood = { ...addOns[0]!, analysis: "proteomics" as const, specimenTypes: [{ system: "SNOMED" as const, code: "119297000" }] };
-  assert.deepEqual(fitting(both, [forBlood]).map((a) => a.perPatient), [1]);
-  assert.deepEqual(fitting(more, [forBlood]).map((a) => a.perPatient), [5]);
+  assert.deepEqual(fitting(both, [forBlood]).map((a) => a.specimens.map((x) => x.perPatient)), [[1]]);
+  assert.deepEqual(fitting(more, [forBlood]).map((a) => a.specimens.map((x) => x.perPatient)), [[5]]);
   // How many tubes a total volume takes isn't known, so neither is the cost.
   const total: Query = { ...both, specimenGroups: [{ types: [plasma], minTotalVolumeMl: 5 }] };
-  assert.equal(offer(total, terms)!.perPatientUsd, null);
-  assert.deepEqual(fitting(total, [forBlood]).map((a) => a.perPatient), [null]);
+  assert.equal(offer(total, terms), undefined);
+  // A price for one of two groups is still worth showing.
+  assert.deepEqual(offer({ ...both, specimenGroups: [{ types: [plasma], minTotalVolumeMl: 5 }, { types: [block] }] }, terms)!.perPatientUsd, 260);
+  assert.deepEqual(fitting(total, [forBlood]).map((a) => a.specimens.map((x) => x.perPatient)), [[null]]);
   assert.deepEqual(fitting({ version: 5, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma], analyses: ["proteomics"] }] }, [forBlood]), []);
 
   const answered = { ...sites[0]!, name: "North", breakdown: [{ value: "0-9", patients: null }, { value: "10-19", patients: 40 }, { value: "90+", patients: null }] } as SiteResult;
   assert.deepEqual(breakdownTable({ ...both, breakdown: "donor-age" }, [answered, sites[1]!]), {
-    title: "donor-age", sites: ["North"], groups: [{ name: "10-19", patients: [40] }], hidden: 2,
+    title: "Age", sites: ["North"], groups: [{ name: "10-19", patients: [40] }], hidden: 2,
   });
   assert.equal(breakdownTable(both, [answered]), undefined);
 });
@@ -170,8 +173,9 @@ test("prices, add-ons and breakdowns follow the query", () => {
 test("a request is saved with a reference and a cost worked out here, and nothing it can't support", async () => {
   const { app } = setup(undefined);
   await (await app.request("/api/search", { method: "POST", body: JSON.stringify({ query, history: [] }) })).text();
+  const line = (change: object) => ({ queryId: id, query, sites: [{ siteId: "north", patients: 10 }], ...change });
   const save = (change: object = {}) => app.request("/api/requests", {
-    method: "POST", body: JSON.stringify({ queryId: id, query, sites: [{ siteId: "north", patients: 10 }], addOns: [{ siteId: "north", id: "wgs" }], ...change }),
+    method: "POST", body: JSON.stringify({ lines: [line({})], addOns: [{ siteId: "north", id: "wgs", specimen: "Plasma" }], ...change }),
   });
   const res = await save();
   assert.equal(res.status, 201);
@@ -181,9 +185,14 @@ test("a request is saved with a reference and a cost worked out here, and nothin
   assert.match(saved.reference, /^R-[2-9A-HJ-NP-Z]{8}$/);
   assert.deepEqual(await (await app.request(`/api/requests/${saved.reference}`)).json(), saved);
   assert.equal((await app.request("/api/requests/R-22222222")).status, 404);
+  assert.equal((await save({ reference: "R-22222222" })).status, 400);
+  // An edit keeps the reference, and a second group of patients adds to the cost.
+  const edited = (await (await save({ reference: saved.reference, lines: [line({}), line({ sites: [{ siteId: "north", patients: 5 }] })], addOns: [] })).json()) as SpecimenRequest;
+  assert.deepEqual([edited.reference, edited.estimateUsd], [saved.reference, 15 * 2 * 85]);
+  assert.deepEqual(await (await app.request(`/api/requests/${saved.reference}`)).json(), edited);
   for (const change of [
-    { sites: [{ siteId: "south", patients: 1 }], addOns: [] }, { sites: [{ siteId: "north", patients: 1780 }] },
-    { sites: [{ siteId: "north", patients: 1 }, { siteId: "north", patients: 1 }] }, { addOns: [{ siteId: null, id: "wgs" }] }, { email: "a@b.c" },
+    { lines: [line({ sites: [{ siteId: "south", patients: 1 }] })], addOns: [] }, { lines: [line({ sites: [{ siteId: "north", patients: 1780 }] })] },
+    { lines: [line({ sites: [{ siteId: "north", patients: 1 }, { siteId: "north", patients: 1 }] })] }, { lines: [] }, { addOns: [{ siteId: null, id: "wgs", specimen: "Plasma" }] }, { email: "a@b.c" },
   ]) assert.equal((await save(change)).status, 400, JSON.stringify(change));
 });
 
@@ -193,6 +202,17 @@ test("a wrong unit is caught before the hospitals see it", () => {
   assert.deepEqual(wrong({ min: 6.5, unit: "%" }, "4548-4"), []);
   assert.deepEqual(wrong({ min: 48, unit: "mmol/mol" }, "4548-4"), ["Hemoglobin A1c in blood is measured in %"]);
   assert.deepEqual(wrong({ min: 1, unit: "%" }, "16112-5"), ["Estrogen receptor in tissue has no numeric value"]);
+});
+
+test("a normal range needs a number, and a treatment has to be a listed drug", () => {
+  const wrong = (event: object) =>
+    unknownCodes({ version: 5, intendedUse: ["academic-research"], has: [event], specimenGroups: [{ types: [plasma] }] } as Parameters<typeof unknownCodes>[0]).length;
+  const high = (code: string) => wrong({ type: "measurement", codes: [{ system: "LOINC", code }], result: "above-normal" });
+  assert.deepEqual([high("4548-4"), high("16112-5")], [0, 1]);
+  const g12c = (result: string) => wrong({ type: "measurement", codes: [{ system: "ClinVar", code: "12578" }], result });
+  assert.deepEqual([g12c("positive"), g12c("negative")], [0, 1]);
+  const progressed = (code: string) => wrong({ type: "observation", codes: [{ system: "SNOMED", code: "1371415000" }], onTreatment: [{ system: "RxNorm", code }] });
+  assert.deepEqual([progressed("224905"), progressed("1")], [0, 1]);
 });
 
 type Said = { thought?: string } & ({ last: unknown } | { calls: [name: string, input: unknown][] });
@@ -226,8 +246,8 @@ function script(...replies: Reply[]): { model: Model; seen: string[] } {
       seen.push(prompt);
       const reply = replies.shift();
       return reply && ("text" in reply
-        ? { last: { answer: reply.text, options: [], suggested: null, next: ["Only plasma"] } }
-        : { calls: [["search_hospitals", "sql" in (reply.call as object) ? reply.call : { query: reply.call, label: "Plasma", assumed: ["Plasma"], need: null }]] });
+        ? { last: { answer: reply.text, options: [], suggested: null, request: null, next: ["Only plasma"] } }
+        : { calls: [["search_hospitals", "sql" in (reply.call as object) ? reply.call : { query: reply.call, label: "Plasma", assumed: ["Plasma"] }]] });
     }),
   };
 }
@@ -257,7 +277,7 @@ function eventsOf(chunks: UIMessageChunk[]): Event[] {
   });
 }
 
-function setup(model: Model | undefined, limits = { perVisitorPerMinute: 100, perDay: 100 }, literature: Literature = { search: async () => [] }) {
+function setup(model: Model | undefined, limits = { perVisitorPerMinute: 100, perDay: 100 }, literature: Literature = { search: async () => [] }, readMs?: number) {
   let now = Date.UTC(2026, 0, 1);
   const clock = { now: () => new Date(now), sleep: async (ms: number) => void (now += ms) };
   const asked: Query[] = [];
@@ -269,7 +289,7 @@ function setup(model: Model | undefined, limits = { perVisitorPerMinute: 100, pe
     sites: async () => [{ siteId: "north", manifest: { terms } as SiteManifest }, { siteId: "south", manifest: {} as SiteManifest }],
     result: async () => summarize(id, looks++ === 0 ? [sites[0]!, { siteId: "south", name: "South", status: "retrying" }] : sites),
   };
-  const config: SearchAppConfig = { hub, model, literature, clock, limiter: memoryLimiter(clock, limits), requests: memoryRequests(), visitor: () => "v", assets: (request) => new Response(`file ${new URL(request.url).pathname}`) };
+  const config: SearchAppConfig = { hub, model, literature, clock, ...(readMs && { readMs }), limiter: memoryLimiter(clock, limits), requests: memoryRequests(), visitor: () => "v", assets: (request) => new Response(`file ${new URL(request.url).pathname}`) };
   const app = createSearchApp(config);
   const post = (question: string, history: unknown[] = [], more: object = {}) =>
     app.request("/api/search", { method: "POST", body: JSON.stringify({ question, history, ...more }) });
@@ -303,11 +323,11 @@ test("a question becomes a query, then a cited answer, and a follow-up can use i
   const [asking, waiting] = [first[0]!, first[1]!];
   assert.ok(asking.type === "search" && waiting.type === "sites");
   assert.deepEqual([asking.label, asking.assumed, asking.fields[0]!.path], ["Plasma", ["Plasma"], "intendedUse"]);
-  assert.deepEqual([asking.perPatient, asking.need], [2, null]);
+  assert.equal(asking.perPatient, 2);
   assert.deepEqual(asking.addOns.map((a) => a.id), ["wgs"]);
   const { offer: price, ...row } = waiting.rows[0]!;
   assert.equal(price!.perPatientUsd, 170);
-  assert.deepEqual([row, waiting.rows[1]], [{ siteId: "north" }, { siteId: "south", reason: "retrying" }]);
+  assert.deepEqual([row, waiting.rows[1]], [{ siteId: "north" }, { siteId: "south", reason: "Retrying" }]);
   const answer = first.at(-1)!;
   assert.ok(answer.type === "answer");
   assert.match(answer.html, /1,770/);
@@ -355,15 +375,16 @@ test("a funnel adds the conditions of a query one at a time and counts the same 
   const strict = Query.parse({ ...query, sex: "female", has: [diagnosis], breakdown: "donor-age", specimenGroups: [{ types: first!.types, tubes: 2, maxHoursToProcessing: 4, minVolumeMl: 1 }] });
   const steps = funnel(strict);
   // Two tubes from each patient is what was asked for, not a condition to drop.
-  assert.match(steps[0]!.label, /types: .*tubes: 2/);
-  assert.deepEqual(steps.slice(1).map((s) => s.label.split(":")[0]), ["sex", "has[0]", "specimenGroups[0].minVolumeMl", "specimenGroups[0].maxHoursToProcessing"]);
+  assert.match(steps[0]!.label, /Specimen: .*Tubes: 2/);
+  assert.deepEqual(steps.slice(1).map((s) => s.label.split(":")[0]), ["Sex", "Diagnosis", "Volume ≥ 1 mL", "Processing time ≤ 4 hours"]);
   steps.forEach((s, i) => assert.ok(i === 0 || within(s.query, steps[i - 1]!.query)));
   assert.deepEqual({ ...steps.at(-1)!.query, breakdown: "donor-age" }, strict);
 
-  // Each step costs every hospital a count, so a long query shares its last one.
+  // Each step costs every hospital a count, so a long query adds its first conditions together.
   const long = funnel({ ...strict, lacks: [diagnosis], specimenGroups: [{ ...strict.specimenGroups[0]!, donorAge: { from: 65 }, tubes: 2 }] });
   assert.equal(long.length, 6);
-  assert.match(long.at(-1)!.label, /; /);
+  assert.match(long[1]!.label, /; /);
+  assert.doesNotMatch(long.at(-1)!.label, /; /);
   // One of several alternatives is no condition of its own.
   const either = funnel({ ...query, has: undefined, hasAnyOf: [[diagnosis, { ...diagnosis, type: "observation" }, { ...diagnosis, type: "procedure" }]], specimenGroups: [{ types: first!.types }] });
   assert.ok(either.every((s) => (s.query.hasAnyOf?.[0]?.length ?? 3) === 3));
@@ -415,7 +436,7 @@ test("limits hold per visitor and per day, and errors keep their detail on the s
     assert.equal(await res.text(), `file ${file}`);
     assert.match(res.headers.get("content-security-policy")!, /script-src 'self'/);
   }
-  const old = { question: "q", answer: "a", searches: [{ id, query: { version: 1 } }], findings: [], view: null };
+  const old = { question: "q", answer: "a", searches: [{ id, query: { version: 1 } }], findings: [], view: null, request: null };
   assert.match(await (await off.post("q", [old])).text(), /reload the page/);
 
   t.mock.method(console, "error", () => {});
@@ -442,8 +463,8 @@ function pair(main: unknown[], reading: unknown[]): { model: Model; seen: { main
 }
 const good = { claim: "Plasma stays stable for 6 hours in EDTA tubes.", pmid: paper.pmid, quote: "plasma was stable for 6 hours - but not for 24 hours - in EDTA tubes" };
 const choice = { topic: "Handling", choice: "Plasma within 6 hours", why: "Cells break down in the tube.", papers: [1], checkedBy: null };
-const call = (label: string) => ["search_hospitals", { query, label, assumed: [], need: null }];
-const closing = { answer: "About [[1.north.patients]] fit ([[paper.1]]).", options: [{ search: 1, tradeoff: "Stricter" }, { search: 2, tradeoff: "More patients" }], suggested: 1, next: [] };
+const call = (label: string) => ["search_hospitals", { query, label, assumed: [] }];
+const closing = { answer: "About [[1.north.patients]] fit ([[paper.1]]).", options: [{ search: 1, tradeoff: "Stricter" }, { search: 2, tradeoff: "More patients" }], suggested: 1, request: null, next: [] };
 
 const page = { pieces: [
   { id: "page", type: "Stack", props: {}, children: ["cost", "design", "more"] },
@@ -452,30 +473,138 @@ const page = { pieces: [
   { id: "more", type: "Button", props: { press: { name: "change", search: 1, path: "specimenGroups[0].timing", value: null } }, children: [] },
 ] };
 
+test("a number counts only as an amount the researcher named", () => {
+  for (const [said, count] of [["Is 0.5 mL enough?", 5], ["People over 50", 50], ["I need 1500 patients", 150], ["within 30 days", 30], ["65+ patients", 65], ["people aged 40 to 60", 60], ["over the age of 65", 65], ["type 2 diabetes patients", 2], ["at least 2 draws", 2], ["since 2020", 2020], ["need 5 mL", 5], ["stage 3 patients", 3], ["BMI over 30 patients", 30], ["HbA1c above 7 patients", 7], ["40 to 60 year old patients", 60], ["3 visits per patient", 3], ["within 2 hours", 2], ["We have $30,000", 30000], ["between 40 and 60 years", 40], ["people between 40 and 60", 60], ["covid-19 plasma", 19], ["at 2 hospitals", 2], ["collected in 2021", 2021], ["only 65 and older", 65], ["2 tubes from each patient", 2]] as const) assert.equal(saidAmount(said, count), false, said);
+  for (const [said, count] of [["300 serum samples from people over 60", 300], ["We need over 200 patients", 200], ["Get me 40 pairs", 40], ["two hundred patients", 200], ["1.5k patients", 1500], ["n=80", 80], ["cheapest for 100 FFPE blocks", 100], ["we need 500", 500], ["Let's do 80 with kidney disease and 80 without", 80], ["Make it 60 and 60.", 60], ["I could take 45", 45], ["take 200, whichever is cheapest", 200], ["split 40 between two hospitals", 40], ["matched plasma, 40 split between two hospitals", 40], ["make it 200 instead", 200], ["What about 50?", 50], ["40 cases and 80 controls", 80], ["up to 60 patients", 60], ["200 lupus patients", 200], ["CSF and plasma, 200 of each", 200], ["200-300 patients", 200], ["people over 65, 50 of them", 50], ["100 newly diagnosed lung cancer patients", 100]] as const) assert.equal(saidAmount(said, count), true, said);
+});
+
+const supply = [
+  { siteId: "dear", name: "Dear", patients: 300, offer: { perPatientUsd: 170, unpriced: [], turnaroundDays: 21 } },
+  { siteId: "cheap", name: "Cheap", patients: 60, offer: { perPatientUsd: 90, unpriced: [], turnaroundDays: 30 } },
+  { siteId: "partly", name: "Partly", patients: 500, offer: { perPatientUsd: 50, unpriced: ["Colon tissue"], turnaroundDays: 10 } },
+];
+
+test("a request is divided over the hospitals as the researcher asked, never more than one has", () => {
+  const want = (patients: number | "all" | null, hospitals: string[] = [], evenly = false) => allocate(supply, { patients, hospitals, evenly });
+  // The cheapest first. A price with a part missing can't be compared, so that hospital comes last.
+  assert.deepEqual(want(100), { dear: 40, cheap: 60, partly: 0 });
+  assert.deepEqual(want(null), want(100));
+  assert.deepEqual(want(400), { dear: 300, cheap: 60, partly: 40 });
+  assert.deepEqual(want("all"), { dear: 300, cheap: 60, partly: 500 });
+  assert.deepEqual(want(100, ["dear"]), { dear: 100, cheap: 0, partly: 0 });
+  assert.deepEqual(want(41, ["dear", "cheap"], true), { dear: 20, cheap: 21, partly: 0 });
+  // The other one makes up for what a small hospital lacks.
+  assert.deepEqual(want(200, ["cheap", "dear"], true), { dear: 140, cheap: 60, partly: 0 });
+});
+
+test("an add-on can be ordered for one kind of specimen, and is charged for that one alone", () => {
+  const tissue = { system: "SNOMED", code: "441652008" } as const;
+  const exome = { ...addOns[0]!, id: "wes", priceUsd: 390, siteId: null, specimenTypes: undefined } as OfferedAddOn;
+  const both: Query = { version: 5, intendedUse: ["genetic-research", "academic-research"], specimenGroups: [{ types: [tissue] }, { types: [plasma] }] };
+  const line = { sites: [{ siteId: "dear", name: "Dear", patients: 50, offer: supply[0]!.offer }], addOns: fitting(both, [exome]) };
+  const [tumor, blood] = choices([line]);
+  assert.ok(tumor!.several);
+  // Tumor and healthy tissue can share a type.
+  const paired = fitting({ ...both, specimenGroups: [{ types: [tissue], tissueStatuses: ["tumor"] }, { types: [tissue], tissueStatuses: ["normal-adjacent"] }] }, [exome]);
+  assert.deepEqual(paired[0]!.specimens.map((s) => [s.name, s.perPatient]), [["Tumor tissue", 1], ["Normal adjacent tissue", 1]]);
+  assert.deepEqual(bill([line], [tumor!.pick]).addOns.map((c) => c.usd), [19_500]);
+  assert.deepEqual(bill([line], [tumor!.pick, blood!.pick]).addOns.map((c) => c.usd), [19_500, 19_500]);
+  assert.equal(affordable(30_000, 1_000, (n) => n * 45), 666);
+});
+
+test("a missing price leaves the rest of the cost standing", () => {
+  const line = (patients: Record<string, number>) => ({ sites: supply.map((s) => ({ ...s, patients: patients[s.siteId] ?? 0 })), addOns: [] });
+  const priced = bill([line({ dear: 10, cheap: 5 })], []);
+  assert.deepEqual([priced.usd, costText(priced)], [2150, "$2,150"]);
+  const partly = bill([line({ dear: 10 }), line({ partly: 4 })], []);
+  assert.deepEqual([partly.usd, partly.lines.map((l) => l.length), costText(partly)], [1900, [1, 1], "$1,900 without colon tissue, which has no listed price"]);
+});
+
+test("the assistant fills in the request card with numbers the researcher named, and code works out its cost", async () => {
+  const line = (change: object) => ({ search: 1, take: "count", count: 40, of: "patients", hospitals: [], evenly: false, ...change });
+  const order = (lines: object[], change: object = {}) => ({ lines, addOns: null, budget: null, ...change });
+  const say = (answer: string, request: object | null = null) => ({ answer, options: [], suggested: null, request, next: [] });
+  const ask = async (question: string, ...said: object[]) => {
+    const { model, seen } = pair([[call("Plasma")], ...said], []);
+    const last = (await setup(model).events(question)).at(-1)!;
+    assert.ok(last.type === "answer", JSON.stringify(last));
+    return { last, seen: seen.main };
+  };
+  const good = await ask("Plasma from 40 patients", say("That costs [[request.cost]].", order([line({ hospitals: ["north"] })])));
+  assert.deepEqual(good.last.request, { lines: [{ search: 1, want: { patients: 40, hospitals: ["north"], evenly: false } }], addOns: null });
+  assert.match(good.last.html, /\$6,800/);
+  assert.deepEqual(good.last.turn.request, order([line({ hospitals: ["north"] })]));
+  // Two tubes come from each patient.
+  assert.equal((await ask("I need 40 tubes", say("Fine.", order([line({ of: "specimens" })])))).last.request!.lines[0]!.want.patients, 20);
+
+  for (const [bad, why] of [[line({ count: 50 }), /never named 50/], [line({ hospitals: ["south"] }), /south gave no count/], [line({ search: 2 }), /Search 2 has no counts/]] as const) {
+    assert.match((await ask("Plasma from 40 patients", say("Fine.", order([bad])), say("Fine."))).seen.at(-1)!, why);
+  }
+  // One total over two groups is divided between them.
+  const { model: two } = pair([[call("Cases"), call("Controls")], say("Fine.", order([line({ take: "share", count: 41 }), line({ take: "share", count: 41, search: 2 })]))], []);
+  const shared = (await setup(two).events("41 patients, half with it")).at(-1)!;
+  assert.deepEqual(shared.type === "answer" && shared.request!.lines.map((l) => l.want.patients), [21, 20]);
+  // A budget pays for the specimens and the add-ons together, and code works out for how many patients.
+  const wgs = { seller: "north", id: "wgs", specimens: [plasma.code] };
+  const plain = (await ask("We have $30,000", say("It pays for [[request.patients]] patients.", order([line({ count: null })], { budget: 30_000 })))).last;
+  assert.match(plain.html, /pays for 176 patients/);
+  const sequenced = (await ask("We have $30k", say("[[request.patients]] patients, [[request.addons]] of [[request.cost]].", order([line({ count: null })], { budget: 30_000, addOns: [wgs] })))).last;
+  assert.match(sequenced.html, /7 patients, \$25,900 of \$27,090/);
+  assert.deepEqual(sequenced.request!.addOns, [{ siteId: "north", id: "wgs", specimen: "Plasma" }]);
+  for (const [bad, why] of [[{ budget: 5_000 }, /never named \$5000/], [{ addOns: [{ ...wgs, seller: "platform" }] }, /doesn't fit/], [{ addOns: [{ ...wgs, specimens: ["1"] }] }, /doesn't fit those specimens/]] as const) {
+    assert.match((await ask("We have $30,000", say("Fine.", order([line({ count: null })], bad)), say("Fine."))).seen.at(-1)!, why);
+  }
+  // What the researcher did on the card counts, and its cost is there to cite without a new request.
+  const ticked = { siteId: "north", id: "wgs", specimen: "Plasma" }, held = { lines: [{ search: 1, sites: { north: 7 } }], addOns: [ticked], saved: false };
+  const first = (await ask("Plasma from 40 patients", say("Fine."))).last.turn;
+  const onCard = async (question: string, ...said: object[]) => {
+    const { model, seen } = pair(said, []);
+    const last = eventsOf(await chunksOf(await setup(model).post(question, [first], { card: held }))).at(-1)!;
+    assert.ok(last.type === "answer", JSON.stringify(last));
+    return { last, seen: seen.main };
+  };
+  const total = await onCard("What am I paying in total?", say("You pay [[request.cost]] for [[request.patients]] patients."));
+  assert.match(total.last.html, /\$27,090 for 7 patients/);
+  assert.equal(total.last.request, null);
+  assert.match(total.seen[0]!, /<card>/);
+  const kept = await onCard("Keep it like that", say("[[request.cost]].", order([line({ take: "card", count: null })])));
+  assert.match(kept.last.html, /\$27,090/);
+  assert.deepEqual(kept.last.request!.lines[0]!.want.sites, { north: 7 });
+  // A cost needs a request to stand on.
+  assert.equal((await ask("Plasma from 40 patients", say("That costs [[request.cost]]."), say("Fine."))).seen.length, 3);
+});
+
+test("the request card outlives a question without a search, and a pick replaces only what it is an alternative to", () => {
+  const found = (number: number, q: Query, change?: string) => ({ search: { number, query: q }, sites: { rows: [], result: { complete: true, total: { sitesCounted: 1 } } }, ...(change && { change }) });
+  const entry = (key: string, asked: object[], answer: object = {}) => ({ key, asked, funnel: new Map(), direct: false, answer: { options: [], suggested: null, request: null, ...answer } }) as unknown as Entry;
+  const want = { patients: 40, hospitals: [], evenly: false }, controls: Query = { ...query, sex: "male" }, looser: Query = { ...query, specimenGroups: [query.specimenGroups[0]!] };
+  const first = entry("a", [found(1, query), found(2, controls)], { request: { lines: [{ search: 1, want }, { search: 2, want }], addOns: null } });
+  const numbers = (...args: Parameters<typeof linesOf>) => linesOf(...args).map((l) => [l.asked.search.number, l.want.patients]);
+  assert.deepEqual(numbers([first, entry("b", [])], []), [[1, 40], [2, 40]]);
+  assert.deepEqual(numbers([first], [{ of: "a", at: 1, search: 1, remove: true }]), [[2, 40]]);
+  // "Would blood do for less?" brings a search of its own, but not a new order.
+  assert.deepEqual(numbers([first, entry("b", [found(3, looser)])], []), [[1, 40], [2, 40]]);
+  const options = entry("a", [found(1, query), found(2, { ...query, sex: "female" }), found(3, controls)], { suggested: 1, options: [{ search: 1 }, { search: 2 }] });
+  assert.deepEqual(numbers([options], []), [[1, null]]);
+  assert.deepEqual(numbers([options], [{ of: "a", at: 1, search: 2 }]), [[2, null]]);
+  // A changed query takes the place, and the number, of the one it came from.
+  assert.deepEqual(numbers([{ ...first, asked: [...first.asked, found(3, looser, "Looser") as never] }], [{ of: "a", at: 1, search: "newest" }]), [[3, 40], [2, 40]]);
+});
+
 test("a page is refused unless every piece stands on something real", () => {
-  const known = { queries: [query], findings: 1, asked: ["I need 1,500 patients"], text: () => [] };
+  const known = { queries: [query], findings: 1, text: () => [] };
   const wrong = (...pieces: [type: string, props: object, children?: string[]][]) =>
     viewProblems(View.parse({ pieces: pieces.map(([type, props, children = []], i) => ({ id: `p${i}`, type, props, children })) }), known);
-  assert.deepEqual(wrong(["Stack", {}, ["p1", "p2"]], ["Hospitals", { search: 1, columns: ["price"] }], ["Need", { search: 1, count: 1500, of: "patients" }]), []);
-  assert.match(wrong(["Hospitals", { search: 2, columns: [] }])[0]!, /no search 2/);
-  assert.match(wrong(["Need", { search: 1, count: 300, of: "patients" }])[0]!, /never said they need 300/);
+  assert.deepEqual(wrong(["Stack", {}, ["p1"]], ["Hospitals", { search: 1 }]), []);
+  assert.match(wrong(["Hospitals", { search: 2 }])[0]!, /no search 2/);
   assert.match(wrong(["Breakdown", { search: 1 }])[0]!, /no breakdown/);
   assert.match(wrong(["Papers", { findings: [2] }])[0]!, /no finding 2/);
   assert.match(wrong(["TryLimit", { search: 1, path: "specimenGroups[0].maxHoursToProcessing", values: [4, 5] }]).join(), /can't be 5/);
   assert.match(wrong(["Button", { press: { name: "change", search: 1, path: "specimenGroups", value: null } }])[0]!, /can't be left out/);
-  assert.match(wrong(["Hospitals", { search: 1, columns: [] }, ["p1"]], ["Hospitals", { search: 1, columns: [] }])[0]!, /can't hold/);
+  assert.match(wrong(["Hospitals", { search: 1 }, ["p1"]], ["Hospitals", { search: 1 }])[0]!, /can't hold/);
   assert.match(wrong(["Stack", {}, ["p1"]], ["Stack", {}, ["p1"]])[0]!, /./);
   assert.match(wrong(["Stack", {}, ["gone"]])[0]!, /gone/);
-  assert.match(wrong(["Stack", {}], ["Hospitals", { search: 1, columns: [] }])[0]!, /Nothing holds p1/);
-  // A number counts only as an amount the researcher named.
-  for (const [said, count] of [["Is 0.5 mL enough?", 5], ["People over 50", 50], ["I need 1500 patients", 150], ["within 30 days", 30], ["65+ patients", 65], ["people aged 40 to 60", 60], ["over the age of 65", 65], ["type 2 diabetes patients", 2], ["at least 2 draws", 2], ["since 2020", 2020], ["need 5 mL", 5], ["stage 3 patients", 3], ["BMI over 30 patients", 30], ["HbA1c above 7 patients", 7], ["40 to 60 year old patients", 60], ["3 visits per patient", 3], ["2 tubes from each patient", 2]] as const) {
-    known.asked = [said];
-    assert.match(wrong(["Need", { search: 1, count, of: "patients" }])[0]!, /never said/, said);
-  }
-  for (const [said, count] of [["300 serum samples from people over 60", 300], ["We need over 200 patients", 200], ["Get me 40 pairs", 40], ["two hundred patients", 200], ["1.5k patients", 1500], ["n=80", 80], ["cheapest for 100 FFPE blocks", 100], ["we need 500", 500], ["40 cases and 80 controls", 80], ["up to 60 patients", 60], ["200 lupus patients", 200], ["CSF and plasma, 200 of each", 200], ["200-300 patients", 200], ["people over 65, 50 of them", 50], ["100 newly diagnosed lung cancer patients", 100]] as const) {
-    known.asked = [said];
-    assert.deepEqual(wrong(["Need", { search: 1, count, of: "patients" }]), [], said);
-  }
+  assert.match(wrong(["Stack", {}], ["Hospitals", { search: 1 }])[0]!, /Nothing holds p1/);
   // Each step of a funnel keeps the limits before it.
   const limit = (maxHoursToProcessing: 4 | 24) => ({ ...query, specimenGroups: [{ ...query.specimenGroups[0]!, maxHoursToProcessing }, query.specimenGroups[1]!] });
   known.queries = [query, limit(24), limit(4)];
@@ -490,7 +619,7 @@ test("a page is refused unless every piece stands on something real", () => {
   assert.deepEqual(wrong(["Design", { choices: [{ ...choice, checkedBy: { search: 2, path: "specimenGroups[0].maxHoursToProcessing" } }] }]), []);
   assert.match(wrong(["Design", { choices: [{ ...choice, checkedBy: { search: 1, path: "specimenGroups[0].maxHoursToProcessing" } }] }])[0]!, /doesn't check "Fast"/);
   // An expression in place of a value never gets this far.
-  assert.equal(View.safeParse({ pieces: [{ id: "a", type: "Hospitals", props: { search: { $state: "/x" }, columns: [] }, children: [] }] }).success, false);
+  assert.equal(View.safeParse({ pieces: [{ id: "a", type: "Hospitals", props: { search: { $state: "/x" } }, children: [] }] }).success, false);
 });
 
 test("a goal brings findings, a design and compared searches, each shown as soon as it is known", async () => {
@@ -517,6 +646,14 @@ test("a goal brings findings, a design and compared searches, each shown as soon
   assert.ok(later.type === "answer");
   assert.match(later.html, /van der Berg 2018/);
   assert.match(seen.main.at(-1)!, /<findings>.*<page>.*<result>/);
+});
+
+test("a slow literature step ends by itself, and the answer goes on without papers", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { model } = pair([[["find_literature", {}]], { ...closing, answer: "Fine.", options: [] }], [[["search_literature", { terms: "plasma" }]]]);
+  const stuck: Literature = { search: (_, signal) => new Promise((_, no) => signal!.addEventListener("abort", () => no(signal!.reason))) };
+  const seen = await setup(model, undefined, stuck, 50).events("goal");
+  assert.deepEqual(seen.map((e) => (e.type === "literature" ? e.state : e.type)), ["searching", "failed", "answer"]);
 });
 
 test("the literature step is given the researcher's words and nothing a hospital sent", async () => {
@@ -596,7 +733,7 @@ test("Claude is asked as its API allows, and its thoughts come through", async (
   const server = createServer(async (req, res) => {
     bodies.push(JSON.parse(Buffer.concat(await req.toArray()).toString()) as Record<string, unknown>);
     // The first call wants papers, which starts the second conversation with a format of its own.
-    const first = bodies.length === 1, last = JSON.stringify(bodies.length === 2 ? { findings: [], unsettled: "" } : { answer: "Fine.", options: [], suggested: null, next: [] });
+    const first = bodies.length === 1, last = JSON.stringify(bodies.length === 2 ? { findings: [], unsettled: "" } : { answer: "Fine.", options: [], suggested: null, request: null, next: [] });
     const blocks = first
       ? [[{ type: "thinking", thinking: "", signature: "" }, { type: "thinking_delta", thinking: "Papers first." }, { type: "signature_delta", signature: "sig" }], [{ type: "tool_use", id: "t1", name: "find_literature", input: {} }, { type: "input_json_delta", partial_json: "{}" }]]
       : [[{ type: "text", text: "" }, { type: "text_delta", text: last }]];
@@ -626,7 +763,7 @@ test("Claude is asked as its API allows, and its thoughts come through", async (
 
 test("a thought is shown without the figures it names", async () => {
   const thought = "North holds 1,770 of them. That is about nine hundred per year. South has too few. The two groups differ. See [[1.north.patients]]. I will call show_page again. Try maxHoursToProcessing. ctDNA is scarce.";
-  const model = standIn((prompt) => (prompt.includes("tool-result") ? { thought, last: { answer: "Fine.", options: [], suggested: null, next: [] } } : { thought: "Plasma first.\n\nThen tissue", calls: [["search_hospitals", { query, label: "Plasma", assumed: [], need: null }]] }));
+  const model = standIn((prompt) => (prompt.includes("tool-result") ? { thought, last: { answer: "Fine.", options: [], suggested: null, request: null, next: [] } } : { thought: "Plasma first.\n\nThen tissue", calls: [["search_hospitals", { query, label: "Plasma", assumed: [] }]] }));
   const thoughts = (await setup(model).events("Plasma please")).flatMap((e) => (e.type === "thought" ? [e.text] : []));
   assert.deepEqual(thoughts, ["Plasma first.\n\nThen tissue", "South has too few. The two groups differ. ctDNA is scarce."]);
 });

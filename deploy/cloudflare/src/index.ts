@@ -29,7 +29,7 @@ const hub = (env: Env) => (app ??= createApp({
   signingKey: createPrivateKey({ key: Buffer.from(env.HUB_PRIVATE_KEY, "base64"), format: "der", type: "pkcs8" }),
   sites: parseSites(env.SITES),
   addOns: platformAddOns,
-  deadlineSeconds: 20,
+  deadlineSeconds: 30,
   pollSeconds: 25,
 }));
 

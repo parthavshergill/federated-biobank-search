@@ -11,7 +11,7 @@ import { noLedger } from "@fbs/site/privacy";
 import { Site } from "@fbs/site/site";
 import { generate } from "../data.ts";
 import { generateHoldout, holdoutDir } from "./holdout-hospital/generate.ts";
-import { count, DOMAIN, expectedStatus, FIELDS, key, perPatient, readStore, namedEvents, type Entry, type Person, type Store, type Tube } from "./reference.ts";
+import { count, DOMAIN, expectedStatus, FIELDS, key, namedCodes, namedEvents, neededFor, perPatient, readStore, type Entry, type Person, type Store, type Tube } from "./reference.ts";
 
 // Asks each hospital random questions and compares its exact count, before noise, with reference.ts. Then two rules
 // that need no second program: taking a condition away never loses a patient, and a hospital that records less than it
@@ -45,6 +45,9 @@ const listed = <T extends string>(d: Dice, all: readonly T[], own: string | null
   const others = d.some(all, 0.15);
   return own !== null && d.chance(0.8) ? [...new Set([own as T, ...others])] : others.length > 0 ? others : [d.pick(all)];
 };
+/** One of the limits a question may set, most often only for a tube that has the number on record. */
+const limit = (d: Dice, field: "minTumorPercent" | "minRnaIntegrity" | "minViabilityPercent" | "minCellsMillions", own: number | null) =>
+  own !== null || d.chance(0.1) ? d.pick(allowed(SpecimenGroup.shape[field])) as never : undefined;
 /** A random value for each optional part of a group, most often one that this tube passes. */
 const VALUES: { [K in Exclude<keyof Group, "types">]: (d: Dice, tube: Tube, store: Store, person: Person) => Group[K] | undefined } = {
   bodySites: (d, t, store) => (t.bodySite ? [code(d.pick(store.wider.get(t.bodySite)!.codes))] : undefined),
@@ -57,6 +60,11 @@ const VALUES: { [K in Exclude<keyof Group, "types">]: (d: Dice, tube: Tube, stor
   tubeTypes: (d, t) => listed(d, LISTED_VALUES.tubeTypes, t.tubeType),
   preservations: (d, t) => listed(d, LISTED_VALUES.preservations, t.preservation),
   tissueStatuses: (d, t) => listed(d, LISTED_VALUES.tissueStatuses, t.tissueStatus),
+  tumorOrigins: (d, t) => (t.tumorOrigin !== null || d.chance(0.1) ? listed(d, LISTED_VALUES.tumorOrigins, t.tumorOrigin) : undefined),
+  minTumorPercent: (d, t) => limit(d, "minTumorPercent", t.tumorPercent),
+  minRnaIntegrity: (d, t) => limit(d, "minRnaIntegrity", t.rnaIntegrity),
+  minViabilityPercent: (d, t) => limit(d, "minViabilityPercent", t.viabilityPercent),
+  minCellsMillions: (d, t) => limit(d, "minCellsMillions", t.cellsMillions),
   minTotalVolumeMl: (d) => d.pick(allowed(SpecimenGroup.shape.minTotalVolumeMl)) as Group["minTotalVolumeMl"],
   tubes: (d) => d.pick([2, 2, 3, 3, 4, 5, 6, 8, 10]) as Group["tubes"],
   minDraws: (d) => d.pick([2, 2, 3, 4, 5, 6]) as Group["minDraws"],
@@ -76,9 +84,11 @@ function valid(query: unknown): Query {
 const timingFrom = (d: Dice, person: Person, store: Store): Timing | undefined => {
   if (person.entries.length === 0) return undefined;
   const when = d.pick(["before", "after", "around"]);
+  const withinDays = when === "around" || d.chance(0.4) ? d.pick(allowed(Timing.shape.withinDays)) : undefined;
+  const gaps = when !== "around" && d.chance(0.3) ? allowed(Timing.shape.atLeastDays).filter((days) => days < (withinDays ?? Infinity)) : [];
   return Timing.parse({
     when, event: eventFrom(d, d.pick(person.entries), store),
-    ...(d.chance(0.4) && { occurrence: d.pick(["last", "any"]) }), ...((when === "around" || d.chance(0.4)) && { withinDays: d.pick(allowed(Timing.shape.withinDays)) }),
+    ...(d.chance(0.4) && { occurrence: d.pick(["last", "any"]) }), ...(withinDays !== undefined && { withinDays }), ...(gaps.length > 0 && { atLeastDays: d.pick(gaps) }),
   });
 };
 /** The same as eventFrom, at times placed around something else on that person's record. */
@@ -94,6 +104,16 @@ function eventFrom(d: Dice, entry: Entry, store: Store): RecordedEvent {
     event.value = { ...(d.chance(0.5) ? { min: near } : { max: near }), unit };
   }
   if (entry.result !== null && d.chance(0.6)) event.result = entry.result === "LOINC:LA6576-8" ? "positive" : "negative";
+  // Mostly the side of the normal range this number is on. The other side, or a number with no range, finds others or nobody.
+  if (entry.value !== null && event.value === undefined && event.result === undefined && d.chance(0.6)) {
+    if (entry.high !== null && entry.value > entry.high) event.result = "above-normal";
+    else if (entry.low !== null && entry.value < entry.low) event.result = "below-normal";
+    else if (d.chance(0.1)) event.result = d.pick(["above-normal", "below-normal"]);
+  }
+  if (entry.type === "observation" && (entry.drug !== null ? d.chance(0.6) : d.chance(0.05))) {
+    const drugs = [...store.wider].filter(([, c]) => c.domain === DOMAIN.treatment).map(([k]) => k);
+    event.onTreatment = [...new Set([entry.drug === null ? d.pick(drugs) : d.pick(store.wider.get(entry.drug)!.codes), ...(d.chance(0.2) ? [d.pick(drugs)] : [])])].map(code);
+  }
   return event;
 }
 
@@ -136,6 +156,12 @@ function question(d: Dice, store: Store, pack: SitePack): Query {
 const namedTimings = ({ has = [], hasAnyOf = [], lacks = [], specimenGroups }: Query) =>
   ([["has", has], ["hasAnyOf", hasAnyOf.flat()], ["lacks", lacks], ["group", specimenGroups]] as const).flatMap(([where, list]) => list.flatMap(({ timing: t }) => (t ? [`${where} ${t.when} ${t.occurrence ?? "first"}`] : [])));
 
+/** The parts of an event and of its timing that a question uses, for the same reason. */
+const namedParts = (query: Query) => {
+  const timings = [...query.has ?? [], ...(query.hasAnyOf ?? []).flat(), ...query.lacks ?? [], ...query.specimenGroups].flatMap((x) => x.timing ?? []);
+  return [...namedEvents(query).flatMap((e) => [...(e.value ? ["value"] : []), ...(e.result ? [e.result] : []), ...(e.onTreatment ? ["onTreatment"] : []), ...e.codes.map((c) => c.system)]), ...(timings.some((t) => t.atLeastDays) ? ["atLeastDays"] : [])];
+};
+
 interface Changed {
   what: string; query: Query;
   /** The change asks for more, not less. */
@@ -149,6 +175,7 @@ const without = <T>(list: readonly T[], i: number) => (list.length > 1 ? list.to
 /** A timing with a little less to it. The first or the last one is always one of any. */
 const looserTimings = (timing: Timing): [string, Timing][] => [
   ...(timing.withinDays !== undefined && timing.when !== "around" ? [["withinDays", drop(timing, "withinDays")] as [string, Timing]] : []),
+  ...(timing.atLeastDays !== undefined ? [["atLeastDays", drop(timing, "atLeastDays")] as [string, Timing]] : []),
   ...(timing.occurrence !== "any" ? [["any occurrence", { ...timing, occurrence: "any" }] as [string, Timing]] : []),
 ];
 
@@ -166,7 +193,7 @@ function changes(query: Query): Changed[] {
   for (const list of ["has", "lacks"] as const) query[list]?.forEach((event, i, events) => {
     const more = { stricter: list === "lacks" }, put = (next: TimedEvent) => ({ [list]: events.with(i, next) });
     add(`${list} ${i}`, { [list]: without(events, i) });
-    for (const part of ["value", "result", "timing"] as const) if (event[part]) add(`${list} ${i} ${part}`, put(drop(event, part)), more);
+    for (const part of ["value", "result", "onTreatment", "timing"] as const) if (event[part]) add(`${list} ${i} ${part}`, put(drop(event, part)), more);
     if (event.timing) for (const [what, timing] of looserTimings(event.timing)) add(`${list} ${i} ${what}`, put({ ...event, timing }), { ...more, exactOnly: true });
   });
   query.specimenGroups.forEach((group, i, groups) => {
@@ -181,9 +208,9 @@ function changes(query: Query): Changed[] {
 function forget(d: Dice, pack: SitePack, query: Query, store: Store): SitePack {
   const events = namedEvents(query);
   const fields = query.specimenGroups.flatMap((g) => Object.keys(g)).flatMap((name) => FIELDS[name as keyof SpecimenGroup].needs ?? []).filter((need) => need !== "specimen-type");
-  const gone = d.some([...fields, ...(query.sex ? ["sex" as const] : []), ...(d.chance(0.2) ? events.map((e) => e.type) : [])], 0.4);
+  const gone = d.some([...fields, ...(query.sex ? ["sex" as const] : []), ...events.flatMap(neededFor).filter((need) => need === "reference-range" || need === "observation-treatment"), ...(d.chance(0.2) ? events.map((e) => e.type) : [])], 0.4);
   const doesNotRecord = { ...pack.doesNotRecord };
-  for (const { type, codes } of d.some(events, 0.6)) {
+  for (const { type, codes } of d.some(namedCodes(query), 0.6)) {
     // The code itself, or one a step or two wider.
     doesNotRecord[type] = [...(doesNotRecord[type] ?? []), code(d.pick(store.wider.get(key(d.pick(codes)))!.codes))];
   }
@@ -236,16 +263,16 @@ describe("random questions get the counts that a much simpler program gets", { c
     const d = dice(SEED), found = new Map<string, number>();
       let asked = 0, counted = 0, somebody = 0, limits = 0;
       for (let i = 0; i < QUESTIONS; i++) {
-        // Most questions should find somebody, whatever the years, which differ from run to run.
+        // Most questions should get a count and find somebody, whatever the years, which differ from run to run.
       const finds = (q: Query) => count(store, pack, { ...q, specimenGroups: q.specimenGroups.map((g) => drop(g, "collectionYear")) }) > 0;
       let query = question(d, store, pack);
-      for (let tries = 0; tries < 6 && !finds(query); tries++) query = question(d, store, pack);
+      for (let tries = 0; tries < 6 && (!finds(query) || (expectedStatus(store, pack, query) !== "counted" && d.chance(0.5))); tries++) query = question(d, store, pack);
         const { status, exact: strict } = await ask(query);
       asked++;
       if (status === "counted") counted++;
       if (status === "counted" && strict) {
         somebody++;
-        for (const name of new Set([...Object.keys(query), ...query.specimenGroups.flatMap(Object.keys), ...namedTimings(query)])) found.set(name, (found.get(name) ?? 0) + 1);
+        for (const name of new Set([...Object.keys(query), ...query.specimenGroups.flatMap(Object.keys), ...namedTimings(query), ...namedParts(query)])) found.set(name, (found.get(name) ?? 0) + 1);
       }
       for (const { what, query: next, stricter, exactOnly } of changes(query)) {
         const other = await ask(next);
@@ -295,7 +322,7 @@ describe("random questions get the counts that a much simpler program gets", { c
 
     // What a hospital declares about its values, types and body sites only decides which questions share noise, so any true declaration leaves every count alone.
     const inUse = store.people.flatMap((p) => p.tubes), kinds = [...new Set(inUse.map((tube) => tube.type))];
-    const kindsAndWider = [...new Set(kinds.flatMap((type) => store.wider.get(type)!.codes))], recordedAs = { tubeTypes: "tubeType", preservations: "preservation", tissueStatuses: "tissueStatus" } as const;
+    const kindsAndWider = [...new Set(kinds.flatMap((type) => store.wider.get(type)!.codes))], recordedAs = { tubeTypes: "tubeType", preservations: "preservation", tissueStatuses: "tissueStatus", tumorOrigins: "tumorOrigin" } as const;
     const LISTED = Object.keys(recordedAs) as (keyof typeof recordedAs)[];
     // One of each kind of specimen is enough to say what is true of them all.
     const distinct = [...new Map(inUse.map((tube) => [JSON.stringify([tube.type, ...LISTED.map((field) => tube[recordedAs[field]])]), tube])).values()];
@@ -324,8 +351,8 @@ describe("random questions get the counts that a much simpler program gets", { c
         ...Object.fromEntries(d.some(LISTED, 0.6).map((field) => [field, listed(d, LISTED_VALUES[field] as readonly string[], tube[recordedAs[field]])])),
       });
       const query = valid({ version: 5, intendedUse: [d.pick(["academic-research", "commercial-research"])], specimenGroups: d.chance(0.3) ? [group(), group()] : [group()] });
-      // Everything counts as recorded, so that a hospital without one of the three still checks it.
-      const all = { ...pack, capabilities: [...new Set([...pack.capabilities, "tube-type", "preservation", "tissue-status", "body-site"] as const)], recordsValues, collectsOnly };
+      // Everything counts as recorded, so that a hospital without one of them still checks it.
+      const all = { ...pack, capabilities: [...new Set([...pack.capabilities, "tube-type", "preservation", "tissue-status", "tumor-origin", "body-site"] as const)], recordsValues, collectsOnly };
       if (expectedStatus(store, all, query) !== "counted") continue;
       const { exact } = await exactly(await Site.open(db, all, privacy), query), patients = count(store, all, query);
       assert.equal(exact ?? 0, patients, `declared ${JSON.stringify({ recordsValues, collectsOnly })}, seed ${SEED}, ${JSON.stringify(query)}`);

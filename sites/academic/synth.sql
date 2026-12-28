@@ -12,23 +12,33 @@ CREATE TABLE warehouse_condition AS
   SELECT 500000 + i, CASE site WHEN 'liver' THEN 'C78.7' WHEN 'bone' THEN 'C79.51' WHEN 'lung' THEN 'C78.00' ELSE 'C79.31' END, on_date FROM mets
   UNION ALL -- lymph node spread, which is not distant metastasis
   SELECT 500000 + i, 'C77.3', (dx_date + days(10))::DATE FROM p WHERE spreads AND rnd(i, 'node') < 0.3
-  UNION ALL -- smoking, pregnancy, menopause and family history are recorded as diagnosis codes here
+  UNION ALL -- smoking, vaping, contraception, pregnancy, breastfeeding, menopause, exercise and family history are recorded as diagnosis codes here
   SELECT 500000 + i, 'F17.210', dx_date FROM p WHERE is_smoker
+  UNION ALL
+  SELECT 500000 + i, 'F17.290', dx_date FROM p WHERE dx_date > DATE '2015-01-01' AND dx_date - birth_date BETWEEN 15 * 365 AND 45 * 365 AND rnd(i, 'vapes') < 0.1
+  UNION ALL
+  SELECT 500000 + i, 'Z79.3', dx_date FROM p WHERE is_female AND dx_date - birth_date BETWEEN 16 * 365 AND 44 * 365 AND rnd(i, 'contraception') < 0.25 AND diagnosis NOT IN ('pregnancy', 'twin-pregnancy', 'female-infertility')
   UNION ALL
   SELECT 500000 + i, 'Z87.891', dx_date FROM p WHERE NOT is_smoker AND rnd(i, 'smoked') < 0.2 AND dx_date - birth_date > 30 * 365
   UNION ALL
-  SELECT 500000 + i, 'Z34.90', dx_date FROM p WHERE diagnosis IN ('pregnancy', 'preeclampsia', 'preterm-labor', 'gestational-diabetes', 'miscarriage', 'gestational-hypertension', 'fetal-growth-restriction', 'ectopic-pregnancy')
+  SELECT 500000 + i, 'Z34.90', dx_date FROM p WHERE diagnosis IN ('pregnancy', 'preeclampsia', 'preterm-labor', 'gestational-diabetes', 'miscarriage', 'gestational-hypertension', 'fetal-growth-restriction', 'ectopic-pregnancy', 'twin-pregnancy', 'stillbirth', 'placenta-previa', 'placental-abruption', 'postpartum-hemorrhage', 'ruptured-membranes', 'chorioamnionitis', 'hyperemesis', 'hellp', 'eclampsia', 'polyhydramnios')
+  UNION ALL
+  SELECT 500000 + i, 'Z39.1', (dx_date + days(280))::DATE AS nursing_on FROM p WHERE diagnosis IN ('pregnancy', 'gestational-diabetes', 'gestational-hypertension', 'postpartum-depression') AND rnd(i, 'nursing') < 0.4 AND nursing_on < today()
+  UNION ALL
+  SELECT 500000 + i, 'Z52.4', dx_date FROM p WHERE diagnosis = 'healthy-donor' AND rnd(i, 'gives a kidney') < 0.04 AND dx_date - birth_date > 18 * 366
   UNION ALL
   SELECT 500000 + i, 'Z78.0', dx_date FROM p WHERE is_female AND dx_date - birth_date > 55 * 365 AND rnd(i, 'menopause') < 0.4
   UNION ALL
   SELECT 500000 + i, 'Z80.3', dx_date FROM p WHERE rnd(i, 'family') < CASE WHEN diagnosis = 'breast-cancer' THEN 0.2 ELSE 0.04 END
   UNION ALL
-  SELECT 500000 + i, code, dx_date FROM p, (VALUES ('Z80.9', 0.12), ('Z83.3', 0.15), ('Z82.0', 0.03)) t(code, share) WHERE rnd(i, 'family ' || code) < share AND dx_date - birth_date > 18 * 365;
+  SELECT 500000 + i, code, dx_date FROM p, (VALUES ('Z80.9', 0.12), ('Z83.3', 0.15), ('Z82.0', 0.03), ('Z82.49', 0.18), ('Z72.3', 0.08), ('Z82.3', 0.1), ('Z80.0', 0.06), ('Z59.00', 0.006)) t(code, share) WHERE rnd(i, 'family ' || code) < share AND dx_date - birth_date > 18 * 365;
 CREATE TABLE warehouse_medication AS
   SELECT 500000 + i AS person_id, upper(drug) || ' INJ/TAB' AS drug_name, on_date AS start_date FROM drug;
 CREATE TABLE warehouse_procedure AS SELECT 500000 + i AS person_id, cpt, on_date AS performed_on FROM procedure;
+-- The normal range is printed as text: 3.5-5, <200 or >40.
 CREATE TABLE warehouse_lab AS
-  SELECT 500000 + i AS person_id, n.test_name, value::VARCHAR AS result, on_date AS resulted_on
+  SELECT 500000 + i AS person_id, n.test_name, value::VARCHAR AS result, on_date AS resulted_on,
+         CASE WHEN r.low IS NULL THEN '<' || r.high WHEN r.high IS NULL THEN '>' || r.low ELSE r.low || '-' || r.high END AS reference_range
   FROM lab JOIN (VALUES ('4548-4', 'HGB A1C'), ('13457-7', 'LDL CALC'), ('98979-8', 'EGFR CKD-EPI'), ('2857-1', 'PSA TOTAL'), ('1988-5', 'CRP'),
                         ('33762-6', 'NT-PROBNP'), ('3016-3', 'TSH'), ('1742-6', 'ALT'), ('5385-0', 'TRAB'), ('31017-7', 'TTG IGA'), ('72260-3', 'CSF PTAU181'), ('103675-5', 'PTAU181 PLASMA'), ('104663-0', 'PTAU217'), ('2742-5', 'ACE'), ('2890-2', 'UPCR'),
                ('3209-4', 'FACTOR VIII'),
@@ -51,9 +61,23 @@ CREATE TABLE warehouse_lab AS
                ('21365-2', 'LEPTIN'), ('47828-9', 'ADIPONECTIN'), ('24966-4', 'DXA SPINE'), ('97604-3', 'GFAP'), ('74757-6', 'SFLT/PLGF'), ('3187-2', 'FACTOR IX'), ('107378-2', 'VWF RCO'), ('69380-4', 'BCR-ABL IS'), ('2077-6', 'SWEAT CL'),
                ('88055-9', 'ELF'), ('77615-3', 'LIVER STIFF'), ('22763-7', 'AMMONIA'), ('56844-4', 'IOP'), ('96269-6', 'FENO'), ('9274-2', 'APGAR5'), ('49051-6', 'GA WEEKS'), ('8339-4', 'BIRTH WT'), ('2880-3', 'CSF PROT'), ('14334-7', 'LITHIUM'),
                ('11253-2', 'TACRO'), ('20578-1', 'VANCO'), ('3520-4', 'CYCLOSPORINE'), ('10535-3', 'DIGOXIN'), ('4086-5', 'VALPROATE'), ('39803-2', 'INFLIXIMAB'), ('1813-5', 'A-GAL'), ('2915-7', 'RENIN'), ('8116-6', 'CD19 ABS'), ('15061-5', 'EPO'),
-               ('2991-8', 'FREE T')) n(loinc, test_name) USING (loinc)
+               ('2991-8', 'FREE T'),
+               ('14135-8', 'CD8 ABS'), ('20402-4', 'NK ABS'), ('82334-4', 'IL-17A'), ('2466-1', 'IGG1'), ('2467-9', 'IGG2'), ('2469-5', 'IGG4'), ('5640-8', 'ETHANOL'),
+               ('1518-0', 'GLUC 2H OGTT'), ('13969-1', 'CK-MB'), ('5763-8', 'ZINC'), ('2923-1', 'VIT A'), ('41171-0', 'CTX'), ('6874-2', 'UR CA 24H'), ('2701-1', 'UR OXALATE 24H'), ('30471-7', 'LEVETIRACETAM'), ('9780-8', 'SPERM CONC'),
+               ('6106-9', 'EGG IGE'), ('7258-7', 'MILK IGE'), ('6718-1', 'CASHEW IGE'), ('69990-0', 'AHI'),
+               ('706-2', 'BASO PCT'), ('770-8', 'NEUT PCT'), ('788-0', 'RDW'), ('785-6', 'MCH'), ('27819-2', 'PROTEIN C ACT'), ('27822-6', 'PROTEIN S ACT'), ('3034-6', 'TRANSFERRIN'), ('2500-7', 'TIBC'), ('8122-4', 'CD3 ABS'),
+               ('80700-8', 'TREG PCT'), ('13629-1', 'IL-1B'), ('33939-0', 'IL-2'), ('27161-9', 'IL-4'), ('33938-2', 'IL-5'), ('33822-8', 'IL-13'), ('33823-6', 'IL-18'), ('1903-4', 'VIT C'), ('1823-4', 'VIT E'), ('9622-2', 'VIT K'),
+               ('5631-7', 'COPPER'), ('5724-0', 'SELENIUM'), ('77307-7', 'LEAD'), ('97605-0', 'UCH-L1'), ('77194-9', 'ABI'), ('8664-5', 'PACK YEARS'), ('20563-3', 'COHB'), ('3051-0', 'FT3'), ('13967-5', 'SHBG'), ('1968-7', 'DBILI'),
+               ('14338-8', 'PREALBUMIN'), ('2692-2', 'OSMO'), ('33037-3', 'ANION GAP'), ('6873-4', 'BHB'), ('2744-1', 'ART PH'), ('2963-7', 'GH'), ('10365-5', 'COTININE'), ('26465-5', 'CSF WBC'), ('2342-4', 'CSF GLUC'), ('3298-7', 'ACETAMINOPHEN'),
+               ('3968-5', 'PHENYTOIN'), ('3432-2', 'CARBAMAZEPINE'), ('6948-4', 'LAMOTRIGINE'), ('6833-8', 'CAT IGE'), ('6098-8', 'DOG IGE'), ('6096-2', 'DUST MITE IGE'), ('6265-3', 'GRASS IGE'), ('6085-5', 'RAGWEED IGE'), ('15283-5', 'BIRCH IGE'),
+               ('789-8', 'RBC'), ('13945-1', 'UR RBC'), ('5821-4', 'UR WBC'), ('2161-8', 'UR CREAT'), ('2336-6', 'GLOBULIN'), ('27811-9', 'ANTITHROMBIN'), ('2639-3', 'MYOGLOBIN'), ('74103-3', 'NGAL'), ('15069-8', 'FRUCTOSAMINE'),
+               ('25907-7', 'STOOL ELASTASE'), ('2668-2', 'UR NOREPI 24H'), ('38494-1', 'METANEPHRINE'), ('2756-5', 'UR PH'), ('2889-4', 'UR PROT 24H'), ('9279-1', 'RESP RATE'), ('72514-3', 'PAIN SCORE'), ('8280-0', 'WAIST'), ('2703-7', 'PO2 ART'),
+               ('2019-8', 'PCO2 ART'), ('28542-9', 'MPV'), ('74117-3', 'ADALIMUMAB'), ('14836-1', 'METHOTREXATE'),
+               ('48498-0', 'SAA'), ('14628-2', 'BILE ACIDS'), ('2338-2', 'GLUCAGON'), ('27882-0', 'PROINSULIN'), ('32554-8', 'THIAMINE'), ('30552-4', 'VITAMIN B6'), ('62419-7', 'GALECTIN 3'),
+               ('53622-7', 'ADAMTS13'), ('91670-0', 'CSF OREXIN A'), ('1668-3', '17-OH PROGESTERONE'), ('92665-9', 'GDF15'),
+               ('105304-0', 'PD-L1 TPS'), ('105303-2', 'PD-L1 CPS'), ('85329-1', 'ER PCT'), ('85325-9', 'PR PCT'), ('29593-1', 'KI-67 PCT'), ('94076-7', 'TMB'), ('35266-6', 'GLEASON'), ('44648-4', 'NOTTINGHAM'), ('92839-0', 'BRESLOW'), ('72089-6', 'NIHSS'), ('75859-9', 'MRS'), ('44760-7', 'MELD'), ('98152-2', 'CHILD-PUGH'), ('98488-0', 'FIB-4'), ('75842-5', 'CDAI')) n(loinc, test_name) USING (loinc) LEFT JOIN lab_range r USING (i, loinc)
   UNION ALL
-  SELECT 500000 + i, test_name, CASE WHEN is_positive THEN 'Positive' ELSE 'Negative' END, on_date
+  SELECT 500000 + i, test_name, CASE WHEN is_positive THEN 'Positive' ELSE 'Negative' END, on_date, NULL
   FROM marker JOIN (VALUES ('16112-5', 'ER IHC'), ('16113-3', 'PR IHC'), ('85319-2', 'HER2 IHC'), ('92843-2', 'FLT3 D835'), ('100022-3', 'IDH1 MUT'), ('100023-1', 'IDH2 MUT'), ('49556-4', 'P16 IHC'),
                ('8093-7', 'SSA AB'), ('43625-3', 'ACHR AB'), ('21619-2', 'APOE MUT'), ('48174-7', 'MTB NAA'), ('104715-8', 'HCV RNA'), ('3206-0', 'FVIII INHIBITOR'), ('4821-5', 'HLA-B27'),
                ('55135-8', 'ABL1 KD MUT'), ('21654-9', 'CFTR MUT'),
@@ -69,7 +93,29 @@ CREATE TABLE warehouse_lab AS
                ('77171-7', 'KIT EX11'), ('104293-6', 'PDGFRA MUT'), ('105010-3', 'FRA IHC'), ('60252-4', 'MGMT METH'), ('93796-1', 'MYCN AMP'), ('33055-5', 'KI-67 IHC'), ('49457-5', 'AR IHC'), ('96969-1', 'MYD88 MUT'), ('21551-7', 'PML-RARA'),
                ('20990-8', 'APC MUT'), ('41086-0', 'MLH1 MUT'), ('41084-5', 'MSH2 MUT'), ('21731-5', 'RB1 MUT'), ('53876-9', 'LRRK2 MUT'), ('41104-1', 'GBA MUT'), ('41053-0', 'SMN1 MUT'), ('21763-8', 'HTT CAG'), ('40833-6', 'SOD1 MUT'),
                ('21717-4', 'NF1 MUT'), ('48980-7', 'TSC2 MUT'), ('46207-7', 'PKD MUT'), ('21689-5', 'HBB MUT'), ('48033-5', 'TTR MUT'), ('56159-7', 'LDLR MUT'), ('21723-2', 'SERPINA1 MUT'), ('21247-2', 'DMD MUT'), ('35137-9', 'MECP2 MUT'),
-               ('21759-6', 'FMR1 CGG'), ('21667-1', 'F5 MUT'), ('24475-6', 'F2 MUT'), ('50956-2', 'HLA-B5701'), ('45284-7', 'DPYD MUT')) n(loinc, test_name) USING (loinc);
+               ('21759-6', 'FMR1 CGG'), ('21667-1', 'F5 MUT'), ('24475-6', 'F2 MUT'), ('50956-2', 'HLA-B5701'), ('45284-7', 'DPYD MUT'), ('1007-4', 'DAT POLY'), ('29771-3', 'FIT'), ('32358-4', 'CSF OCB'), ('107925-0', 'EBV DNA'),
+               ('20479-2', 'MEASLES IGG'), ('22415-4', 'MUMPS IGG'), ('25514-1', 'RUBELLA IGG'), ('19162-7', 'VZV IGG'), ('630-4', 'URINE CULTURE'), ('624-7', 'SPUTUM CULTURE'), ('5816-4', 'URATE CRYSTALS'), ('43689-9', 'HLA-DQ2/DQ8'),
+               ('10438-0', 'CD20 IHC'), ('10432-3', 'CD30 IHC'), ('29770-5', 'KARYOTYPE'),
+               ('17850-9', 'HSV1 IGG'), ('17851-7', 'HSV2 IGG'), ('92130-4', 'RHINOVIRUS PCR'), ('92134-6', 'HMPV PCR'), ('96503-8', 'ADENOVIRUS PCR'), ('79210-1', 'FLT3 ITD'), ('95778-7', 'TERT PROMOTER'),
+               ('17547-1', 'ROTAVIRUS AG'), ('14211-7', 'HEV IGG'), ('2349-9', 'UR GLUCOSE'),
+               ('30246-3', 'CMV PCR'), ('15210-8', 'THYROGLOBULIN AB'), ('43914-1', 'B2GP1 IGG'), ('8076-2', 'JO1 AB'),
+               ('80686-9', 'CYP2C9 MUT'), ('72512-7', 'VKORC1 MUT'), ('47403-1', 'CYP2D6 MUT'), ('66489-6', 'CYP2C19 MUT'), ('93412-5', 'SLCO1B1 MUT'),
+               ('21694-5', 'HFE MUT'), ('81846-8', 'C9ORF72 RPT'), ('21733-1', 'RET MUT')) n(loinc, test_name) USING (loinc);
+-- The sequencing lab names the mutation as text.
+CREATE TABLE warehouse_variant AS
+  SELECT 500000 + i AS person_id, name, on_date AS reported_on FROM variant JOIN (VALUES
+    ('12578', 'KRAS G12C'), ('12582', 'KRAS G12D'), ('12583', 'KRAS G12V'), ('12579', 'KRAS G12R'), ('12580', 'KRAS G13D'), ('177881', 'KRAS Q61H'), ('16609', 'EGFR L858R'), ('16613', 'EGFR T790M'), ('163343', 'EGFR EX19DEL'),
+    ('375941', 'BRAF V600K'), ('13900', 'NRAS Q61R'), ('73058', 'NRAS Q61K'), ('13652', 'PIK3CA H1047R'), ('13655', 'PIK3CA E545K'), ('31944', 'PIK3CA E542K'), ('12374', 'TP53 R175H'), ('12366', 'TP53 R273H'), ('12356', 'TP53 R248Q'),
+    ('156444', 'IDH1 R132H'), ('14716', 'IDH2 R140Q'), ('375987', 'IDH2 R172K'), ('3764845', 'ESR1 D538G'), ('3257895', 'ESR1 Y537S'), ('16339', 'FGFR3 S249C'), ('37055', 'MYD88 L265P'), ('7105', 'CFTR F508del'), ('7120', 'CFTR G551D'),
+    ('15333', 'HBB E6V'), ('17864', 'APOE E4'), ('17848', 'APOE E2'), ('1940', 'LRRK2 G2019S'), ('4290', 'GBA N370S'), ('4288', 'GBA L444P'), ('17662', 'BRCA1 185delAG'), ('17677', 'BRCA1 5382insC'), ('9325', 'BRCA2 6174delT'),
+    ('13426', 'TTR V122I'), ('13417', 'TTR V30M'), ('17967', 'SERPINA1 E342K'), ('17969', 'SERPINA1 E264V'), ('14763', 'SOD1 A4V'), ('9', 'HFE C282Y'), ('10', 'HFE H63D'), ('642', 'F5 R506Q'), ('13852', 'KIT D816V'),
+    ('822', 'APC I1307K'), ('13919', 'RET M918T'), ('7115', 'CFTR G542X')) n(variant, name) USING (variant);
+-- What is only picked from a list: a tumor's grade, HER2 low, and the class of heart failure.
+CREATE TABLE warehouse_grading AS
+  SELECT 500000 + i AS person_id, 'Tumor grade' AS scale, 'G' || grade AS answer, on_date AS graded_on FROM tumor_grade
+  UNION ALL SELECT 500000 + i, 'Gleason grade group', grade_group::VARCHAR, on_date FROM gleason
+  UNION ALL SELECT 500000 + i, 'HER2', 'Low', on_date FROM her2_low
+  UNION ALL SELECT 500000 + i, 'NYHA', ['I', 'II', 'III', 'IV'][class], on_date FROM heart_class;
 -- What people said about smoking, drinking and periods, for seven in ten.
 CREATE TABLE warehouse_social AS
   SELECT 500000 + i AS person_id, CASE WHEN is_smoker THEN 'Current' WHEN rnd(i, 'smoked') < 0.2 THEN 'Former' ELSE 'Never' END AS tobacco,
@@ -81,8 +127,8 @@ CREATE TABLE warehouse_blood_group AS
   FROM p WHERE rnd(i, 'typed') < 0.6;
 -- The oncology clinic keeps its own log of treatment: one row for each line of therapy, with what the scans showed.
 CREATE TABLE warehouse_oncology AS
-  SELECT 500000 + i AS person_id, line AS line_no, t.on_date AS started_on, r.outcome AS best_response, r.seen_on AS responded_on, x.seen_on AS progressed_on
-  FROM treatment_line t LEFT JOIN (FROM response WHERE outcome != 'progression') r USING (i, line) LEFT JOIN (FROM response WHERE outcome = 'progression') x USING (i, line);
+  SELECT 500000 + i AS person_id, line AS line_no, regimen, t.on_date AS started_on, r.outcome AS best_response, r.seen_on AS responded_on, x.seen_on AS progressed_on
+  FROM treatment_line t JOIN (SELECT i, line, string_agg(upper(drug), ' + ' ORDER BY drug) AS regimen FROM cancer_drug GROUP BY ALL) USING (i, line) LEFT JOIN (FROM response WHERE outcome != 'progression') r USING (i, line) LEFT JOIN (FROM response WHERE outcome = 'progression') x USING (i, line);
 
 -- Tumor boards write the stage as a group, such as IIA, and skip one patient in five.
 CREATE TABLE warehouse_staging AS
@@ -99,7 +145,7 @@ CREATE TABLE lims_participant AS
   SELECT 'BB' || i AS participant,
          'MRN-' || lpad((CASE WHEN rnd(i, 'typo') < 0.01 THEN i + 90000000 ELSE i END)::VARCHAR, 8, '0') AS mrn,
          CASE WHEN rnd(i, 'consent') < 0.04 THEN 'Withdrawn' ELSE 'Active' END AS consent,
-         CASE WHEN diagnosis = 'healthy-donor' THEN 'Healthy volunteer' ELSE 'Patient' END AS cohort, dx_date AS enrolled_on,
+         CASE WHEN diagnosis != 'healthy-donor' THEN 'Patient' WHEN dx_date - birth_date < 18 * 365.25 THEN 'Healthy child' ELSE 'Healthy volunteer' END AS cohort, dx_date AS enrolled_on,
          -- Empty if the form didn't ask.
          form::VARCHAR AS consent_form,
          CASE WHEN form >= 2018 THEN answered(i, 'industry', 0.75) END AS allows_industry,
@@ -113,16 +159,49 @@ CREATE TABLE draw AS
   UNION ALL
   SELECT i, d, (dx_date + days(d * 91 - 150 + rnd(i, 'draw' || d) * 20))::DATE AS drawn_on
   FROM p LEFT JOIN death USING (i), range(1, 9) t(d) WHERE rnd(i, 'quarterly') < 0.08 AND drawn_on >= birth_date AND drawn_on < coalesce(death.died_on, today());
+-- Whoever is admitted with something acute may give blood in the first days.
+INSERT INTO draw
+  SELECT i, 20 + row_number() OVER (PARTITION BY i ORDER BY dx_date, diagnosis), (dx_date + days(rnd(i, 'admitted' || diagnosis) * 5))::DATE AS drawn
+  FROM has_disease JOIN disease_acute USING (diagnosis) LEFT JOIN death USING (i) WHERE rnd(i, 'acute draw' || diagnosis) < 0.4 AND drawn BETWEEN DATE '2012-06-01' AND coalesce(died_on, today()) - 1;
 -- Since 2019 many cancer studies draw into tubes that keep cell-free DNA. A few other people's blood goes into heparin.
 CREATE MACRO plasma(i, d, is_cancer, drawn) AS CASE WHEN is_cancer AND drawn >= DATE '2019-01-01' AND rnd(i, 'streck' || d) < 0.35 THEN 'Plasma (Streck)' WHEN rnd(i, 'heparin') < 0.06 THEN 'Plasma (Heparin)' ELSE 'Plasma (EDTA)' END;
--- What is collected besides blood. Brain and spinal cord tissue come from tumor and epilepsy surgery, or are given after death.
+-- What is collected besides blood. Tissue is taken at the biopsy and then at the operation, if there were any. Brain, spinal cord and retina come from tumor and epilepsy surgery, or are given after death.
+CREATE MACRO after_death(organ, is_cancer, diagnosis) AS coalesce(organ IN ('brain', 'hippocampus', 'spinal cord', 'retina') AND NOT is_cancer AND diagnosis != 'epilepsy', false);
+CREATE TABLE operation AS SELECT i, organ, min(on_date) AS first_on, max(on_date) AS last_on FROM procedure JOIN procedure_tissue USING (snomed) WHERE on_date >= DATE '2012-06-01' GROUP BY ALL;
+-- For the first disease, and for anything acute later on.
+CREATE TABLE source AS
+  SELECT i, is_cancer, is_female, diagnosis, dx_date, true AS is_first FROM p
+  UNION ALL
+  SELECT i, is_cancer, is_female, h.diagnosis, h.dx_date, false FROM has_disease h JOIN disease_acute a ON a.diagnosis = h.diagnosis JOIN (SELECT i, is_cancer, is_female, diagnosis AS first_diagnosis FROM p) USING (i) WHERE h.diagnosis != first_diagnosis AND h.dx_date >= DATE '2012-06-01';
 CREATE TABLE extra AS
   SELECT i, is_cancer, diagnosis, material, organ, again,
-         CASE WHEN organ IN ('brain', 'hippocampus', 'spinal cord') AND NOT is_cancer AND diagnosis != 'epilepsy' THEN died_on ELSE (dx_date + days(rnd(i, 'extra') * 60 + (again - 1) * (200 + rnd(i, 'extra again') * 900)))::DATE END AS collected_on
-  FROM p JOIN disease_material USING (diagnosis) LEFT JOIN death USING (i), range(1, 3) t(again)
-  WHERE (is_female OR material NOT IN ('vaginal swab', 'breast milk', 'cervical swab', 'menstrual blood')) AND rnd(i, 'collects' || material || coalesce(organ, '')) < CASE WHEN diagnosis = 'healthy-donor' THEN 0.2 ELSE 0.5 END
-    AND (again = 1 OR (rnd(i, 'collects again') < 0.35 AND coalesce(organ, '') NOT IN ('brain', 'hippocampus', 'spinal cord', 'placenta') AND material NOT IN ('cord blood', 'amniotic fluid', 'umbilical cord', 'meconium')))
+         CASE WHEN after_death(organ, is_cancer, diagnosis) THEN died_on WHEN material = 'tissue' AND again = 1 AND first_on IS NOT NULL THEN first_on WHEN material = 'tissue' AND last_on > first_on THEN last_on
+              ELSE (dx_date + days(rnd(i, 'extra') * CASE WHEN a.diagnosis IS NULL THEN 60 ELSE 5 END + (again - 1) * (200 + rnd(i, 'extra again') * 900)))::DATE END AS collected_on
+  FROM source JOIN disease_material USING (diagnosis) LEFT JOIN death USING (i) LEFT JOIN operation o USING (i, organ) LEFT JOIN disease_acute a USING (diagnosis), range(1, 3) t(again)
+  WHERE (is_female OR material NOT IN ('vaginal swab', 'breast milk', 'cervical swab', 'menstrual blood')) AND rnd(i, 'collects' || material || coalesce(organ, '')) < CASE WHEN after_death(organ, is_cancer, diagnosis) THEN 0.8 WHEN diagnosis = 'healthy-donor' THEN 0.2 ELSE 0.5 END
+    AND (again = 1 OR (rnd(i, 'collects again') < CASE WHEN material = 'tissue' AND last_on > first_on THEN 0.75 ELSE 0.35 END AND coalesce(organ, '') NOT IN ('brain', 'hippocampus', 'spinal cord', 'retina', 'placenta', 'appendix', 'gallbladder') AND material NOT IN ('cord blood', 'amniotic fluid', 'umbilical cord', 'meconium')))
+    AND (is_first OR (organ IS NULL AND again = 1))
     AND collected_on < today() AND collected_on <= coalesce(died_on, today());
+-- Tissue left over from other operations, benign growths that were taken out, and biopsies of a metastasis. 400: from the cancer, 450: not.
+CREATE TABLE leftover AS
+  SELECT i, CASE WHEN is_cancer AND diagnosis = first_diagnosis THEN 400 ELSE 450 END + row_number() OVER (PARTITION BY i ORDER BY organ) AS a, organ, on_date AS collected_on
+  FROM (SELECT i, organ, arg_min(diagnosis, on_date) AS diagnosis, min(on_date) AS on_date FROM (
+          SELECT i, organ, diagnosis, on_date FROM procedure JOIN procedure_tissue USING (snomed) WHERE rnd(i, 'leftover' || organ) < 0.35
+          UNION ALL
+          SELECT i, organ, diagnosis, (dx_date + days(rnd(i, 'removed on ' || diagnosis) * 40))::DATE FROM has_disease JOIN disease_removed USING (diagnosis) WHERE rnd(i, 'removed ' || diagnosis) < share)
+        LEFT JOIN death USING (i) WHERE on_date BETWEEN DATE '2012-06-01' AND coalesce(died_on, today()) - 1 GROUP BY ALL)
+    JOIN (SELECT i, is_cancer, diagnosis AS first_diagnosis FROM p) USING (i) ANTI JOIN (FROM extra WHERE material = 'tissue') USING (i, organ)
+  WHERE organ != 'brain' OR is_cancer
+  UNION ALL
+  SELECT i, 500, site, (on_date + days(rnd(i, 'metastasis biopsy') * 21))::DATE AS taken_on FROM mets LEFT JOIN death USING (i) WHERE rnd(i, 'biopsied metastasis') < 0.35 AND taken_on < coalesce(died_on, today());
+-- Healthy tissue that comes away in an ordinary operation, or is taken at a scan that finds nothing. Numbered from 600.
+INSERT INTO leftover
+  SELECT i, 600 + row_number() OVER (PARTITION BY i ORDER BY organ), organ, min(on_date) FROM procedure JOIN (VALUES
+    ('444783004', 'colon', 0.12), ('73761001', 'colon', 0.12), ('73761001', 'ileum', 0.05), ('76009000', 'stomach', 0.12), ('76009000', 'esophagus', 0.08), ('59214008', 'breast', 0.6), ('59214008', 'skin', 0.3), ('59214008', 'adipose', 0.3),
+    ('236886002', 'cervix', 0.25), ('236886002', 'endometrium', 0.25), ('236886002', 'fallopian tube', 0.25), ('236886002', 'ovary', 0.15), ('173422009', 'tonsil', 0.35), ('427074001', 'liver', 0.15), ('427074001', 'stomach', 0.3), ('52734007', 'bone', 0.1), ('609588000', 'bone', 0.1),
+    ('1220582003', 'nose', 0.3), ('108034003', 'prostate', 0.2), ('232717009', 'artery', 0.15), ('232717009', 'vein', 0.2), ('80146002', 'appendix', 0.1), ('38102005', 'gallbladder', 0.08), ('50465008', 'skin', 0.15), ('11466000', 'uterus', 0.08)
+    ) t(snomed, organ, share) USING (snomed) LEFT JOIN death USING (i) JOIN (SELECT i, is_cancer FROM p) USING (i)
+  WHERE NOT is_cancer AND rnd(i, 'healthy ' || organ) < share AND on_date BETWEEN DATE '2012-06-01' AND coalesce(died_on, today()) - 1 GROUP BY i, organ;
 CREATE TABLE tube AS
   SELECT i, d, 0 AS a, NULL AS parent_label, 'Whole Blood' AS specimen_class, NULL AS organ, drawn, 10000 AS volume_ul FROM draw
   UNION ALL
@@ -144,6 +223,8 @@ CREATE TABLE tube AS
                ('rectal swab', 'Rectal Swab'), ('skin swab', 'Skin Swab'), ('nail', 'Nail'), ('bile', 'Bile'), ('meconium', 'Meconium'), ('stone', 'Stone'), ('menstrual blood', 'Menstrual Blood'), ('umbilical cord', 'Umbilical Cord'),
                ('tracheal aspirate', 'Tracheal Aspirate'), ('wound swab', 'Wound Swab'), ('sweat', 'Sweat'), ('nasal swab', 'Nasal Swab'),
                ('vaginal swab', 'Vaginal Swab')) m(material, class) USING (material)
+  UNION ALL
+  SELECT i, 1, a, NULL, CASE WHEN rnd(i, 'frozen' || a) < 0.3 THEN 'Frozen Tissue' ELSE 'FFPE Block' END, organ, collected_on, NULL FROM leftover
   UNION ALL -- some operations also give frozen tissue, or healthy tissue from beside the tumor
   SELECT i, 1, 300 + 10 * dense_rank() OVER (PARTITION BY i ORDER BY organ) + n, NULL, class, organ, collected_on, NULL
   FROM extra, (VALUES (0, 'Frozen Tissue', 0.3), (1, 'FFPE Block', 0.35), (2, 'Frozen Tissue', 0.12)) t(n, class, share)
@@ -152,13 +233,18 @@ CREATE TABLE lims_specimen AS
   SELECT 'BB' || i || '-' || d || CASE WHEN a > 0 THEN '-' || a ELSE '' END AS label, 'BB' || i AS participant, parent_label,
          specimen_class, organ, drawn AS collected_on,
          -- Filled in by pathology, for 19 pieces of tissue in 20.
-         CASE WHEN organ IS NULL OR specimen_class = 'Placenta' OR rnd(i, 'pathology' || a) < 0.05 THEN NULL WHEN a > 300 AND a % 10 IN (1, 2) THEN 'Adjacent normal' WHEN is_cancer THEN 'Tumor' ELSE 'Lesional' END AS pathology,
+         CASE WHEN organ IS NULL OR specimen_class = 'Placenta' OR rnd(i, 'pathology' || a) < 0.05 THEN NULL WHEN a BETWEEN 301 AND 399 AND a % 10 IN (1, 2) THEN 'Adjacent normal' WHEN is_healthy OR a BETWEEN 600 AND 699 THEN 'Normal' WHEN is_cancer AND a NOT BETWEEN 450 AND 499 THEN 'Tumor' ELSE 'Lesional' END AS pathology,
+         -- Where a tumor came from and how much of the piece is tumor, for nine in ten, and a count for frozen cells.
+         CASE WHEN pathology = 'Tumor' AND rnd(i, 'origin' || a) < 0.93 THEN CASE a WHEN 500 THEN 'Metastatic' ELSE 'Primary' END END AS tumor_origin,
+         CASE WHEN pathology = 'Tumor' AND rnd(i, 'reviewed' || a) < 0.9 THEN 5 * (2 + (rnd(i, 'tumor content' || a) ** 0.7 * 17)::INT) END AS tumor_pct,
+         CASE WHEN specimen_class = 'PBMC' AND drawn >= DATE '2015-01-01' THEN round(98 - rnd(i, 'viability' || d) ** 2 * 45) END AS viability_pct,
+         CASE WHEN specimen_class = 'PBMC' THEN round(1 + rnd(i, 'cells' || d) * 24, 1) END AS cells_million,
          -- Older tubes were not always measured.
          CASE WHEN drawn >= DATE '2016-01-01' OR rnd(i, 'measured' || d) < 0.6 THEN volume_ul END AS volume_ul,
          CASE WHEN volume_ul IS NOT NULL THEN floor(rnd(i, 'thaw' || d || '-' || a) ** 2 * 4)::INT END AS thaw_count,
          CASE WHEN a = 0 THEN 'Processed' WHEN rnd(i, 'status' || d || '-' || a) < 0.75 THEN 'Stored'
               WHEN rnd(i, 'status' || d || '-' || a) < 0.9 THEN 'Distributed' ELSE 'Depleted' END AS storage_status
-  FROM tube JOIN (SELECT i, is_cancer FROM p) USING (i);
+  FROM tube JOIN (SELECT i, is_cancer, diagnosis = 'healthy-donor' AS is_healthy FROM p) USING (i);
 CREATE TABLE lims_assay AS
   SELECT label, assay FROM lims_specimen
   JOIN (VALUES ('DNA', 'WGS 30x', 0.4), ('DNA', 'SNP Array', 0.5), ('DNA', 'EPIC Array', 0.1), ('FFPE Block', 'RNA-Seq', 0.3), ('FFPE Block', 'Tumor Panel', 0.2),
@@ -166,5 +252,5 @@ CREATE TABLE lims_assay AS
   USING (specimen_class) WHERE rnd(label, assay) < share;
 
 CREATE TABLE exports AS SELECT t AS table_name, t || '.parquet' AS file_name FROM (VALUES
-  ('warehouse_person'), ('warehouse_condition'), ('warehouse_medication'), ('warehouse_procedure'), ('warehouse_lab'), ('warehouse_staging'), ('warehouse_oncology'), ('warehouse_social'), ('warehouse_blood_group'),
+  ('warehouse_person'), ('warehouse_condition'), ('warehouse_medication'), ('warehouse_procedure'), ('warehouse_lab'), ('warehouse_staging'), ('warehouse_variant'), ('warehouse_grading'), ('warehouse_oncology'), ('warehouse_social'), ('warehouse_blood_group'),
   ('lims_participant'), ('lims_specimen'), ('lims_assay')) e(t);

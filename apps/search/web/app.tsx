@@ -1,8 +1,11 @@
 import type { Query } from "@fbs/contracts";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import type { Card } from "../src/agent.ts";
 import { useConversation } from "./conversation.ts";
 import { QueryEditor } from "./query.tsx";
-import { Result } from "./result.tsx";
+import { addOnsOf, linesOf, type Act } from "./lines.ts";
+import { RequestCard } from "./request.tsx";
+import { counts, Result } from "./result.tsx";
 
 const EXAMPLES = [
   "We're developing a plasma ctDNA assay to detect breast cancer relapse early. Which specimens do we need?",
@@ -41,7 +44,8 @@ export function App() {
   const [literature, setLiterature] = useState(true);
   /** The hospital whose storefront led here. A request starts with it. */
   const [from, setFrom] = useState<string>();
-  const end = useRef<HTMLElement>(null);
+  const [acts, setActs] = useState<Act[]>([]), act = (of: string, search: Act["search"], remove?: true) => setActs([...acts, { of, search, at: entries.length, ...(remove && { remove }) }]);
+  const end = useRef<HTMLDivElement>(null);
   useEffect(() => { if (entries.length > 0) end.current?.lastElementChild?.scrollIntoView(); }, [entries.length]);
   // A link from the catalog brings a query. Out of the address first, so that a reload doesn't ask again.
   useEffect(() => {
@@ -51,8 +55,8 @@ export function App() {
     setFrom(given.get("from") ?? undefined);
     try { talk.run(JSON.parse(text) as Query, given.get("title")?.slice(0, 200)); } catch { /* A broken link leaves an empty search page. */ }
   }, []);
-  const ask = (text: string) => talk.ask(text, literature);
-  const last = entries.at(-1);
+  const card = useRef<Card>(undefined), ask = (text: string) => talk.ask(text, literature, card.current);
+  const last = entries.at(-1), lines = linesOf(entries, acts, from);
   const state = !last ? "" : last.error ?? (busy ? "Searching" : "Results ready");
 
   return (
@@ -67,11 +71,15 @@ export function App() {
           <details><summary>Query</summary><QueryEditor query={STARTER} busy={busy} onRun={(query) => talk.run(query)} /></details>
         </section>
       )}
-      <main ref={end}>
+      {entries.length > 0 && <main>
+        <div ref={end}>
         {entries.map((entry, i) => (
-          <Result key={entry.key} from={from} entry={entry} entries={entries} first={i === 0} busy={busy} full={full} onAsk={ask} onChange={(query, text) => talk.change(entry.key, query, text)} onFunnel={(asked) => talk.funnel(entry.key, asked)} />
+          <Result key={entry.key} entry={entry} entries={entries} acts={acts} first={i === 0} noted={entries.slice(0, i).some(counts)} busy={busy} full={full} onAsk={ask}
+            onPick={(search) => act(entry.key, search)} onChange={(query, text) => { act(entry.key, "newest"); talk.change(entry.key, query, text); }} onFunnel={(asked) => talk.funnel(entry.key, asked)} />
         ))}
-      </main>
+        </div>
+        {lines.length > 0 && <RequestCard lines={lines} given={addOnsOf(entries)} holds={card} onRemove={({ search: { number } }) => act(entries[0]!.key, number, true)} />}
+      </main>}
       <p className="hidden" role="status">{state}</p>
       {entries.length > 0 && !full && <AskForm id="follow" label="Follow-up" button="Ask" busy={busy} onAsk={ask} />}
       {full && <p id="end">You've reached the end of this search. <a href="/">Start a new one</a>.</p>}

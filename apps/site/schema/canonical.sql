@@ -24,7 +24,11 @@ CREATE TABLE concept_ancestor (
 -- to it, so a question can't compare numbers in different units.
 CREATE TABLE measurement_unit (
   measurement_concept_id  BIGINT NOT NULL,
-  unit                    VARCHAR NOT NULL  -- UCUM
+  unit                    VARCHAR NOT NULL, -- UCUM
+  -- For a score or a percentage: the lowest and highest it can be, and whether it only comes in whole numbers.
+  lowest                  DOUBLE,
+  highest                 DOUBLE,
+  whole                   BOOLEAN NOT NULL
 );
 
 CREATE TABLE cdm_source (
@@ -67,7 +71,9 @@ CREATE TABLE measurement (
   measurement_concept_id  BIGINT NOT NULL,
   measurement_date        DATE NOT NULL,
   value_as_number         DOUBLE,
-  value_as_concept_id     BIGINT  -- positive or negative
+  value_as_concept_id     BIGINT,  -- positive or negative
+  range_low               DOUBLE,  -- the normal range that the laboratory reported with this result
+  range_high              DOUBLE
 );
 
 -- Other recorded facts, such as being enrolled as a healthy donor.
@@ -75,7 +81,9 @@ CREATE TABLE observation (
   observation_id          BIGINT NOT NULL,
   person_id               BIGINT NOT NULL,
   observation_concept_id  BIGINT NOT NULL,
-  observation_date        DATE NOT NULL
+  observation_date        DATE NOT NULL,
+  -- Extension: the treatment it is about, such as the drug that a cancer progressed on. One row for each drug.
+  drug_concept_id         BIGINT
 );
 
 CREATE TABLE specimen (
@@ -99,7 +107,12 @@ CREATE TABLE specimen_inventory (
   -- By their names in a question.
   tube_type            VARCHAR,
   preservation         VARCHAR,
-  tissue_status        VARCHAR
+  tissue_status        VARCHAR,
+  tumor_origin         VARCHAR,           -- this and the next only for tissue with the status tumor
+  tumor_percent        DOUBLE,
+  rna_integrity        DOUBLE,            -- RIN, 1 to 10
+  viability_percent    DOUBLE,
+  cells_millions       DOUBLE
 );
 
 -- Extension: analyses already done on a specimen, by their name in a question.

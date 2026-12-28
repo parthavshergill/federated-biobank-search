@@ -7,7 +7,7 @@ import { EventType } from "./query.ts";
 import { SPECIMEN_FIELDS } from "./specimen-fields.ts";
 
 /** Something a site must record before it can check a condition that needs it. */
-export const Capability = z.enum([...EventType.options, "sex", "specimen-type", "specimen-date", ...Object.values(SPECIMEN_FIELDS).map((f) => f.needs)]);
+export const Capability = z.enum([...EventType.options, "reference-range", "observation-treatment", "sex", "specimen-type", "specimen-date", ...Object.values(SPECIMEN_FIELDS).map((f) => f.needs)]);
 export type Capability = z.infer<typeof Capability>;
 
 /** What a site tells the hub about itself. Contains no patient data. */

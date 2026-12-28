@@ -9,10 +9,17 @@ import type { SitePack } from "@fbs/site/pack";
 /** Days are whole numbers, and null means not recorded. */
 export interface Tube {
   type: string; bodySite: string | null; day: number; donorAge: number | null; ml: number | null; thaws: number | null; hours: number | null;
-  tubeType: string | null; preservation: string | null; tissueStatus: string | null;
+  tubeType: string | null; preservation: string | null; tissueStatus: string | null; tumorOrigin: string | null;
+  tumorPercent: number | null; rnaIntegrity: number | null; viabilityPercent: number | null; cellsMillions: number | null;
   inStock: boolean; analyses: string[]; uses: string[];
 }
-export interface Entry { type: EventType; code: string; day: number; value: number | null; result: string | null }
+export interface Entry {
+  type: EventType; code: string; day: number; value: number | null; result: string | null;
+  /** The normal range that came with the number. */
+  low: number | null; high: number | null;
+  /** The treatment an observation is about. */
+  drug: string | null;
+}
 export interface Person { sex: "female" | "male" | null; entries: Entry[]; tubes: Tube[] }
 export interface Store {
   people: Person[];
@@ -31,20 +38,21 @@ export async function readStore(db: DuckDBConnection): Promise<Store> {
   for (const p of await rows<{ id: string; sex: string }>(`SELECT person_id::VARCHAR AS id, ${code("gender_concept_id")} AS sex FROM person ORDER BY 1`)) {
     people.set(p.id, { sex: p.sex === "Gender:F" ? "female" : p.sex === "Gender:M" ? "male" : null, entries: [], tubes: [] });
   }
-  const events = (type: EventType, table: string, concept: string, date: string, more = "NULL AS value, NULL AS result") =>
-    `SELECT person_id::VARCHAR AS id, '${type}' AS type, ${code(concept)} AS code, ${date} - DATE '1900-01-01' AS day, ${more} FROM ${table}`;
+  const events = (type: EventType, table: string, concept: string, date: string, { value = "NULL", result = "NULL", low = "NULL", high = "NULL", drug = "NULL" } = {}) =>
+    `SELECT person_id::VARCHAR AS id, '${type}' AS type, ${code(concept)} AS code, ${date} - DATE '1900-01-01' AS day, ${value} AS value, ${result} AS result, ${low} AS low, ${high} AS high, ${drug} AS drug FROM ${table}`;
   for (const { id, ...entry } of await rows<Entry & { id: string }>([
     events("diagnosis", "condition_occurrence", "condition_concept_id", "condition_start_date"),
     events("treatment", "drug_exposure", "drug_concept_id", "drug_exposure_start_date"),
     events("procedure", "procedure_occurrence", "procedure_concept_id", "procedure_date"),
-    events("measurement", "measurement", "measurement_concept_id", "measurement_date", `value_as_number AS value, ${code("value_as_concept_id")} AS result`),
-    events("observation", "observation", "observation_concept_id", "observation_date"),
+    events("measurement", "measurement", "measurement_concept_id", "measurement_date", { value: "value_as_number", result: code("value_as_concept_id"), low: "range_low", high: "range_high" }),
+    events("observation", "observation", "observation_concept_id", "observation_date", { drug: code("drug_concept_id") }),
   ].join(" UNION ALL ") + " ORDER BY ALL")) {
     people.get(id)!.entries.push({ ...entry, day: Number(entry.day) });
   }
   for (const { id, ...tube } of await rows<Tube & { id: string }>(`
     SELECT s.person_id::VARCHAR AS id, ${code("specimen_concept_id")} AS type, ${code("anatomic_site_concept_id")} AS "bodySite", specimen_date - DATE '1900-01-01' AS day,
-      donor_age AS "donorAge", volume_ml AS ml, freeze_thaw_cycles AS thaws, hours_to_processing AS hours, tube_type AS "tubeType", preservation, tissue_status AS "tissueStatus", is_available AS "inStock",
+      donor_age AS "donorAge", volume_ml AS ml, freeze_thaw_cycles AS thaws, hours_to_processing AS hours, tube_type AS "tubeType", preservation, tissue_status AS "tissueStatus", tumor_origin AS "tumorOrigin",
+      tumor_percent AS "tumorPercent", rna_integrity AS "rnaIntegrity", viability_percent AS "viabilityPercent", cells_millions AS "cellsMillions", is_available AS "inStock",
       ARRAY(SELECT analysis FROM specimen_analysis a WHERE a.specimen_id = s.specimen_id ORDER BY 1) AS analyses,
       ARRAY(SELECT permitted_use FROM specimen_permitted_use u WHERE u.specimen_id = s.specimen_id ORDER BY 1) AS uses
     FROM specimen s JOIN specimen_inventory USING (specimen_id) ORDER BY s.specimen_id`)) {
@@ -74,23 +82,31 @@ function matches(store: Store, entry: Entry, asked: RecordedEvent) {
   if (entry.type !== asked.type || !falls(store, entry.code, asked.codes)) return false;
   if (asked.value?.min !== undefined && (entry.value === null || entry.value < asked.value.min)) return false;
   if (asked.value?.max !== undefined && (entry.value === null || entry.value > asked.value.max)) return false;
-  return !asked.result || entry.result === { positive: "LOINC:LA6576-8", negative: "LOINC:LA6577-6" }[asked.result];
+  if (asked.onTreatment && !falls(store, entry.drug, asked.onTreatment)) return false;
+  switch (asked.result) {
+    case undefined: return true;
+    case "positive": return entry.result === "LOINC:LA6576-8";
+    case "negative": return entry.result === "LOINC:LA6577-6";
+    case "above-normal": return entry.value !== null && entry.high !== null && entry.value > entry.high;
+    case "below-normal": return entry.value !== null && entry.low !== null && entry.value < entry.low;
+  }
 }
 
 /** Whether a day is where the timing says it should be, seen from that event of the same person. */
-function placed(store: Store, person: Person, day: number, { when, event, occurrence, withinDays }: Timing): boolean {
-  const most = withinDays ?? Infinity;
+function placed(store: Store, person: Person, day: number, { when, event, occurrence, withinDays, atLeastDays }: Timing): boolean {
+  const least = atLeastDays ?? 1, most = withinDays ?? Infinity;
   const days = person.entries.filter((entry) => matches(store, entry, event)).map((entry) => entry.day).sort((a, b) => a - b);
   const from = occurrence === "any" ? days : occurrence === "last" ? days.slice(-1) : days.slice(0, 1);
   return from.some((other) => {
     if (when === "around") return Math.abs(day - other) <= most;
     const apart = when === "after" ? day - other : other - day;
-    return apart > 0 && apart <= most;
+    return apart >= least && apart <= most;
   });
 }
 const onRecord = (store: Store, person: Person, { timing, ...event }: TimedEvent) =>
   person.entries.some((entry) => matches(store, entry, event) && (!timing || placed(store, person, entry.day, timing)));
 
+const atLeast = (recorded: number | null, least: number) => recorded !== null && recorded >= least;
 const oneOf = (wanted: readonly string[], recorded: string | null) => recorded !== null && wanted.includes(recorded);
 const yearOf = (day: number) => new Date(Date.UTC(1900, 0, 1 + day)).getUTCFullYear();
 const inRange = (n: number, { from = -Infinity, under = Infinity }: { from?: number | undefined; under?: number | undefined }) => n >= from && n < under;
@@ -116,6 +132,11 @@ export const FIELDS: { [K in keyof Required<SpecimenGroup>]: Field<Value<K>> } =
   tubeTypes: { needs: "tube-type", tube: (t, any) => oneOf(any, t.tubeType) },
   preservations: { needs: "preservation", tube: (t, any) => oneOf(any, t.preservation) },
   tissueStatuses: { needs: "tissue-status", tube: (t, any) => oneOf(any, t.tissueStatus) },
+  tumorOrigins: { needs: "tumor-origin", tube: (t, any) => oneOf(any, t.tumorOrigin) },
+  minTumorPercent: { needs: "tumor-percent", tube: (t, least) => atLeast(t.tumorPercent, least) },
+  minRnaIntegrity: { needs: "rna-integrity", tube: (t, least) => atLeast(t.rnaIntegrity, least) },
+  minViabilityPercent: { needs: "cell-viability", tube: (t, least) => atLeast(t.viabilityPercent, least) },
+  minCellsMillions: { needs: "cell-count", tube: (t, least) => atLeast(t.cellsMillions, least) },
   tubes: { needs: null }, // see places
   analyses: { needs: "analyses", tube: (t, wanted) => wanted.every((a) => t.analyses.includes(a)) },
   minTotalVolumeMl: { needs: "volume", together: (tubes, least) => Math.round(tubes.reduce((sum, t) => sum + (t.ml ?? 0), 0) * 1e6) / 1e6 >= least },
@@ -129,6 +150,14 @@ export function namedEvents({ has = [], hasAnyOf = [], lacks = [], specimenGroup
   return [...events, ...[...events, ...specimenGroups].flatMap((x) => (x.timing ? [x.timing.event] : []))];
 }
 
+/** Every list of codes a question names, by the kind of event they are. The treatment an observation is about is one too. */
+export const namedCodes = (query: Query): Pick<RecordedEvent, "type" | "codes" | "value">[] =>
+  namedEvents(query).flatMap((e) => [e, ...(e.onTreatment ? [{ type: "treatment" as const, codes: e.onTreatment }] : [])]);
+
+/** What a hospital must record to check an event, besides the codes themselves. */
+export const neededFor = ({ type, result, onTreatment }: RecordedEvent): Capability[] =>
+  [type, ...(result === "above-normal" || result === "below-normal" ? ["reference-range" as const] : []), ...(onTreatment ? ["observation-treatment" as const] : [])];
+
 /** The types whose published terms leave out one of the uses. */
 const notOffered = (pack: SitePack, uses: Use[]) =>
   new Set(pack.terms.filter((t) => !uses.every((use) => t.permittedUses.includes(use))).flatMap((t) => t.specimenTypes.map(key)));
@@ -141,15 +170,17 @@ export function expectedStatus(store: Store, pack: SitePack, query: Query): "ind
     if (priced.length > 0 && priced.every((type) => refused.has(type))) return "declined";
   }
   const events = namedEvents(query);
-  const needs = [...events.map((e) => e.type), ...(query.sex ? ["sex" as const] : []), ...(query.sameDay ? ["specimen-date" as const] : []), ...query.specimenGroups.flatMap((g) => fieldsOf(g).flatMap((f) => f.needs ?? []))];
+  const needs = [...events.flatMap(neededFor), ...(query.sex ? ["sex" as const] : []), ...(query.sameDay ? ["specimen-date" as const] : []), ...query.specimenGroups.flatMap((g) => fieldsOf(g).flatMap((f) => f.needs ?? []))];
   if (needs.some((n) => !pack.capabilities.includes(n))) return "indeterminate";
-  for (const { type, codes, value } of events) {
+  for (const { type, codes, value } of namedCodes(query)) {
     for (const code of codes) {
       if (pack.recordsOnly[type] && !falls(store, key(code), pack.recordsOnly[type])) return "indeterminate";
       if (falls(store, key(code), pack.doesNotRecord[type] ?? [])) return "indeterminate";
       if (value && store.units.get(key(code)) !== value.unit) return "indeterminate";
     }
   }
+  // Outside the normal range is for numbers, so for a code that has none, such as a gene, it can't be told.
+  if (events.some((e) => (e.result === "above-normal" || e.result === "below-normal") && e.codes.some((c) => !store.units.has(key(c))))) return "indeterminate";
   return "counted";
 }
 

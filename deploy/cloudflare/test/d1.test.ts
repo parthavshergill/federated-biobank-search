@@ -26,8 +26,13 @@ testStore("d1", async (t) => d1Store(await database(t as TestContext)));
 
 test("d1 keeps a specimen request", async (t) => {
   const requests = d1Requests(await database(t));
-  const request = { reference: "R-22222222", createdAt: "2026-01-01T00:00:00.000Z", queryId: "q", query: { version: 5 as const, intendedUse: ["academic-research" as const], specimenGroups: [] }, sites: [{ siteId: "north", patients: 10 }], addOns: [], estimateUsd: null };
+  const line = { queryId: "q", query: { version: 5 as const, intendedUse: ["academic-research" as const], specimenGroups: [] }, sites: [{ siteId: "north", patients: 10 }] };
+  const request = { reference: "R-22222222", createdAt: "2026-01-01T00:00:00.000Z", lines: [line], addOns: [], estimateUsd: 850, unpriced: [] };
   await requests.save(request);
   assert.deepEqual(await requests.get(request.reference), request);
   assert.equal(await requests.get("R-33333333"), undefined);
+  // An edited request replaces the saved one.
+  const edited = { ...request, lines: [line, line], estimateUsd: 1700 };
+  await requests.save(edited);
+  assert.deepEqual(await requests.get(request.reference), edited);
 });

@@ -4,6 +4,7 @@
 .catalog header, .catalog .split, .catalog footer { padding-inline: max(20px, 3vw); }
 .catalog .split { flex: 1; display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 28px 40px; align-items: start; padding-top: 24px; padding-bottom: 40px; }
 .catalog > .empty { flex: 1; padding: 24px 3vw; } main .empty { padding: 14px 0; }
+.catalog main { display: block; margin: 0; }
 .catalog h1 { font-size: 28px; } .catalog h3 { font-size: 14px; }
 .catalog table { font-size: 14px; }
 .catalog .title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 24px; min-height: 38px; margin-bottom: 14px; }

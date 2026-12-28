@@ -107,6 +107,9 @@ test("the pipeline removes identity and withdrawn consent, and a running site fo
   await assert.rejects(buildStore(changed), /tubeTypes are as recordsValues says/);
   await writeFile(join(changed.packDir, "site.json"), JSON.stringify({ ...settings, recordsValues: { tubeTypes: [{ values: LISTED_VALUES.tubeTypes, always: true }] } }));
   await assert.rejects(buildStore(changed), /tubeTypes are as recordsValues says/, "some have none");
+  await writeFile(join(changed.packDir, "mapping.sql"), `${mapping};\nUPDATE specimen_inventory SET volume_ml = 1;`);
+  await writeFile(join(changed.packDir, "site.json"), JSON.stringify({ ...settings, measuresOnly: { minVolumeMl: one } }));
+  await assert.rejects(buildStore(changed), /minVolumeMl is as measuresOnly says/);
   assert.deepEqual((await ids()).flat(), idsAfter, "the old store stays");
 });
 
@@ -142,7 +145,7 @@ test("a hospital can use its own OMOP vocabulary files", async (t) => {
   db.closeSync();
   instance.closeSync();
   // Rows the mapping adds by itself, for what a diabetes code says was damaged and where a cancer spread, don't come from the files.
-  const added = `(${["127013003", "4855003", "230572002", "312912001", "371087003", "420422005", "94225005", "94381002", "94222008", "94391008"].map(id).join()})`;
+  const added = `(${["127013003", "4855003", "230572002", "312912001", "371087003", "420422005", "94225005", "94381002", "94222008", "94391008", "94392001"].map(id).join()})`;
   const [[stored]] = await rows(paths.storePath, `SELECT count(*)::INT FROM condition_occurrence WHERE condition_concept_id NOT IN ${added}`) as [[number]];
   assert.ok(stored > 0 && stored <= expected.reduce((n, [, count]) => n + Number(count), 0));
   assert.deepEqual(await rows(paths.storePath, `SELECT DISTINCT condition_concept_id FROM condition_occurrence WHERE condition_concept_id NOT IN (1, ${breast}) AND condition_concept_id NOT IN ${added}`), []);

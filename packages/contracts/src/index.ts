@@ -3,6 +3,7 @@ export * from "./answer.ts";
 export * from "./breakdown.ts";
 export * from "./clock.ts";
 export * from "./code.ts";
+export * from "./labels.ts";
 export * from "./manifest.ts";
 export * from "./query.ts";
 export * from "./service.ts";

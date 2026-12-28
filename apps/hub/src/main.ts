@@ -30,7 +30,7 @@ const app = createApp({
   signingKey: createPrivateKey({ key: Buffer.from(env("HUB_PRIVATE_KEY"), "base64"), format: "der", type: "pkcs8" }),
   sites: parseSites(env("SITES")),
   addOns: platformAddOns,
-  deadlineSeconds: Number(process.env.DEADLINE_SECONDS ?? 20),
+  deadlineSeconds: Number(process.env.DEADLINE_SECONDS ?? 30),
   pollSeconds: 25,
 });
 const port = Number(process.env.PORT ?? 8080);
