@@ -1,35 +1,26 @@
 import type { Query } from "@fbs/contracts";
-import { useEffect, useRef, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import type { Asked, Entry } from "./conversation.ts";
 import { baseOf, chosenIn, type Act } from "./lines.ts";
-import { Compare, PageContext, Pieces, triedIn, Written } from "./pieces.tsx";
-import { QueryEditor } from "./query.tsx";
+import { Icon } from "./icons.tsx";
+import { Panel, type Tab } from "./panel.tsx";
+import { Compare, Design, PageContext, Papers, Pieces, triedIn, Written } from "./pieces.tsx";
 import { Steps } from "./steps.tsx";
 import { within } from "../src/view.ts";
-import { capital } from "./words.ts";
+import { capital, countsPeople } from "./words.ts";
 
 /** The query as its fields and values. Every optional one can be taken out without the assistant. */
 function Fields({ asked, assumed, busy, onChange }: { asked: Asked; assumed: string[]; busy: boolean; onChange(query: Query, text: string): void }) {
-  const act = (text: string, label: string, onClick: () => void) => <button type="button" className="link" aria-label={label} disabled={busy} onClick={onClick}>{text}</button>;
   return (
     <table className="receipt"><tbody>
       {asked.search.fields.map(({ path, label, value, codes, without, swap }) => (
         <tr key={path}><th scope="row">{label}</th><td>{value}{codes && <span className="muted small"> {codes}</span>}</td><td>
-          {swap && act(swap.label, swap.label, () => onChange(swap.query, swap.label))}
-          {without && act("Remove", `Remove ${label}: ${value}`, () => onChange(without.query, `Without ${label.toLowerCase()}`))}
+          {swap && <button type="button" className="link" disabled={busy} onClick={() => onChange(swap.query, swap.label)}>{swap.label}</button>}
+          {without && <button type="button" className="remove" title="Remove" aria-label={`Remove ${label}: ${value}`} disabled={busy} onClick={() => onChange(without.query, `Without ${label.toLowerCase()}`)}><Icon name="close" /></button>}
         </td></tr>
       ))}
       {assumed.map((text, i) => <tr key={text}><th scope="row">{i === 0 && "Assumed"}</th><td colSpan={2} className="assumed">{capital(text)}</td></tr>)}
     </tbody></table>
-  );
-}
-
-function Raw({ asked, busy, onRun }: { asked: Asked; busy: boolean; onRun(query: Query): void }): ReactNode {
-  return (
-    <details>
-      <summary>Query</summary>
-      <QueryEditor key={asked.search.number} query={asked.search.query} busy={busy} onRun={onRun} sites={asked.sites?.result.sites ?? []} />
-    </details>
   );
 }
 
@@ -45,7 +36,6 @@ export function Result({ entry, entries, acts, first, noted, busy, full, onAsk, 
   const ready = direct || answer !== undefined || error !== undefined;
   const changes = asked.filter((a) => a.change), planned = asked.filter((a) => !a.change);
   const base = baseOf(entry), chosen = chosenIn(entry, acts);
-  const done = asked.length > 0 && asked.every((a) => a.sites?.result.complete) && chosen?.sites?.result.complete;
   const named = asked.length > 1 || chosen !== base;
   const Title = first ? "h1" : "h2";
   const page = {
@@ -57,39 +47,45 @@ export function Result({ entry, entries, acts, first, noted, busy, full, onAsk, 
   // A limit tried on the page shows its count there, so it needs no second table.
   const elsewhere = changes.filter((a) => !triedIn(entry, page.searches, a));
 
-  // The button that changed the query can be far below the table that shows what it did.
+  const [at, setAt] = useState(0);
+  // What a changed query found is in the first tab, which may be closed or out of sight.
   const table = useRef<HTMLDivElement>(null), had = useRef(elsewhere.length);
-  useEffect(() => { if (elsewhere.length > had.current) table.current?.scrollIntoView({ block: "nearest" }); had.current = elsewhere.length; }, [elsewhere.length]);
+  useEffect(() => { if (elsewhere.length > had.current) { setAt(0); table.current?.scrollIntoView({ block: "nearest" }); } had.current = elsewhere.length; }, [elsewhere.length]);
+
+  const pieces = entry.view?.pieces ?? [], choices = pieces.flatMap((p) => (p.type === "Design" ? p.props.choices : [])), papers = pieces.flatMap((p) => (p.type === "Papers" ? p.props.findings : []));
+  const unsettled = literature && "unsettled" in literature && literature.unsettled;
+  const found = elsewhere.length > 0 || (entry.view ? pieces.some((p) => !["Stack", "Columns", "Design", "Papers"].includes(p.type)) : planned.length > 0);
+  const tabs: Tab[] = [
+    ...(found ? [{ name: !chosen ? "Results" : countsPeople(chosen) ? "Patients" : "Specimens", content: <div className="stack">
+      {elsewhere.length > 0 && base && <div ref={table}><Compare numbers={[base, ...elsewhere.slice(-4)].map((a) => a.search.number)} /></div>}
+      <Pieces />
+      {!noted && counts(entry) && <p className="small muted">≈ Hospitals add a little random noise to each count, then round it to the nearest 10.</p>}
+    </div> }] : []),
+    ...(choices.length > 0 ? [{ name: "Design", content: <Design choices={choices} /> }] : []),
+    ...(chosen ? [{ name: "Criteria", content: <>
+      {named && <h3>{chosen.change ?? chosen.search.label}</h3>}
+      <Fields asked={chosen} assumed={[...new Set([...planned.filter((a) => a !== chosen && within(chosen.search.query, a.search.query)), chosen].flatMap((a) => a.search.assumed))]} busy={busy || full} onChange={onChange} />
+    </> }] : []),
+    ...(papers.length > 0 || unsettled ? [{ name: "Papers", content: <><Papers numbers={papers} />{unsettled && <p className="muted">{unsettled}</p>}</> }] : []),
+  ];
 
   /** A figure in the answer leads to the figure on the page. */
   const jump = (event: MouseEvent) => {
     const link = (event.target as HTMLElement).closest("a.cite");
     const [, n] = /^#s(\d+)-/.exec(link?.getAttribute("href") ?? "") ?? [];
+    if (n) setAt(0);
     if (n && asked.some((a) => a.search.number === Number(n))) onPick(Number(n));
   };
   return (
     <article>
       <div className="body" onClick={jump}>
         <Title>{entry.title}</Title>
-        {!direct && <Steps entry={entry} />}
+        <Steps entry={entry} busy={busy || full} onRun={(query) => onChange(query, "Your own query")} />
         {failed && <p className="failed" role="alert">{failed}</p>}
         {answer?.html && <Written className="answer" html={answer.html} />}
-        {ready && <PageContext value={page}>
-        <Pieces />
-        {elsewhere.length > 0 && base && <div ref={table}><Compare numbers={[base, ...elsewhere.slice(-4)].map((a) => a.search.number)} /></div>}
-        {chosen && <section>
-          {!noted && counts(entry) && <p className="small muted">≈ Hospitals add a little random noise to each count, then round it to the nearest 10. A change of 10 patients may be noise alone. We count only the specimens this search asks each patient for, so a hospital may hold more.</p>}
-          {named && <h3>{chosen.change ?? chosen.search.label}</h3>}
-          <Fields asked={chosen} assumed={[...new Set([...planned.filter((a) => a !== chosen && within(chosen.search.query, a.search.query)), chosen].flatMap((a) => a.search.assumed))]} busy={busy || full} onChange={onChange} />
-        </section>}
-        {literature && (literature.state === "failed" || ("unsettled" in literature && literature.unsettled)) && <div className="small muted">
-          {"unsettled" in literature && literature.unsettled && <p>{literature.unsettled}</p>}
-          {literature.state === "failed" && <p>PubMed didn't answer, so this answer cites no papers.</p>}
-        </div>}
-        {done && chosen && <Raw asked={chosen} busy={busy || full} onRun={(query) => onChange(query, "Your own query")} />}
-        </PageContext>}
+        {ready && tabs.length > 0 && <PageContext value={page}><Panel id={entry.key} tabs={tabs} at={at} onTab={setAt} /></PageContext>}
+        {ready && literature?.state === "failed" && <p className="small muted">PubMed didn't answer, so this answer cites no papers.</p>}
         {changing && !changing.error && <p className="run">Asking the hospitals</p>}
-        {answer && answer.next.length > 0 && <div className="next">{answer.next.map((text) => <button key={text} type="button" className="link" disabled={busy || full} onClick={() => onAsk(text)}>{text}</button>)}</div>}
       </div>
     </article>
   );

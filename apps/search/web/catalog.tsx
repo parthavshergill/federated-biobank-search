@@ -1,6 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Biobank, Catalog } from "../src/catalog.ts";
 import { Bar, width } from "./bars.tsx";
+import { Icon } from "./icons.tsx";
 import { addressOf, amount, arrival, choices, inStock, least, lots, requestLink, titleOf, useAddress, useCatalog, useName, type Choice, type Held } from "./stock.ts";
 import { Storefront } from "./storefront.tsx";
 import { number, usd } from "./words.ts";
@@ -35,15 +36,24 @@ const SORT: Record<SortKey, (r: Row) => string | number | undefined> = {
   approved: (r) => r.approved, passed: (r) => r.passed, accreditation: (r) => r.accreditations.length,
 };
 
+/** A filter behind one button, which names what is picked. */
 function Facet({ name, rows, on, required, onPick }: { name: string; rows: { key: string; label: string; count: number }[]; on: string; required?: boolean; onPick(key: string): void }) {
-  const shown = rows.filter((r) => r.count > 0 || r.key === on);
+  const [open, setOpen] = useState(false), box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const press = (event: PointerEvent) => { if (!box.current?.contains(event.target as Node)) setOpen(false); };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") { setOpen(false); box.current?.querySelector("button")?.focus(); } };
+    addEventListener("pointerdown", press); addEventListener("keydown", escape);
+    return () => { removeEventListener("pointerdown", press); removeEventListener("keydown", escape); };
+  }, [open]);
+  const shown = rows.filter((r) => r.count > 0 || r.key === on), picked = rows.find((r) => r.key === on && on);
   if (shown.length === 0) return null;
   return (
-    <div role="group" aria-label={name}>
-      <h3>{name}</h3>
-      {shown.map((r) => (
-        <button key={r.key} type="button" className="pick" aria-pressed={r.key === on} onClick={() => onPick(r.key === on && !required ? "" : r.key)}><span>{r.label}</span><span className="muted">{r.count}</span></button>
-      ))}
+    <div className="facet" ref={box}>
+      <button type="button" className={picked && !required ? "on" : undefined} aria-expanded={open} aria-label={picked ? `${name}: ${picked.label}` : name} onClick={() => setOpen(!open)}><span>{picked?.label ?? name}</span><Icon name="chevron" /></button>
+      {open && <div className="menu" role="group" aria-label={name}>{shown.map((r) => (
+        <button key={r.key} type="button" aria-pressed={r.key === on} onClick={() => { onPick(r.key === on && !required ? "" : r.key); setOpen(false); }}><span>{r.label}</span><span className="muted">{r.count}</span></button>
+      ))}</div>}
     </div>
   );
 }
@@ -80,19 +90,19 @@ function Listings({ catalog }: { catalog: Catalog }) {
   const choice: Choice = filters;
 
   return (
-    <div className="split">
-      <div className="facets">
-        <label className="field">Name<input type="search" value={filters.name} onChange={(e) => setFilters({ name: e.target.value })} /></label>
-        {facet("Use", "use", all.uses.map((key) => [key, useName(key)]), true)}
-        {facet("Specimen", "specimen", [...all.specimens].map(([key, s]) => [key, s.name]))}
-        {facet("Diagnosis", "record", [...all.records].map(([key, r]) => [key, r.name]))}
-        {facet(`Arrival${star}`, "within", WITHIN.map((days) => [String(days), `≤ ${days} days`]))}
-        {facet(`Accreditation${star}`, "accreditation", [...accreditations.map((a) => [a, a] as const), ["none", "None"]])}
-        {facet("Services", "service", services.map((s) => [s, s]))}
-      </div>
-      <main>
-        <div className="title"><h1>{titleOf(choice, all)}</h1><span>{rows.length} of {biobanks.length} biobanks</span></div>
-        <div className="scroll">
+    <main>
+      <div className="title"><h1>{titleOf(choice, all)}</h1><span className="muted">{rows.length} of {biobanks.length} biobanks</span></div>
+      <div className="panel">
+        <div className="facets">
+          <input type="search" aria-label="Name" placeholder="Name" value={filters.name} onChange={(e) => setFilters({ name: e.target.value })} />
+          {facet("Use", "use", all.uses.map((key) => [key, useName(key)]), true)}
+          {facet("Specimen", "specimen", [...all.specimens].map(([key, s]) => [key, s.name]))}
+          {facet("Diagnosis", "record", [...all.records].map(([key, r]) => [key, r.name]))}
+          {facet(`Arrival${star}`, "within", WITHIN.map((days) => [String(days), `≤ ${days} days`]))}
+          {facet(`Accreditation${star}`, "accreditation", [...accreditations.map((a) => [a, a] as const), ["none", "None"]])}
+          {facet("Services", "service", services.map((s) => [s, s]))}
+        </div>
+        <div className="sheet"><div className="scroll">
           <table className="listings">
             <thead><tr>
               {head("name", "Biobank", false)}{head("stock", "Stock")}{head("price", "Price", false)}{head("arrival", `Arrival${star}`, false)}
@@ -102,7 +112,7 @@ function Listings({ catalog }: { catalog: Catalog }) {
               const { siteId, name, addOns, service } = r.biobank, isOpen = open.has(siteId);
               return [
                 <tr key={siteId}>
-                  <th scope="row"><button type="button" className="name" aria-expanded={isOpen} onClick={() => flip(siteId)}><svg width="9" height="9" viewBox="0 0 9 9" aria-hidden="true"><path d="M2 0l5 4.5L2 9z" /></svg>{name}</button></th>
+                  <th scope="row"><button type="button" className="name" aria-expanded={isOpen} onClick={() => flip(siteId)}><Icon name="chevron" />{name}</button></th>
                   <td><span className="pair"><span className="num">{amount(r.held)}</span><Bar n={least(r.held)} of={most} /></span></td>
                   <td>{usd(r.price)}</td>
                   <td>{r.days && <span className="pair"><span className="nowrap">{r.days.from} to {r.days.to} days</span><span className="track"><i className="fill" style={{ left: width(r.days.from, longest), width: width(r.days.to - r.days.from, longest) }} /></span></span>}</td>
@@ -116,7 +126,7 @@ function Listings({ catalog }: { catalog: Catalog }) {
                       {service && <span>Minimum{star} {service.minimumOrder} specimens</span>}
                       {addOns.length > 0 && <span>Services: {addOns.map((a) => a.name).join(", ")}</span>}
                     </div>
-                    <table><thead><tr><th scope="col">Specimen</th><th scope="col">Stock</th><th scope="col">Patients</th><th scope="col">Price</th><th scope="col">Turnaround</th><th /></tr></thead><tbody>{r.lots.map((l) => (
+                    <div className="lots" tabIndex={0}><table><thead><tr><th scope="col">Specimen</th><th scope="col">Stock</th><th scope="col">Patients</th><th scope="col">Price</th><th scope="col">Turnaround</th><th /></tr></thead><tbody>{r.lots.map((l) => (
                       <tr key={l.code}>
                         <th scope="row">{names[l.code] ?? l.code}</th>
                         <td><span className="pair"><span className="num">{amount(l)}</span><Bar n={least(l)} of={least(r.lots[0]!)} /></span></td>
@@ -124,16 +134,17 @@ function Listings({ catalog }: { catalog: Catalog }) {
                         <td>{usd(l.priceUsd)} per {l.per}</td><td>{l.days} days</td>
                         <td className="num"><a className="button" href={requestLink({ ...choice, specimen: l.code }, all, anySpecimen, siteId)}>Request</a></td>
                       </tr>
-                    ))}</tbody></table>
+                    ))}</tbody></table></div>
                   </td></tr>
                 ),
               ];
             })}</tbody>
           </table>
-        </div>
+          </div>
         {rows.length === 0 && <p className="empty">{all.uses.length === 0 ? "No biobank has published its stock yet." : <>No biobank matches. <button type="button" className="link" onClick={() => setFilters({ specimen: "", record: "", within: "", accreditation: "", service: "", name: "" })}>Clear filters</button></>}</p>}
-      </main>
-    </div>
+        </div>
+      </div>
+    </main>
   );
 }
 

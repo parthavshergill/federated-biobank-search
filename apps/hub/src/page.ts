@@ -20,35 +20,37 @@ export const page = String.raw`<!doctype html>
   }
   * { box-sizing: border-box; min-width: 0; }
   [hidden] { display: none !important; }
-  body { margin: 0; background: #fff; color: var(--ink); font: 13px/20px var(--sans); }
+  body { margin: 0; background: #fff; color: var(--ink); font: 14px/20px var(--sans); }
   :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
   header nav { display: flex; gap: 24px; } header a { color: inherit; }
-  header { display: flex; justify-content: space-between; padding: 20px; border-bottom: 1px solid var(--ink); font-size: 15px; line-height: 21px; }
+  header { display: flex; justify-content: space-between; padding: 18px 5vw; font-size: 15px; line-height: 21px; } header a { text-decoration: none; } header a:hover { text-decoration: underline; } header a[aria-current], header > a { font-weight: 600; }
   h1, h2 { margin: 0; font: inherit; }
-  h2 { color: var(--muted); }
-  button { border-radius: 0; background: #fff; color: var(--ink); cursor: pointer; }
-  .action { height: 32px; padding: 0 14px; border: 1px solid var(--ink); font: 600 13px var(--sans); }
-  .action:disabled { border-color: var(--pending); color: var(--muted); cursor: default; }
+  button { background: #fff; color: var(--ink); font: inherit; cursor: pointer; }
+  .action { height: 38px; padding: 0 14px; border: 1px solid var(--rule); border-radius: 8px; font-weight: 600; }
+  .action:disabled { color: var(--muted); cursor: default; }
+  #run { flex: none; height: 40px; padding: 0 20px; border-color: var(--ink); background: var(--ink); color: #fff; } #run:disabled { border-color: var(--rule); background: var(--rule); color: var(--muted); }
   .mono, pre { font: 12px/18px var(--mono); }
   pre { margin: 0; }
   .scroll { overflow-x: auto; }
-  .bar { display: flex; justify-content: space-between; align-items: center; min-height: 32px; gap: 14px; }
-  main { display: flex; flex-wrap: wrap; }
-  section { padding: 16px 20px 20px; border-bottom: 1px solid var(--rule); }
-  #left { flex: 1 1 410px; border-right: 1px solid var(--rule); }
-  #right { flex: 999 1 720px; }
-  #left section:last-child, #right section:last-child { border-bottom: 0; }
-  #question { margin: 8px 0 0; font: 18px/1.4 var(--serif); }
-  #note { color: var(--red); }
-  #execution, #audit { flex: 1 1 100%; border-top: 1px solid var(--rule); border-bottom: 0; }
+  main { display: grid; gap: 12px; padding: 12px 5vw 40px; }
+  #ask { display: flex; align-items: center; gap: 20px; padding: 10px 10px 10px 18px; border: 1px solid var(--ink); border-radius: 14px; }
+  #question { flex: 1; margin: 0; font: 400 19px/1.4 var(--serif); }
+  #note { color: var(--red); } #note:empty { display: none; }
+  /* A tinted panel, with its content on white. */
+  .panel { padding: 8px; border-radius: 12px; background: var(--fill); }
+  .sheet { padding: 16px 20px; border-radius: 8px; background: #fff; }
+  .top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 8px; }
+  [role=tablist] { display: flex; gap: 4px; margin-right: auto; overflow-x: auto; scrollbar-width: none; }
+  [role=tab] { flex: none; min-height: 38px; padding: 0 14px; border: 1px solid transparent; border-radius: 8px; background: none; font-size: 15px; color: var(--muted); } [role=tab]:hover { color: var(--ink); }
+  [role=tab][aria-selected=true] { border-color: var(--rule); background: #fff; color: var(--ink); font-weight: 600; }
 
   .waiting { color: var(--muted); } .running { color: var(--blue); } .failed { color: var(--red); }
 
   table { width: 100%; min-width: 780px; border-collapse: separate; border-spacing: 0; text-align: left; font-variant-numeric: tabular-nums; }
-  th, td { padding: 5px 0; border-bottom: 1px solid var(--rule); font-weight: 400; }
-  thead th { font-weight: 600; border-top: 1px solid var(--ink); border-bottom-color: var(--ink); }
-  tbody th { font: 500 12px/20px var(--mono); }
-  tfoot th, tfoot td { font-weight: 600; border-bottom: 0; }
+  th, td { padding: 6px 16px 6px 0; font-weight: 400; } th:last-child, td:last-child { padding-right: 0; }
+  thead th { padding-top: 0; font-size: 13px; color: var(--muted); }
+  tbody th { font: 12px/20px var(--mono); color: var(--muted); }
+  tfoot th, tfoot td { font-weight: 600; }
   th:nth-child(n+6), td:nth-child(n+6) { text-align: right; }
 
   #sequence { display: grid; grid-template-columns: 52px minmax(336px, 1fr) 416px; min-width: 804px; }
@@ -59,7 +61,7 @@ export const page = String.raw`<!doctype html>
   #calls .mono { flex: 0 0 204px; line-height: 28px; }
   #lanes { position: relative; }
   #lanes > * { position: absolute; }
-  .lane { bottom: calc(100% - 36px); text-align: center; font: 500 12px/16px var(--mono); }
+  .lane { bottom: calc(100% - 34px); padding: 0 6px; text-align: center; font: 600 13px/16px var(--sans); }
   .life { top: 38px; bottom: 0; width: 1px; background: var(--pending); }
   .edge { top: 0; bottom: 0; border-left: 1px dashed var(--muted); }
   .busy { width: 7px; margin-left: -3px; background: currentColor; }
@@ -70,25 +72,26 @@ export const page = String.raw`<!doctype html>
   .arrow.left::after { left: 1px; clip-path: polygon(100% 0, 0 50%, 100% 100%); }
 
   #clock { display: flex; align-items: center; gap: 14px; }
-  #lanesByTime { display: grid; grid-template-columns: 120px minmax(0, 1fr); }
-  #lanesByTime .id { font: 500 12px/24px var(--mono); }
+  #lanesByTime { display: grid; grid-template-columns: min(200px, 36%) minmax(0, 1fr); }
+  #lanesByTime .id { padding-right: 12px; line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #scrub { display: block; width: calc(100% + 16px); height: 28px; margin: 0 -8px; accent-color: var(--ink); cursor: pointer; }
   #tracks { position: relative; }
-  .track { position: relative; height: 24px; border-bottom: 1px solid var(--rule); }
+  .track { position: relative; height: 24px; } .track::before { content: ""; position: absolute; inset: 6px 0 7px; border-radius: 3px; background: var(--fill); }
   .seg { position: absolute; top: 6px; height: 11px; min-width: 2px; padding: 0; border: 0; border-right: 1px solid #fff; background: var(--pending); }
   .seg[aria-pressed=true] { top: 1px; height: 21px; }
   .seg.running { background: var(--blue); } .seg.done { background: var(--ink); }
   #head { position: absolute; top: 20px; bottom: 0; width: 1px; background: var(--blue); pointer-events: none; }
 
-  #graphs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--graph)), 1fr)); gap: 24px 16px; margin-top: 24px; }
+  #graphs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--graph)), 1fr)); gap: 12px; margin-top: 20px; } #graphs > * { padding: 12px 14px; border: 1px solid var(--rule); border-radius: 8px; }
   .graph { position: relative; width: 432px; height: 284px; margin-top: 8px; }
   /* Three hospitals side by side on a laptop. */
-  @media (min-width: 1240px) and (max-width: 1383px) { :root { --graph: 389px; } .graph { zoom: .9; } }
+  @media (min-width: 1240px) and (max-width: 1599px) { :root { --graph: 350px; } .graph { zoom: .74; } }
+  @media (min-width: 1400px) and (max-width: 1599px) { :root { --graph: 390px; } .graph { zoom: .84; } }
   .graph svg { position: absolute; inset: 4px 0 0; overflow: visible; }
   .graph path { stroke: var(--pending); fill: none; } .graph path.tip { fill: var(--pending); stroke: none; }
   .graph .done path { stroke: var(--ink); } .graph .done path.tip { fill: var(--ink); stroke: none; }
   .graph .running path { stroke: var(--blue); } .graph .running path.tip { fill: var(--blue); stroke: none; }
-  .step { position: absolute; height: 24px; padding: 0; border: 1px solid var(--pending); color: var(--muted); font: 12px/18px var(--mono); }
+  .step { position: absolute; height: 24px; padding: 0; border: 1px solid var(--pending); border-radius: 5px; color: var(--muted); font: 12px/18px var(--mono); }
   .step.done { border-color: var(--ink); color: var(--ink); }
   .step[aria-pressed=true] { background: var(--fill); box-shadow: 0 0 0 1px var(--pending); }
   .step.done[aria-pressed=true] { box-shadow: 0 0 0 1px var(--ink); }
@@ -97,66 +100,59 @@ export const page = String.raw`<!doctype html>
   .table::before { content: ""; position: absolute; inset: 4px 0 0; border: 1px solid var(--ink); border-top: 0; border-radius: 0 0 50% 50% / 0 0 4px 4px; }
   .table::after { content: ""; position: absolute; inset: 0 0 auto; height: 8px; border: 1px solid var(--ink); border-radius: 50%; }
 
-  #detail { display: flex; flex-wrap: wrap; gap: 12px 40px; margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--rule); }
+  #detail { display: flex; flex-wrap: wrap; gap: 12px 40px; margin-top: 20px; }
   #detail > :first-child { flex: 0 0 240px; }
-  #detail > :last-child { flex: 1 1 480px; min-height: 240px; }
+  #detail > :last-child { flex: 1 1 480px; height: 260px; padding: 12px; border-radius: 6px; background: var(--fill); overflow: auto; }
   #durations div { display: flex; justify-content: space-between; }
 
-  #entries > * { padding: 5px 0; border-bottom: 1px solid var(--rule); font: 12px/18px var(--mono); }
-  #entries summary { display: flex; cursor: pointer; }
-  #entries .id { flex: 0 0 120px; font-weight: 500; }
-  #entries .line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #entries pre { padding: 8px 0 8px 120px; }
+  #entries { display: grid; gap: 8px; }
+  #entries > * { border: 1px solid var(--rule); border-radius: 8px; }
+  #entries .head { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; } #entries summary { cursor: pointer; list-style: none; } #entries summary::-webkit-details-marker { display: none; }
+  #entries .id { flex: 0 0 200px; }
+  #entries .line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 12px/18px var(--mono); color: var(--muted); }
+  #entries pre { margin: 0 14px 14px; padding: 12px; border-radius: 6px; background: var(--fill); }
   #entries [open] .line { visibility: hidden; }
+  #entries summary::before { content: ""; flex: none; width: 6px; height: 6px; margin: 0 3px; border: solid var(--ink); border-width: 0 1.5px 1.5px 0; rotate: -45deg; } #entries [open] summary::before { rotate: 45deg; }
+  @media (max-width: 639px) { .sheet { padding: 12px; } header nav { white-space: nowrap; } }
 </style>
 </head>
 <body>
-<header><strong style="font-weight: 600">The Sample Company</strong><h1>Dev console</h1><nav><a href="/">Search</a> <a href="/catalog">Catalog</a></nav></header>
+<header><a href="/">The Sample Company</a><nav><a href="/">Search</a> <a href="/catalog">Catalog</a> <a href="/console" aria-current="page">Console</a></nav></header>
 <main>
-  <div id="left">
-    <section>
-      <div class="bar"><h2>query</h2><button class="action" id="run">Run</button></div>
-      <p id="question">Which breast cancer patients have plasma from both before and after their first distant metastasis?</p>
-      <div id="note" role="status"></div>
-    </section>
-    <section>
-      <div class="bar"><h2>query IR</h2></div>
-      <div class="scroll"><pre id="ir"></pre></div>
-    </section>
+  <div>
+    <div id="ask"><h1 id="question">Which breast cancer patients have plasma from both before and after their first distant metastasis?</h1><button class="action" id="run">Run</button></div>
+    <div id="note" role="status" style="padding: 8px 18px 0"></div>
   </div>
-  <div id="right">
-    <section>
-      <div class="bar"><h2>sites</h2></div>
-      <div class="scroll"><table>
-        <thead><tr>
-          <th scope="col" style="width: 14%">site<th scope="col" style="width: 22%">name<th scope="col" style="width: 14%">connection
-          <th scope="col" style="width: 13%">last contact<th scope="col" style="width: 13%">query<th scope="col" style="width: 12%">patients
-          <th scope="col" style="width: 12%">specimens
-        </tr></thead>
-        <tbody id="sites"></tbody>
-        <tfoot id="total"></tfoot>
-      </table></div>
-    </section>
-    <section>
-      <div class="bar"><h2>sequence</h2></div>
-      <div class="scroll"><div id="sequence"><div id="times" class="mono"></div><div id="lanes"></div><div id="calls"></div></div></div>
-    </section>
-  </div>
-  <section id="execution">
-    <div class="bar"><h2>execution</h2><div id="clock"><span class="mono" id="now"></span><button class="action" id="replay" disabled>Replay</button></div></div>
-    <div id="lanesByTime"><div id="ids" style="padding-top: 28px"></div><div id="tracks">
-      <input type="range" id="scrub" aria-label="time" min="0" max="1000" value="1000" step="1" disabled>
-      <div id="segments"></div><div id="head" hidden></div>
-    </div></div>
-    <div id="graphs"></div>
-    <div id="detail">
-      <div><div class="mono" id="stepName" style="font-weight: 500"></div><div class="mono" id="durations"></div></div>
-      <div class="scroll"><h2 id="stepKind"></h2><pre id="stepText"></pre></div>
+  <section class="panel" aria-label="Sites"><div class="sheet scroll"><table>
+    <thead><tr>
+      <th scope="col" style="width: 14%">Site<th scope="col" style="width: 22%">Name<th scope="col" style="width: 14%">Connection
+      <th scope="col" style="width: 13%">Last contact<th scope="col" style="width: 13%">Query<th scope="col" style="width: 12%">Patients
+      <th scope="col" style="width: 12%">Specimens
+    </tr></thead>
+    <tbody id="sites"></tbody>
+    <tfoot id="total"></tfoot>
+  </table></div></section>
+  <section class="panel">
+    <div class="top">
+      <div role="tablist">
+        <button role="tab" id="tab-sequence" aria-controls="sequenceTab" aria-selected="true">Sequence</button><button role="tab" id="tab-execution" aria-controls="executionTab" aria-selected="false" tabindex="-1">Execution</button><button role="tab" id="tab-audit" aria-controls="auditTab" aria-selected="false" tabindex="-1">Audit</button><button role="tab" id="tab-query" aria-controls="queryTab" aria-selected="false" tabindex="-1">Query</button>
+      </div>
+      <div id="clock"><span class="mono" id="now"></span><button class="action" id="replay" disabled>Replay</button></div>
     </div>
-  </section>
-  <section id="audit">
-    <div class="bar"><h2>audit log</h2></div>
-    <div id="entries"></div>
+    <div class="sheet scroll" id="sequenceTab" role="tabpanel" aria-labelledby="tab-sequence"><div id="sequence"><div id="times" class="mono"></div><div id="lanes"></div><div id="calls"></div></div></div>
+    <div class="sheet" id="executionTab" role="tabpanel" aria-labelledby="tab-execution" hidden>
+      <div id="lanesByTime"><div id="ids" style="padding-top: 28px"></div><div id="tracks">
+        <input type="range" id="scrub" aria-label="Time" min="0" max="1000" value="1000" step="1" disabled>
+        <div id="segments"></div><div id="head" hidden></div>
+      </div></div>
+      <div id="graphs"></div>
+      <div id="detail">
+        <div><div class="mono" id="stepName" style="font-weight: 500"></div><div id="durations"></div></div>
+        <div><div class="mono" id="stepKind" style="color: var(--muted)"></div><pre id="stepText"></pre></div>
+      </div>
+    </div>
+    <div class="sheet" id="auditTab" role="tabpanel" aria-labelledby="tab-audit" hidden><div id="entries"></div></div>
+    <div class="sheet scroll" id="queryTab" role="tabpanel" aria-labelledby="tab-query" hidden><pre id="ir"></pre></div>
   </section>
 </main>
 <script type="module">
@@ -168,6 +164,23 @@ export const page = String.raw`<!doctype html>
     return node;
   };
   const number = (n) => n.toLocaleString("en-US");
+
+  // ---- The tabs ----
+  const tabs = [...document.querySelectorAll("[role=tab]")];
+  const show = (tab) => {
+    for (const t of tabs) {
+      t.ariaSelected = String(t === tab);
+      t.tabIndex = t === tab ? 0 : -1;
+      $(t.getAttribute("aria-controls")).hidden = t !== tab;
+    }
+  };
+  for (const [i, tab] of tabs.entries()) {
+    tab.onclick = () => show(tab);
+    tab.onkeydown = ({ key }) => {
+      const step = key === "ArrowRight" ? 1 : key === "ArrowLeft" ? -1 : 0, to = tabs.at((i + step) % tabs.length);
+      if (step) { show(to); to.focus(); }
+    };
+  }
 
   // ---- The question ----
   const plasma = { system: "SNOMED", code: "119361006" };
@@ -225,6 +238,7 @@ export const page = String.raw`<!doctype html>
     if (!res.ok) throw new Error("The hub answered " + res.status + ".");
     return res.json();
   };
+  const nameOf = (siteId) => sites.find((s) => s.siteId === siteId)?.manifest.name ?? siteId;
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const loadSites = async () => { sites = await call("/api/sites"); draw(); };
 
@@ -320,7 +334,7 @@ export const page = String.raw`<!doctype html>
     }));
     const counted = rows.map((r) => r.result).filter((r) => r?.status === "answered");
     const sum = (key) => about(counted.reduce((n, r) => n + r[key], 0));
-    const total = ["total", "", "", "", run ? counted.length + " of " + run.work.size : "", counted.length ? "up to " + sum("patients") : "", counted.length ? sum("specimens") : ""];
+    const total = ["Total", "", "", "", run ? counted.length + " of " + run.work.size : "", counted.length ? "up to " + sum("patients") : "", counted.length ? sum("specimens") : ""];
     fill($("total"), total, () => [make("tr", {}, ...total.map((text, i) => make(i ? "td" : "th", {}, text)))]);
   }
 
@@ -334,9 +348,9 @@ export const page = String.raw`<!doctype html>
     const colour = (i) => i === rows.length - 1 && !ended ? "running" : "";
     fill($("times"), rows.map((e) => e.t), () => rows.map((e) => make("div", { className: "row" }, (e.t < 0 ? "\u2212" : "") + (Math.abs(e.t) / 1000).toFixed(3))));
     fill($("calls"), [rows, ended], () => rows.map((e, i) => make("div", { className: "row " + colour(i) }, make("div", { className: "mono" }, e.call), make("div", {}, e.body))));
-    fill($("lanes"), [names, rows, ended], () => {
+    fill($("lanes"), [names.map(nameOf), rows, ended], () => {
       const nodes = names.flatMap((name) => [
-        make("div", { className: "lane", style: "left:" + (mid(name) - share / 2) + "%;width:" + share + "%" }, name),
+        make("div", { className: "lane", style: "left:" + (mid(name) - share / 2) + "%;width:" + share + "%" }, nameOf(name)),
         make("div", { className: "life", style: "left:" + mid(name) + "%" }),
       ]);
       nodes.push(make("div", { className: "edge", style: "left:" + 2 * share + "%" }));
@@ -376,14 +390,14 @@ export const page = String.raw`<!doctype html>
     const tables = TABLES.map(([name, x, y, w]) => make("div", { className: "table", style: box(x, y, w) }, name));
     const status = make("span");
     const node = make("div", { className: "scroll" },
-      make("div", { className: "mono" }, make("span", { style: "font-weight:500;margin-right:16px" }, siteId), status),
+      make("div", {}, make("span", { style: "font-weight:600;margin-right:12px" }, nameOf(siteId)), status),
       make("div", { className: "graph" }, picture, ...tables, ...steps.values()));
     return { node, steps, lines, status, picture };
   }
 
   function drawExecution(rows) {
     const ids = sites.map((s) => s.siteId);
-    fill($("ids"), ids, () => ids.map((id) => make("div", { className: "id" }, id)));
+    fill($("ids"), ids, () => ids.map((id) => make("div", { className: "id", title: nameOf(id) }, nameOf(id))));
     fill($("graphs"), ids, () => ids.map((id) => {
       if (!graphs.has(id)) graphs.set(id, drawGraph(id));
       return graphs.get(id).node;
@@ -391,7 +405,7 @@ export const page = String.raw`<!doctype html>
     const workOf = (id) => run?.work.get(id)?.steps ?? [];
     const { from, to } = run?.axis ?? { from: 0, to: 1 }, percent = (ms) => (ms / (to - from)) * 100;
     fill($("segments"), [ids, from, to, ids.map(workOf)], () => ids.map((id) => make("div", { className: "track" }, ...workOf(id).map((s) => {
-      const label = id + " " + s.name + " " + s.ms + " ms";
+      const label = nameOf(id) + " " + s.name + " " + s.ms + " ms";
       const node = make("button", { title: label, ariaLabel: label, onclick: pick(s.name), style: "left:" + percent(s.from - from) + "%;width:" + percent(s.ms) + "%" });
       node.step = s;
       return node;
@@ -422,7 +436,7 @@ export const page = String.raw`<!doctype html>
     $("stepName").textContent = selected;
     $("stepKind").textContent = step?.kind ?? "";
     $("stepText").textContent = step?.text ?? "";
-    fill($("durations"), [selected, found], () => found.map(([id, s]) => make("div", {}, make("span", {}, id), make("span", {}, s ? s.ms.toFixed(1) + " ms" : ""))));
+    fill($("durations"), [selected, found], () => found.map(([id, s]) => make("div", {}, make("span", {}, nameOf(id)), make("span", { className: "mono" }, s ? s.ms.toFixed(1) + " ms" : ""))));
 
     const idle = !run || run.live || !played(run), shown = Math.min(Math.max(at, from), to);
     $("scrub").disabled = $("replay").disabled = idle;
@@ -439,9 +453,9 @@ export const page = String.raw`<!doctype html>
       return [siteId, phase(steps.find((s) => s.name === "audit")) === "done" ? entry : undefined];
     });
     fill($("entries"), written, () => written.map(([siteId, entry]) => {
-      const id = make("span", { className: "id" }, siteId);
-      if (!entry) return make("div", {}, id);
-      return make("details", {}, make("summary", {}, id, make("span", { className: "line" }, entry.at + "  " + JSON.stringify(entry.reply))),
+      const id = make("span", { className: "id" }, nameOf(siteId));
+      if (!entry) return make("div", { className: "head" }, id);
+      return make("details", {}, make("summary", { className: "head" }, id, make("span", { className: "line" }, entry.at + "  " + JSON.stringify(entry.reply))),
         make("div", { className: "scroll" }, make("pre", {}, pretty(entry))));
     }));
   }

@@ -150,39 +150,59 @@ export function Hospitals({ search, titled }: { search: number; titled?: boolean
 }
 
 const SHADES = ["var(--ink)", "#77777f", "#b9b9c0"];
-/** Which hospital a part of a bar stands for. */
-const Key = ({ sites, shown }: { sites: Site[]; shown(site: Site): number | undefined | boolean }) => <p className="key small">{sites.map((s, i) => !shown(s) ? null : <span key={s.siteId}><i style={{ background: SHADES[i % SHADES.length] }} />{s.name}</span>)}</p>;
+const Swatch = ({ at }: { at: number }) => <i className="swatch" style={{ background: SHADES[at % SHADES.length] }} />;
 
-/** One bar for each search, split by hospital, so each bar is what remains after one more limit. */
+/** A column for each search, from the loosest to the strictest, so each one is what remains after one more limit. */
 export function Funnel({ numbers }: { numbers: number[] }) {
   const { entry, searches, chosen, onChoose } = usePage();
   const asked = numbers.flatMap((n) => searches.get(n) ?? []), sites = asked.find((a) => a.sites)?.sites?.result.sites ?? [];
   if (asked.length === 0) return <Waiting />;
-  const sets = asked.every(wantsSets), people = needsPeople(asked.map((a) => a.search.perPatient)) || asked.some(countsPeople);
+  const people = needsPeople(asked.map((a) => a.search.perPatient)) || asked.some(countsPeople);
   const sum = (a: Asked) => total(a, (s) => available(a, s, people)), most = Math.max(1, ...asked.map((a) => sum(a).sum));
+  const priced = asked.find((a) => a.search.number === chosen) ?? asked[0]!;
+  // The picked search's price or, where it found too few there, that of a looser one.
+  const offerOf = (siteId: string) => [priced, ...asked].map((a) => a.sites?.rows.find((r) => r.siteId === siteId)?.offer).find(Boolean);
   return (
-    <div>
-      <ol className="funnel">{asked.map((a) => {
-        const t = sum(a), silent = (a.sites?.result.sites ?? []).filter((s) => s.status !== "answered");
+    <div className="scroll"><table className="funnel" style={{ "--searches": asked.length } as CSSProperties}>
+      <thead><tr>
+        <td />
+        {asked.map((a) => {
+          const t = sum(a);
+          return (
+            <th key={a.search.number} id={`s${a.search.number}-total`} scope="col">
+              <button type="button" aria-pressed={a.search.number === chosen} onClick={() => onChoose(a.search.number)}>
+                <span>{nameOf(a, entry)}</span>
+                <b>{!a.sites?.result.complete ? <span className="run">Searching</span> : t.sites === 0 ? "No count" : amount(t, people)}</b>
+                <span className="bar">{sites.map((site, i) => {
+                  const found = a.sites?.result.sites.find((s) => s.siteId === site.siteId), n = found && available(a, found, people);
+                  return n ? <i key={site.siteId} style={{ width: `${n / most * 100}%`, background: SHADES[i % SHADES.length] }} /> : null;
+                })}</span>
+              </button>
+            </th>
+          );
+        })}
+        <th scope="col" className="num">{wantsSets(priced) ? "Per set" : "Per patient"}</th><th scope="col" className="num">Turnaround</th>
+      </tr></thead>
+      <tbody>{sites.map((site, i) => {
+        const offer = offerOf(site.siteId);
+        const why = asked.map((a) => a.sites?.result.sites.find((s) => s.siteId === site.siteId)?.status === "answered" ? undefined : a.sites?.rows.find((r) => r.siteId === site.siteId)?.reason);
+        // A reason that holds for every search is said once.
+        if (asked.every((a) => a.sites?.result.complete) && why[0] && new Set(why).size === 1) return <tr key={site.siteId}><th scope="row"><Swatch at={i} />{site.name}</th><td colSpan={asked.length} className="num"><Said asked={asked[0]!} site={asked[0]!.sites!.result.sites.find((s) => s.siteId === site.siteId)!} people={people} /></td><td /><td /></tr>;
         return (
-          <li key={a.search.number} id={`s${a.search.number}-total`} className={a.search.number === chosen ? "chosen" : undefined}>
-            <button type="button" aria-pressed={a.search.number === chosen} onClick={() => onChoose(a.search.number)}>
-              <span>{nameOf(a, entry)}</span>
-              <b>{!a.sites?.result.complete ? <span className="run">Searching</span> : t.sites === 0 ? "No count" : `${amount(t, people)} ${sets ? "sets" : people ? "patients" : "specimens"}`}</b>
-              <span className="bar">{sites.map((site, i) => {
-                const found = a.sites?.result.sites.find((s) => s.siteId === site.siteId), n = found && available(a, found, people);
-                return n ? <i key={site.siteId} title={`${site.name} ${about(n)}`} style={{ width: `${n / most * 100}%`, background: SHADES[i % SHADES.length] }} /> : null;
-              })}</span>
-            </button>
-            {silent.length > 0 && a.sites?.result.complete && <p className="small muted">{silent.map((s) => `${s.name} ${limitOf(a, s, people) ? `up to ${about(limitOf(a, s, people)!)}, ` : ""}${a.sites!.rows.find((r) => r.siteId === s.siteId)?.reason?.replace(/^./, (c) => c.toLowerCase())}`).join(". ")}</p>}
-          </li>
+          <tr key={site.siteId}>
+            <th scope="row"><Swatch at={i} />{site.name}</th>
+            {asked.map((a) => {
+              const found = a.sites?.result.sites.find((s) => s.siteId === site.siteId);
+              return <td key={a.search.number} id={`s${a.search.number}-${site.siteId}`} className="num">{found ? <Said asked={a} site={found} people={people} /> : <span className="run">Searching</span>}</td>;
+            })}
+            <td className="num">{offer && usd(offer.perPatientUsd)}{offer && offer.unpriced.length > 0 && <div className="muted small">without {offer.unpriced.join(", ").toLowerCase()}</div>}</td>
+            <td className="num">{offer && `${offer.turnaroundDays} days`}</td>
+          </tr>
         );
-      })}</ol>
-      <Key sites={sites} shown={(s) => asked.some((a) => a.sites?.result.sites.some((x) => x.siteId === s.siteId && available(a, x)))} />
-    </div>
+      })}</tbody>
+    </table></div>
   );
 }
-
 
 function Breakdown({ search }: { search: number }) {
   const { searches } = usePage(), sites = searches.get(search)?.sites;
@@ -230,11 +250,10 @@ const PaperLink = ({ finding }: { finding: Finding }) => <a href={finding.url} t
 /** Several findings can come from one paper. */
 const unique = (findings: Finding[]) => findings.filter((f, i) => findings.findIndex((g) => g.url === f.url) === i);
 
-function Design({ choices }: { choices: Choice[] }) {
+export function Design({ choices }: { choices: Choice[] }) {
   const { findings } = usePage();
   return (
     <table className="design">
-      <thead><tr><th scope="col" colSpan={2}>Design</th><th scope="col">Rationale</th></tr></thead>
       <tbody>{choices.map(({ topic, choice, why, papers, checkedBy }, i, all) => (
         <tr key={choice}>
           <th scope="row">{all[i - 1]?.topic !== topic && topic}</th>
@@ -246,14 +265,15 @@ function Design({ choices }: { choices: Choice[] }) {
   );
 }
 
-function Papers({ numbers }: { numbers: number[] }) {
-  const { findings } = usePage();
-  return (
-    <details><summary>Evidence</summary><table className="papers">
-      <thead><tr><th scope="col">Finding</th><th scope="col">Quote</th></tr></thead>
-      <tbody>{numbers.flatMap((n) => findings.get(n) ?? []).map((f) => <tr key={f.number}><td>{f.claim} <PaperLink finding={f} /><span className="muted small">, {f.paper.journal}</span></td><td className="quote">“{f.quote}”</td></tr>)}</tbody>
-    </table></details>
-  );
+/** Each paper once, with the sentences that the answer rests on. */
+export function Papers({ numbers }: { numbers: number[] }) {
+  const { findings } = usePage(), found = numbers.flatMap((n) => findings.get(n) ?? []);
+  return <ul className="papers">{unique(found).map(({ paper, url }) => (
+    <li key={paper.pmid}>
+      <a href={url} target="_blank" rel="noopener">{paper.title}</a> <span className="muted">{paper.journal} {paper.year}</span>
+      {found.filter((f) => f.paper.pmid === paper.pmid).map((f) => <blockquote key={f.number}>“{f.quote}”</blockquote>)}
+    </li>
+  ))}</ul>;
 }
 
 type Piece = View["pieces"][number];
@@ -281,8 +301,8 @@ function Draw({ piece, pieces }: { piece: Piece; pieces: Piece[] }): ReactNode {
     case "Funnel": return <Funnel numbers={piece.props.searches} />;
     case "Breakdown": return <Breakdown {...piece.props} />;
     case "TryLimit": return <TryLimit {...piece.props} />;
-    case "Design": return <Design {...piece.props} />;
-    case "Papers": return <Papers numbers={piece.props.findings} />;
+    // These have tabs of their own.
+    case "Design": case "Papers": return null;
     case "Button": return <Press {...piece.props} />;
   }
 }

@@ -2,6 +2,7 @@ import type { Service } from "@fbs/contracts";
 import { useState } from "react";
 import type { Biobank, Catalog } from "../src/catalog.ts";
 import { Bar, width } from "./bars.tsx";
+import { Panel, type Tab } from "./panel.tsx";
 import { addressOf, amount, arrival, choices, inStock, least, lots, recordKey, requestLink, useAddress, useKey, useName, type Held } from "./stock.ts";
 import { capital, number, usd } from "./words.ts";
 
@@ -70,7 +71,7 @@ export function Storefront({ catalog, biobank }: { catalog: Catalog; biobank: Bi
   const pick = (key: keyof typeof choice) => (value: string) => choose({ [key]: choice[key] === value && key !== "use" ? "" : value });
   const found = (rows: { key: string; name: string; held: Held | undefined }[]) => rows.flatMap((r) => (r.held ? [{ ...r, held: r.held }] : []));
   const largest = (rows: ReturnType<typeof found>) => rows.sort((a, b) => least(b.held) - least(a.held));
-  const star = service?.sample ? "*" : "";
+  const star = service?.sample ? "*" : "", [at, setAt] = useState(0);
 
   const specimens = largest(found([...own.specimens].map(([key, s]) => ({ key, name: s.name, held: held({ specimen: key }) }))));
   const records = largest(found([...own.records].map(([key, r]) => ({ key, name: r.name, held: held({ record: key }) }))));
@@ -103,6 +104,23 @@ export function Storefront({ catalog, biobank }: { catalog: Catalog; biobank: Bi
     [`Ethics${star}`, service.ethicsApproval],
   ] : [];
 
+  const tabs: Tab[] = [
+    ...(stock ? [{ name: "Stock", content: <div className="panels">
+      <section><Head name="Specimen" note="specimens" /><Picks rows={specimens} on={choice.specimen} onPick={pick("specimen")} /></section>
+      <section><Head name="Diagnosis" note="specimens" /><Picks rows={records} on={choice.record} onPick={pick("record")} />{unrecorded.length > 0 && <p className="muted">Not recorded: {unrecorded.join(", ")}</p>}</section>
+      <div className="stackedpanels">
+        <section><Head name="Use" note="specimens" /><Picks rows={uses} on={choice.use} onPick={pick("use")} /></section>
+        {years && <section><Head name="Collected" note="patients, any specimen" /><Histogram label="Patients by collection year" groups={years.groups.toReversed()} values={years.values.toReversed()} /></section>}
+        {ages && <section><Head name="Age" note="patients, any specimen" /><Histogram label="Patients by donor age" groups={ages.groups.slice(0, -1)} values={ages.values.slice(0, -1)} /></section>}
+      </div>
+    </div> }] : []),
+    ...(cold ? [{ name: `Cold chain${star}`, content: <ColdChain chain={cold} names={names} /> }] : []),
+    { name: "Services", content: <div className="labs">{labs.map((a) => (
+      <div key={`${platform.includes(a)} ${a.id}`} className="lab"><span>{a.name}</span><span className="num">{usd(a.priceUsd)} per {a.per}</span><Bar n={a.turnaroundDays} of={slowest} /><span className="num muted">{days(a.turnaroundDays)}</span></div>
+    ))}</div> },
+    ...(facts.length > 0 ? [{ name: "Terms", content: <dl>{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl> }] : []),
+  ];
+
   return (
     <div className="split">
       <nav aria-label="Biobanks" className="others">
@@ -122,32 +140,15 @@ export function Storefront({ catalog, biobank }: { catalog: Catalog; biobank: Bi
           <h1>{biobank.name}</h1>
           {lot && <a className="button dark" href={requestLink(choice, all, anySpecimen, biobank.siteId)}>Request</a>}
         </div>
-        <div className="panels">
+        {(due || requests) && <div className="panels cards">
           {due && <section className="two"><Head name={`Arrival${star}`} note={`${names[lot.code] ?? lot.code}, ${due.usual} days, usually ${due.from} to ${due.to}`} />
             <div className="timeline">{steps.map(([name, n], i) => <div key={name} style={{ flexGrow: n }}><b className={`s${i}`}>{n}</b><span>{name}</span></div>)}</div>
           </section>}
           {requests && <section><Head name={`Requests${star}`} note="12 months" />
             {requests.map(([name, n, tone]) => <div key={name} className={`count ${tone}`}><span>{name}</span><Bar n={n} of={Math.max(...requests.map((r) => r[1]))} /><span className="num">{n}</span></div>)}
           </section>}
-
-          {stock && <>
-            <section><Head name="Specimen" note="specimens" /><Picks rows={specimens} on={choice.specimen} onPick={pick("specimen")} /></section>
-            <section><Head name="Diagnosis" note="specimens" /><Picks rows={records} on={choice.record} onPick={pick("record")} />{unrecorded.length > 0 && <p className="muted">Not recorded: {unrecorded.join(", ")}</p>}</section>
-            <div className="stackedpanels">
-              <section><Head name="Use" note="specimens" /><Picks rows={uses} on={choice.use} onPick={pick("use")} /></section>
-              {years && <section><Head name="Collected" note="patients, any specimen" /><Histogram label="Patients by collection year" groups={years.groups.toReversed()} values={years.values.toReversed()} /></section>}
-              {ages && <section><Head name="Age" note="patients, any specimen" /><Histogram label="Patients by donor age" groups={ages.groups.slice(0, -1)} values={ages.values.slice(0, -1)} /></section>}
-            </div>
-          </>}
-
-          {cold && <section className="two"><Head name={`Cold chain${star}`} /><ColdChain chain={cold} names={names} /></section>}
-          <section><Head name="Services" />
-            {labs.map((a) => (
-              <div key={`${platform.includes(a)} ${a.id}`} className="lab"><span>{a.name}</span><span className="num">{usd(a.priceUsd)} per {a.per}</span><Bar n={a.turnaroundDays} of={slowest} /><span className="num muted">{days(a.turnaroundDays)}</span></div>
-            ))}
-          </section>
-          {facts.length > 0 && <dl>{facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>}
-        </div>
+        </div>}
+        <Panel id="storefront" tabs={tabs} at={at} onTab={setAt} />
       </main>
     </div>
   );
