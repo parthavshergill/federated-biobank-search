@@ -11,13 +11,11 @@ export interface Catalogue {
 
 /** What one hospital asks for what a query needs from each patient. */
 export interface SiteOffer {
-  /** Per specimen group, in the query's order. */
-  prices: { priceUsd: number; per: Terms["per"] }[];
-  /** null if the price is per specimen and nobody can say how many that takes. */
-  perPatientUsd: number | null;
+  /** Of everything that has a price. */
+  perPatientUsd: number;
+  /** The specimens left out of it: they have no published price, or nobody can say how many it takes. */
+  unpriced: string[];
   turnaroundDays: number;
-  /** What every one of the specimens may be used for. */
-  permittedUses: Terms["permittedUses"];
 }
 
 export const catalogue = (addOns: OfferedAddOn[], sites: { siteId: string; manifest: SiteManifest }[]): Catalogue => ({
@@ -27,22 +25,23 @@ export const catalogue = (addOns: OfferedAddOn[], sites: { siteId: string; manif
   names: Object.fromEntries(sites.map(({ siteId, manifest }) => [siteId, manifest.name])),
 });
 
-/** Nothing if the hospital publishes no price for one of the groups, or if a group could be specimens with different terms. */
+/** Nothing if the hospital publishes no price for any of the specimen groups. A group that could be specimens with different terms has none. */
 export function offer(query: Query, terms: Terms[] = []): SiteOffer | undefined {
-  const found = query.specimenGroups.map(({ types }) => {
-    const each = types.map((type) => terms.find((t) => t.specimenTypes.some((s) => s.code === type.code)));
-    return each.every((t) => t === each[0]) ? each[0] : undefined;
+  const found = query.specimenGroups.map((group) => {
+    const each = group.types.map((type) => terms.find((t) => t.specimenTypes.some((s) => s.code === type.code)));
+    return { group, terms: each.every((t) => t === each[0]) ? each[0] : undefined, tubes: tubesPerPatient([group]) };
   });
-  if (!found.every((t) => t !== undefined)) return undefined;
-  return {
-    prices: found.map(({ priceUsd, per }) => ({ priceUsd, per })),
+  const known = found.flatMap(({ terms: t, tubes }, i) => {
+    if (!t) return [];
     // A price per patient covers every specimen under those terms.
-    perPatientUsd: found.reduce<number | null>((sum, t, i) => {
-      const times = t.per === "specimen" ? tubesPerPatient([query.specimenGroups[i]!]) : found.indexOf(t) === i ? 1 : 0;
-      return sum === null || times === null ? null : sum + t.priceUsd * times;
-    }, 0),
-    turnaroundDays: Math.max(...found.map((t) => t.turnaroundDays)),
-    permittedUses: found[0]!.permittedUses.filter((use) => found.every((t) => t.permittedUses.includes(use))),
+    const times = t.per === "specimen" ? tubes : found.findIndex((f) => f.terms === t) === i ? 1 : 0;
+    return times === null ? [] : [{ i, usd: t.priceUsd * times, days: t.turnaroundDays }];
+  });
+  if (known.length === 0) return undefined;
+  return {
+    perPatientUsd: known.reduce((sum, k) => sum + k.usd, 0),
+    unpriced: [...new Set(found.filter((_, i) => !known.some((k) => k.i === i)).map(({ group }) => group.types.map((t) => specimenName(t.code)).join(" or ")))],
+    turnaroundDays: Math.max(...known.map((k) => k.days)),
   };
 }
 

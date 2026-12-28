@@ -4,7 +4,7 @@ import type { RequestStore, SpecimenRequest } from "@fbs/search/requests";
 export function d1Requests(db: D1Database): RequestStore {
   return {
     async save(request) {
-      await db.prepare("INSERT INTO specimen_requests (reference, created_at, body) VALUES (?, ?, ?)")
+      await db.prepare("INSERT INTO specimen_requests (reference, created_at, body) VALUES (?, ?, ?) ON CONFLICT (reference) DO UPDATE SET body = excluded.body")
         .bind(request.reference, request.createdAt, JSON.stringify(request)).run();
     },
     async get(reference) {

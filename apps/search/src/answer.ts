@@ -2,7 +2,8 @@ import { STATUS_LABELS, WHY_LABELS, type OfferedAddOn, type Query, type QueryRes
 import { Marked } from "marked";
 import type { Finding } from "./evidence.ts";
 import { paperUrl } from "./literature.ts";
-import type { Catalogue } from "./offer.ts";
+import { offer, type Catalogue } from "./offer.ts";
+import { costText, type Bill } from "./order.ts";
 import { codeName, labelAt, wording } from "./vocabulary.ts";
 
 /** One question put to the hospitals. Its place in the conversation, from 1, is its number. */
@@ -25,6 +26,16 @@ const every = () => new RegExp(REFERENCE, "g");
 /** A published price and time: [[addon.academic.wgs-30x]], [[addon.platform.wgs-30x]], or a specimen's terms as [[terms.academic.119361006]]. */
 const PRICE = /\[\[(addon|terms)\.([\w-]+)\.([\w-]+)\]\]/;
 const everyPrice = () => new RegExp(PRICE, "g");
+
+/** What the request on the page costs, or one of its lines: [[request.cost]] and [[request.2.cost]]. */
+const COST = /\[\[request(?:\.(\d))?\.cost\]\]/;
+const everyCost = () => new RegExp(COST, "g");
+function cost(bill: Bill | undefined, line: string | undefined): string | undefined {
+  if (!bill?.lines.length) return undefined;
+  if (!line) return costText(bill);
+  const charges = bill.lines[Number(line) - 1];
+  return charges && costText({ usd: charges.reduce((sum, c) => sum + c.usd, 0), unpriced: [...new Set(charges.flatMap((c) => c.unpriced))] });
+}
 
 /** A finding from the literature, numbered through the conversation: [[paper.2]]. */
 const PAPER = /\[\[paper\.(\d+)\]\]/;
@@ -66,9 +77,13 @@ function siteField(site: SiteResult, field: string): string | undefined {
 }
 
 /** The text a reference stands for, or undefined if it points at nothing. */
-export function resolve(searches: Search[], n: string, source: string, field: string): string | undefined {
-  const result = searches[Number(n) - 1]?.result;
-  if (!result) return undefined;
+export function resolve(searches: Search[], n: string, source: string, field: string, published: Catalogue = NOTHING): string | undefined {
+  const { result, query } = searches[Number(n) - 1] ?? {};
+  if (!result || !query) return undefined;
+  if (field === "price") {
+    const asked = offer(query, published.terms[source]);
+    return asked ? `${costText({ usd: asked.perPatientUsd, unpriced: asked.unpriced })} per patient, about ${asked.turnaroundDays} days` : published.names[source] && "no listed price";
+  }
   if (source === "total") {
     // Zero from nobody is not a count.
     if (!["patients", "specimens"].includes(field)) return undefined;
@@ -81,19 +96,22 @@ export function resolve(searches: Search[], n: string, source: string, field: st
 }
 
 /** What is wrong with a draft, in words the model can act on. Empty when it may be shown. */
-export function problems(markdown: string, searches: Search[], userText: string, published: Catalogue = NOTHING, findings: Finding[] = []): string[] {
+export function problems(markdown: string, searches: Search[], userText: string, published: Catalogue = NOTHING, findings: Finding[] = [], bill?: Bill): string[] {
   const found: string[] = [];
   for (const [text, n, source, field] of markdown.matchAll(every())) {
-    if (resolve(searches, n!, source!, field!) === undefined) found.push(`${text} does not point at a result.`);
+    if (resolve(searches, n!, source!, field!, published) === undefined) found.push(`${text} does not point at a result.`);
   }
   for (const [text, kind, seller, id] of markdown.matchAll(everyPrice())) {
     if (price(published, kind!, seller!, id!) === undefined) found.push(`${text} is not on offer.`);
   }
+  for (const [text, line] of markdown.matchAll(everyCost())) {
+    if (cost(bill, line) === undefined) found.push(`${text} has nothing to cost. Put the search in "request".`);
+  }
   for (const [text, n] of markdown.matchAll(everyPaper())) {
     if (!findings[Number(n) - 1]) found.push(`${text} does not point at a finding.`);
   }
-  const rest = markdown.replace(every(), " ").replace(everyPrice(), " ").replace(everyPaper(), " ").replace(/^\s*\d+[.)]\s/gm, " ");
-  if (rest.includes("[[")) found.push("A reference is malformed. The forms are [[search.hospital.field]], [[addon.seller.id]], [[terms.hospital.code]] and [[paper.number]].");
+  const rest = markdown.replace(every(), " ").replace(everyPrice(), " ").replace(everyPaper(), " ").replace(everyCost(), " ").replace(/^\s*\d+[.)]\s/gm, " ");
+  if (rest.includes("[[")) found.push("A reference is malformed. The forms are [[search.hospital.field]], [[addon.seller.id]], [[terms.hospital.code]], [[request.cost]] and [[paper.number]].");
   // Names such as HER2 or COVID-19 are fine, and so is a number the researcher, a query or a paper's quote used, such as an age.
   const numbers = (text: string) => (text.match(/(?<![\w.,-])\d[\d,.]*(?![\w-])/g) ?? []).map((n) => n.replace(/[.,]+$/, "").replaceAll(",", ""));
   const bands = (s: Search) => s.result.sites.flatMap((r) => (r.status === "answered" ? (r.breakdown ?? []).map((g) => g.value.replace(/[-+]/g, " ")) : []));
@@ -121,7 +139,7 @@ export function reason(site: SiteResult): string | undefined {
 }
 
 /** Turns a checked draft into safe HTML. The model's own HTML, links and images come out as plain text. */
-export function render(markdown: string, searches: Search[], published: Catalogue = NOTHING, findings: Finding[] = []): string {
+export function render(markdown: string, searches: Search[], published: Catalogue = NOTHING, findings: Finding[] = [], bill?: Bill): string {
   const marked = new Marked({
     extensions: [{
       name: "paper", level: "inline",
@@ -134,6 +152,14 @@ export function render(markdown: string, searches: Search[], published: Catalogu
         const finding = findings[Number(n) - 1];
         return finding ? `<a class="paper" href="${paperUrl(finding.paper.pmid)}" target="_blank" rel="noopener">${escape(shortName(finding))}</a>` : "";
       },
+    }, {
+      name: "cost", level: "inline",
+      start: (src) => src.search(COST),
+      tokenizer(src) {
+        const match = new RegExp(`^${COST.source}`).exec(src);
+        return match ? { type: "cost", raw: match[0], line: match[1] } : undefined;
+      },
+      renderer: ({ line }) => escape(cost(bill, line) ?? ""),
     }, {
       name: "price", level: "inline",
       start: (src) => src.search(PRICE),
@@ -150,9 +176,9 @@ export function render(markdown: string, searches: Search[], published: Catalogu
         return match ? { type: "figure", raw: match[0], n: match[1], source: match[2], field: match[3] } : undefined;
       },
       renderer({ n, source, field }) {
-        const text = resolve(searches, n, source, field);
+        const text = resolve(searches, n, source, field, published);
         if (text === undefined) return "";
-        if (field === "name") return escape(text);
+        if (field === "name" || field === "price") return escape(text);
         return `<a class="cite" href="#s${n}-${source}">${escape(text)}</a>`;
       },
     }],

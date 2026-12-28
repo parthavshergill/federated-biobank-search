@@ -25,16 +25,15 @@ const Press = z.discriminatedUnion("name", [
 /** The pieces a page can be made of. They hold no counts: a piece names a search, and the page fills in what the hospitals said. */
 const PIECES = {
   Stack: { holds: true, props: z.strictObject({}), description: "Holds pieces one below the other." },
-  Columns: { holds: true, props: z.strictObject({}), description: "Holds two pieces side by side, such as Need beside Breakdown. Only for narrow ones, never Compare, Design or Papers." },
+  Columns: { holds: true, props: z.strictObject({}), description: "Holds two pieces side by side, such as Breakdown beside TryLimit. Only for narrow ones, never Compare, Design or Papers." },
   Text: { holds: false, props: z.strictObject({ text: z.string().min(1).max(300) }), description: "One or two sentences that the pieces around it can't say. Use at most one, and don't repeat your answer." },
   Hospitals: {
     holds: false,
-    props: z.strictObject({ search: Search, columns: z.array(z.enum(["patients", "price", "shipping"])).max(4).describe("What to show beside the specimens available. patients adds something only when each gives several.") }),
-    description: "A table of one search, with a row for each hospital: how many specimens it can send, or why it gave no count.",
+    props: z.strictObject({ search: Search }),
+    description: "A table of one search, with a row for each hospital: how many specimens it can send, their price and turnaround, or why it gave no count.",
   },
   Compare: { holds: false, props: z.strictObject({ searches: z.array(Search).min(2).max(5) }), description: "Searches side by side, a column each, with bars and your trade-off below each. For options the researcher has to choose between." },
   Funnel: { holds: false, props: z.strictObject({ searches: z.array(Search).min(2).max(5) }), description: "One bar for each search, from the loosest to the strictest, that shows how many specimens remain after each added limit. Each search must add a limit to the one before it, and ask each patient for as many specimens." },
-  Need: { holds: false, props: z.strictObject({ search: Search, count: z.int().positive().max(1_000_000), of: z.enum(["patients", "specimens"]) }), description: "How far the hospitals together get towards the number the researcher said they need. Only if they gave a number." },
   Breakdown: { holds: false, props: z.strictObject({ search: Search }), description: "Bars for the breakdown a search asked for. Only when the split matters to what the researcher asked." },
   TryLimit: {
     holds: false,
@@ -51,7 +50,7 @@ const piece = <N extends Name>(type: N) => z.strictObject({ id: Id, type: z.lite
 /** A page as the model arranges it. */
 export const View = z.strictObject({
   pieces: z.array(z.discriminatedUnion("type", [
-    piece("Stack"), piece("Columns"), piece("Text"), piece("Hospitals"), piece("Compare"), piece("Funnel"), piece("Need"), piece("Breakdown"), piece("TryLimit"), piece("Design"), piece("Papers"), piece("Button"),
+    piece("Stack"), piece("Columns"), piece("Text"), piece("Hospitals"), piece("Compare"), piece("Funnel"), piece("Breakdown"), piece("TryLimit"), piece("Design"), piece("Papers"), piece("Button"),
   ])).min(1).max(12).describe("The first piece holds the rest. Only Stack and Columns have children, by id. Leave children out of the others."),
 });
 export type View = z.infer<typeof View>;
@@ -119,7 +118,8 @@ const MAX_STEPS = 6;
 const alike = (a: Query, b: Query) => a.specimenGroups.length === b.specimenGroups.length && tubesPerPatient(a.specimenGroups) === tubesPerPatient(b.specimenGroups);
 /**
  * The query built up one condition at a time. It starts from the specimens asked for, and each step shows how many remain.
- * Each step is another count from every hospital, so there are few: when a query has more conditions, the last step adds the rest.
+ * Each step is another count from every hospital, so there are few: when a query has more conditions, the first step after the start adds several, because the
+ * last ones are more often a matter of choice.
  */
 export function funnel(query: Query): { label: string; query: Query }[] {
   // It never changes who matches.
@@ -134,8 +134,8 @@ export function funnel(query: Query): { label: string; query: Query }[] {
     added.unshift({ label: named(all.filter((f) => f.path.startsWith(last.path))), query: left });
     left = last.query;
   }
-  const rest = added.splice(MAX_STEPS - 1);
-  if (rest.length > 0) added.push({ label: [added.pop()!, ...rest].map((s) => s.label).join("; "), query: whole });
+  const early = added.splice(0, added.length - MAX_STEPS + 2);
+  if (early.length > 0) added.unshift({ label: early.map((s) => s.label).join("; "), query: early.at(-1)!.query });
   return [{ label: named(fields(left)), query: left }, ...added];
 }
 
@@ -158,7 +158,7 @@ export function saidAmount(said: string, count: number): boolean {
   return [...text.matchAll(/(?<![\w.])\d+(?![\w.+%]*[\w+%])/g)].some((m) => {
     const before = text.slice(0, m.index), after = text.slice(m.index + m[0].length);
     if (Number(m[0]) !== count || /\b(?:aged?|ages|type|stage|grade|phase|since|(?<!\bup )to|over the age of|(?:bmi|hba1c|score|level|count)\s+(?:of|over|under|above|below))\s*$/.test(before)) return false;
-    return COUNTED.test(after) || (/(?:\b(?:need|want|require)(?:\s+(?:at least|about|around|up to|over|more than))?|\bn\s*=)\s*$/.test(before) && /^\s*(?:[.,;?!]|$|of\b|from\b|with\b|for\b)/.test(after));
+    return COUNTED.test(after) || /^\s+(?:split|in total|altogether)\b/.test(after) || (/(?:\b(?:need|want|require|order|request|take|get|buy|split|cost|costs|make (?:it|that)|(?:how|what) about|only|just)(?:\s+(?:at least|about|around|up to|over|more than))?|\bn\s*=)\s*$/.test(before) && /^\s*(?:[.,;?!]|$|of\b|from\b|with\b|for\b|instead\b|in total\b|and\b(?!\s+(?:older|over|above|up|younger|under|below)\b)|split\b|between\b|across\b|at\b)/.test(after));
   });
 }
 
@@ -167,14 +167,12 @@ export interface Known {
   /** Every query so far, and those sent along with the page. */
   queries: Query[];
   findings: number;
-  /** The researcher's own words. */
-  asked: string[];
   /** Checks text for figures the model may not type. */
   text(text: string): string[];
 }
 
 /** What is wrong with a page, in words the model can act on. */
-export function viewProblems(view: View, { queries, findings, asked, text }: Known): string[] {
+export function viewProblems(view: View, { queries, findings, text }: Known): string[] {
   const { pieces } = view, ids = pieces.map((p) => p.id), wrong: string[] = [];
   const held = pieces.flatMap((p) => p.children);
   if (new Set(ids).size < ids.length) wrong.push("Two pieces have the same id.");
@@ -201,7 +199,6 @@ export function viewProblems(view: View, { queries, findings, asked, text }: Kno
       });
     }
     if (type === "Breakdown") { const query = search(props.search); if (query && !query.breakdown) wrong.push(`Search ${props.search} has no breakdown.`); }
-    if (type === "Need") { search(props.search); if (!asked.some((t) => saidAmount(t, props.count))) wrong.push(`The researcher never said they need ${props.count}. Leave Need out.`); }
     if (type === "TryLimit") { const query = search(props.search); for (const v of props.values) if (query && !change(query, props.path, v)) wrong.push(`${props.path} can't be ${v === null ? "left out" : v} in search ${props.search}.`); }
     if (type === "Papers") wrong.push(...props.findings.filter((n) => n > findings).map((n) => `There is no finding ${n}.`));
     if (type === "Design") for (const c of props.choices) {
