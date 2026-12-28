@@ -17,6 +17,8 @@ const POLL_MS = 300;
 /** Clearly less than a step of the main conversation may take, because this runs inside one. */
 const READ_MS = 60_000;
 const MAX_SEARCHES = 6;
+/** Replies with new searches. The second is for when the first found too little. */
+const MAX_ROUNDS = 2;
 const MAX_TURNS = 10;
 /** An answer longer than this goes back once to be shortened. The model is asked for 70. */
 const MAX_WORDS = 95;
@@ -165,7 +167,7 @@ ${list(BODY_SITES)}
 
 A count of specimens is a count of physical samples, such as tubes or blocks, so samples at different hospitals simply add up. A count of patients is of people. Only samples in stock count. The patient count is people who can give everything the query asks for, so with several specimen groups it is the number of complete sets. The specimen count is what those patients give together: the tubes asked for per patient, times the patients. Hospitals may hold more tubes from the same people, and don't say how many. So if the researcher asks how many tubes a hospital has, say that the count is one tube from each patient, or as many as the query asks for, and that the hospitals don't give their whole stock. With minTotalVolumeMl there is no specimen count, because the number of tubes that volume takes differs per patient, so give patients.
 
-Send all the queries you need in one reply, so that hospitals answer them together. Use as few as the question needs, and never more than ${MAX_SEARCHES} for one question. Use several only to compare things the researcher asked to compare, or to show what a limit costs. Never vary a query to work out a count a hospital withheld.
+Send all the queries you need in one reply, so that hospitals answer them together. Use as few as the question needs, and never more than ${MAX_SEARCHES} for one question. Use several only to compare things the researcher asked to compare, or to show what a limit costs. Never vary a query to work out a count a hospital withheld. When the counts are back, write your last message. Search once more only if no hospital could give a count, or an answer shows that a query was wrong. There is no third round.
 
 # When they name the specimens
 If the researcher already says which specimens they want, search straight away with one query. Don't look at the literature. Call show_page in the same reply with one Hospitals piece, or Compare if they named alternatives, and at most one more if it helps them judge or adjust the request, such as Breakdown or TryLimit. Put any choice they didn't state in "assumed", in plain words with the reason if it isn't obvious, so that it finishes the sentence "We assumed...", such as "90 days is close enough to 100". Restating their words in the hospitals' terms is not a choice, and neither is a limit you left out.
@@ -177,7 +179,7 @@ Developing a test, training a model, studying a drug, or asking which specimens,
 2. In one reply, call show_page once and search_hospitals for each query.
 3. Write your last message.
 
-The page needs a Design piece, which tells the researcher which specimens the study needs and why, before any count arrives. Give it three to six choices, the ones that decide whether the study works. Cite a finding only where it supports the choice as you worded it, and leave "papers" empty where you rely on general knowledge. If the goal leaves open which patients count, such as a drug given for several diseases, make that one of the choices. Include what hospitals can't search on, such as how a value changed over time, with "checkedBy" null. For the rest name the query field, even if some hospitals can't check it. Any time, volume or number must come from the researcher, a query you are sending or a finding's quote. Then leave "assumed" empty in those queries, apart from choices about intendedUse, because the design has said it. On a follow-up, show a Design piece only if the design itself changes, with just the choices that changed. Otherwise use "assumed". Give the topic "Handling" to each handling choice, and so on, even if a topic repeats.
+The page needs a Design piece, which tells the researcher which specimens the study needs and why, before any count arrives. Give it three to five choices, the ones that decide whether the study works. Cite a finding only where it supports the choice as you worded it, and leave "papers" empty where you rely on general knowledge. If the goal leaves open which patients count, such as a drug given for several diseases, make that one of the choices. Include what hospitals can't search on, such as how a value changed over time, with "checkedBy" null. For the rest name the query field, even if some hospitals can't check it. Any time, volume or number must come from the researcher, a query you are sending or a finding's quote. Then leave "assumed" empty in those queries, apart from choices about intendedUse, because the design has said it. On a follow-up, show a Design piece only if the design itself changes, with just the choices that changed. Otherwise use "assumed". Give the topic "Handling" to each handling choice, and so on, even if a topic repeats.
 
 Choose queries that show what the design costs. Start with one that holds only what defines the study: the disease, the specimen and the timing. If a finding supports limits that hospitals can check, such as time to processing or freeze-thaw cycles, pick the one or two that matter most and send the same query again with each, so the researcher sees how many specimens the limit rules out. If the supported value falls between two allowed ones, take the stricter. Change one thing at a time, so the difference has one cause. If the goal needs a comparison group, count it in a query of its own. Two to four queries are enough. If no finding supports a limit, add none and say in the design that the evidence is thin. Add no other limits, because each one hides specimens they might have accepted.
 
@@ -210,7 +212,7 @@ Some analyses and data can be ordered with specimens at extra cost. Mention an a
 # The request card
 Beside the page is one card for the whole conversation, where the researcher sets how many patients they want from each hospital, picks add-ons, sees the cost and saves the request. Nothing is ordered or charged yet. You fill it in with "request" in your last message, and they can change it.
 
-Give it a line for each group of patients the study needs, such as the patients and their comparison group, never for alternatives: of those, take the one you suggest. Any search in this conversation that has a count can be in it. A question can come with <card>, which is what the card holds at that moment, with everything the researcher changed by hand. Start from that, not from your earlier requests. Send the whole request again, every line that still stands, whenever a search, a number, an add-on, a budget or a choice of hospital changes it, such as "I want 200, whichever hospital is cheapest", "80 with it and 80 without" or "split 40 between two hospitals". For a line that stays as it is, use take "card". Use null if nothing about the request changes, such as when they ask what it costs or whether another specimen would do. If you search for something that your answer advises against, the request stays with what you advise. If <card> has a reference, the request is saved, but a change is not until the researcher saves it again. Say so when you change it. Never tell the researcher to set on the card what you can set yourself.
+Give it a line for each group of patients the study needs, such as the patients and their comparison group, never for alternatives: of those, take the one you suggest. Any search in this conversation that has a count can be in it. A question can come with <card>, which is what the card holds at that moment, with everything the researcher changed by hand. Start from that, not from your earlier requests. Send the whole request again, every line that still stands, whenever a search, a number, an add-on, a budget or a choice of hospital changes it, such as "I want 200, whichever hospital is cheapest", "80 with it and 80 without" or "split 40 between two hospitals". For a line that stays as it is, use take "card". Use null if nothing about the request changes, such as when they ask what it costs or whether another specimen would do. If you search for something that your answer advises against, the request stays with what you advise. Only if <card> has a reference is the request saved already. If you then change it, say that they have to save it again. Never tell the researcher to set on the card what you can set yourself.
 
 Never work out a number yourself. "count" is a number the researcher named. If they named none, use take "count" with count null, and code fills in the usual number. One number, such as "100 patients, half from each hospital", is the total of the request unless they say it is for each group. Give each group take "share" with that total. If one group is scarce, take all or a named number of it, and give the other take "rest". If they name a sum of money, put it in "budget" and leave "count" null in the lines that it should fill. Code divides the patients over the hospitals, works out how many a budget pays for, and adds up the cost.
 
@@ -355,7 +357,7 @@ async function* answer({ hub, model, literature, clock, readMs = READ_MS }: Sear
   const asked = [...history.map((t) => t.question), question];
   // "Two hundred" may come back as 200.
   const userText = [...asked, ...asked.map(digits)].join("\n");
-  let view: View | null = null, looked = false, long: z.infer<typeof Closing> | undefined;
+  let view: View | null = null, looked = false, rounds = 0, long: z.infer<typeof Closing> | undefined;
 
   /** Queries that may go to the hospitals, by the id of their tool call, with the number each will get. */
   const planned = new Map<string, { number: number; call: z.infer<typeof SearchCall> }>(), refused = new Map<string, string>();
@@ -403,7 +405,8 @@ async function* answer({ hub, model, literature, clock, readMs = READ_MS }: Sear
     inputSchema: View,
     execute(input, { toolCallId }) {
       const queries = [...searches.slice(0, earlier.searches).map((s) => s.query), ...[...planned.values()].map((p) => p.call.query)];
-      const words = [userText, ...queries.map((q) => describe(q))].join("\n");
+      // A design may say that a study takes hundreds of patients. An answer may not, because it could mean a hospital's count.
+      const words = [userText, "dozens hundreds thousands percent", ...queries.map((q) => describe(q))].join("\n");
       const wrong = viewProblems(input, { queries, findings: findings.length, text: (text) => problems(text, searches, words, offers, findings) });
       if (wrong.length > 0) throw new Error(`The page can't be shown. Send it again with these fixed, and don't repeat queries that were answered${refused.has(toolCallId) ? ". A search sent with it was refused too, so fix that first" : ""}:\n${wrong.join("\n")}`);
       view = input;
@@ -425,10 +428,12 @@ async function* answer({ hub, model, literature, clock, readMs = READ_MS }: Sear
 
   const talk = converse({
     model, instructions: SYSTEM + published(offers), tools: { ...(read && { find_literature }), show_page, search_hospitals }, messages, last: Closing, maxTurns: MAX_TURNS, signal,
+    enough: () => rounds >= MAX_ROUNDS && view !== null,
     // All of a reply's queries get their numbers before any tool runs, because show_page refers to them.
     onReply({ content }) {
-      const calls = content.flatMap((c) => (c.type === "tool-call" && !c.invalid ? [c] : [])), before = refused.size;
+      const calls = content.flatMap((c) => (c.type === "tool-call" && !c.invalid ? [c] : [])), before = refused.size, searched = planned.size;
       for (const c of calls) if (c.toolName === "search_hospitals") plan(c.toolCallId, c.input as z.infer<typeof SearchCall>);
+      if (planned.size > searched) rounds++;
       if (refused.size > before) for (const c of calls) if (c.toolName === "show_page") refused.set(c.toolCallId, "");
     },
     check(text) {
@@ -436,8 +441,6 @@ async function* answer({ hub, model, literature, clock, readMs = READ_MS }: Sear
       const order = requested(closing?.request ?? null, searches, asked, offers, card);
       const wrong = closing ? [
         ...order.wrong, ...problems([closing.answer, ...closing.options.map((o) => o.tradeoff)].join("\n\n"), searches, userText, offers, findings, order.bill),
-        // The researcher sends these on as their own words, which the literature step can see. A count must not get in.
-        ...problems(closing.next.join("\n"), searches, `${userText}\n${LIMITS}`, offers, findings).map((p) => `In "next": ${p}`),
         ...closing.options.filter((o) => !labels.has(o.search)).map((o) => `Search ${o.search} in "options" is not one of this question's searches.`),
       ] : ['Your last message must be JSON with "answer", "options", "suggested", "request" and "next".'];
       if (closing && wrong.length === 0) {
@@ -462,7 +465,9 @@ async function* answer({ hub, model, literature, clock, readMs = READ_MS }: Sear
   yield {
     type: "data-answer",
     data: {
-      html: render(answer, searches, offers, findings, bill), request, next: closing.next.filter((n) => n.trim()).slice(0, MAX_NEXT),
+      html: render(answer, searches, offers, findings, bill), request,
+      // The researcher sends these on as their own words, which the literature step can see. A count must not get in.
+      next: closing.next.filter((n) => n.trim() && problems(n, searches, `${userText}\n${LIMITS}`, offers, findings).length === 0).slice(0, MAX_NEXT),
       options: options.map((o) => ({ search: o.search, label: labels.get(o.search)!, html: render(o.tradeoff, searches, offers, findings, bill) })),
       suggested: options.some((o) => o.search === suggested) ? suggested : null,
       turn: { question, answer, searches: searches.slice(earlier.searches).map(({ id, query }) => ({ id, query })), findings: findings.slice(earlier.findings), view, request: closing.request },
@@ -506,23 +511,25 @@ function requested(order: Order | null, searches: Search[], asked: string[], { a
   const wrong: string[] = [], lines: { search: number; want: Want; query: Query; supply: Line["sites"] }[] = [];
   const onIt = [...card?.wants.values() ?? []].flatMap(({ sites = {} }) => [...Object.values(sites), Object.values(sites).reduce((sum, n) => sum + n, 0)]);
   const shares = order.lines.filter((l) => l.take === "share");
-  // All of a scarce group is fine when a total that the researcher named holds the rest.
+  // Otherwise "all" gets the usual number, because it can be a very large order. All of a scarce
+  // group is fine when a total that the researcher named holds the rest.
   const everyone = order.lines.some((l) => l.take === "rest") || asked.some((text) => EVERYONE.test(text));
+  // With no number from the researcher, one that the model took from a paper gives way to the usual number.
+  const numberless = !asked.some((text) => /\d/.test(digits(text)));
   let placed = 0;
   for (const line of order.lines) {
-    const { search, take, count, of, hospitals, evenly } = line, found = searches[search - 1], supply = found ? supplyFor(found, terms) : [];
+    const { search, take, of, hospitals, evenly } = line, count = take === "count" && numberless ? null : line.count, found = searches[search - 1], supply = found ? supplyFor(found, terms) : [];
     if (!found || supply.length === 0) { wrong.push(`Search ${search} has no counts, so it can't be in "request".`); continue; }
     if (count !== null && !onIt.includes(count) && !asked.some((text) => saidAmount(text, count))) wrong.push(`The researcher never named ${count} as an amount, so "count" can't be ${count}. Use null.`);
     const unable = hospitals.filter((id) => !supply.some((s) => s.siteId === id));
     if (unable.length > 0) wrong.push(`${unable.join(", ")} gave no count for search ${search}, so it can't be in "request".`);
-    if (take === "all" && !everyone) wrong.push(`The researcher didn't ask for every patient, so search ${search} can't "take" all. Use "count" with count null.`);
-    if ((take === "rest" || take === "share") && count === null) wrong.push(`"${take}" needs the total in "count".`);
+    if ((take === "rest" || take === "share" && !order.budget) && count === null) wrong.push(`"${take}" needs the total in "count".`);
     const kept = card?.wants.get(search);
     if (take === "card" && !kept) wrong.push(`Search ${search} is not on the card, so it can't "take" what is there.`);
     // Someone who needs tubes needs only as many patients as give them.
     const each = tubesPerPatient(found.query.specimenGroups), people = count && Math.ceil(of === "specimens" && each ? count / each : count);
     const part = people && Math.floor((people + shares.length - 1 - shares.indexOf(line)) / shares.length);
-    const want: Want = take === "card" && kept ? kept : { patients: take === "all" ? "all" : take === "share" ? part : take === "rest" && people ? Math.max(0, people - placed) : people, hospitals, evenly };
+    const want: Want = take === "card" && kept ? kept : { patients: take === "all" ? (everyone ? "all" : null) : take === "share" ? part : take === "rest" && people ? Math.max(0, people - placed) : people, hospitals, evenly };
     placed += Object.values(allocate(supply, want)).reduce((sum, n) => sum + n, 0);
     lines.push({ search, want, query: found.query, supply });
   }

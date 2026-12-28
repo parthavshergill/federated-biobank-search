@@ -217,11 +217,11 @@ test("a normal range needs a number, and a treatment has to be a listed drug", (
 
 type Said = { thought?: string } & ({ last: unknown } | { calls: [name: string, input: unknown][] });
 /** A model that says what `next` returns, given what it was sent. */
-function standIn(next: (prompt: string, tools: string[]) => Said | undefined): Model {
+function standIn(next: (prompt: string, tools: string[], mayCall: boolean) => Said | undefined): Model {
   let calls = 0;
   return new MockLanguageModelV4({
-    doStream: async ({ prompt, tools }) => {
-      const said = next(JSON.stringify(prompt.filter((m) => m.role !== "system")), (tools ?? []).map((t) => t.name));
+    doStream: async ({ prompt, tools, toolChoice }) => {
+      const said = next(JSON.stringify(prompt.filter((m) => m.role !== "system")), (tools ?? []).map((t) => t.name), toolChoice?.type !== "none");
       if (!said) throw new Error("nothing left to say");
       const none = { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0, text: 0, reasoning: 0 };
       return { stream: simulateReadableStream({ chunks: [
@@ -542,12 +542,15 @@ test("the assistant fills in the request card with numbers the researcher named,
   }
   // Every patient there is can be a very large order, so it takes words that ask for it.
   const all = line({ take: "all", count: null });
-  assert.match((await ask("Which plasma would help?", say("Fine.", order([all])), say("Fine."))).seen.at(-1)!, /didn't ask for every patient/);
+  assert.equal((await ask("Which plasma would help?", say("Fine.", order([all])))).last.request!.lines[0]!.want.patients, null);
   assert.equal((await ask("Plasma from as many patients as you can get", say("Fine.", order([all])))).last.request!.lines[0]!.want.patients, "all");
   // One total over two groups is divided between them.
   const { model: two } = pair([[call("Cases"), call("Controls")], say("Fine.", order([line({ take: "share", count: 41 }), line({ take: "share", count: 41, search: 2 })]))], []);
   const shared = (await setup(two).events("41 patients, half with it")).at(-1)!;
   assert.deepEqual(shared.type === "answer" && shared.request!.lines.map((l) => l.want.patients), [21, 20]);
+  assert.equal((await ask("Which plasma would help?", say("Fine.", order([line({ count: 144 })])))).last.request!.lines[0]!.want.patients, null);
+  // The numbers on the card may be typed, also in words.
+  assert.equal((await ask("Plasma from 40 patients", say("Forty patients give 40 tubes.", order([line({})])))).seen.length, 2);
   // A budget pays for the specimens and the add-ons together, and code works out for how many patients.
   const wgs = { seller: "north", id: "wgs", specimens: [plasma.code] };
   const plain = (await ask("We have $30,000", say("It pays for [[request.patients]] patients.", order([line({ count: null })], { budget: 30_000 })))).last;
@@ -684,6 +687,17 @@ test("a finding whose quote or number isn't in the abstract is sent back once, t
   for (const fault of [/not in its abstract/, /has 7, which its quote does not/, /PMID 1 was not in the results/]) assert.match(seen.reading.at(-1)!, fault);
 });
 
+test("a model that keeps searching still has to answer", async () => {
+  const page = ["show_page", { pieces: [{ id: "root", type: "Hospitals", props: { search: 1 }, children: [] }] }] as [string, unknown];
+  const last = { answer: "Fine.", options: [], suggested: null, request: null, next: [] }, search = call("Plasma") as [string, unknown];
+  // With a page, two rounds are enough. Without one, it may go on until the last turn.
+  for (const [calls, asked] of [[[search, page], 2], [[search], 6]] as const) {
+    const all = await setup(standIn((_, __, mayCall) => (mayCall ? { calls: [...calls] } : { last }))).events("Plasma please");
+    assert.equal(all.at(-1)!.type, "answer");
+    assert.equal((all.at(-1) as { turn: { searches: unknown[] } }).turn.searches.length, asked);
+  }
+});
+
 test("literature can be turned off, and a search that fails doesn't stop the answer", async (t) => {
   const off = pair([[["find_literature", {}]], { ...closing, answer: "Fine.", options: [] }], []);
   const { events, app } = setup(off.model);
@@ -703,11 +717,9 @@ test("a page can't cite a missing finding or type a number nobody gave", async (
 });
 
 test("a next question can name a collection year or an age, but no other number", async () => {
-  const { model, seen } = pair([[call("First")], { ...closing, options: [], answer: "Fine.", next: ["Only since 2015", "Only over 65", "All 1770 patients"] }, { ...closing, options: [], answer: "Fine.", next: ["Only since 2015"] }], []);
+  const { model } = pair([[call("First")], { ...closing, options: [], answer: "Fine.", next: ["Only since 2015", "All 1770 patients", "Only over 65"] }], []);
   const last = (await setup(model).events("Plasma please")).at(-1)!;
-  assert.deepEqual(last.type === "answer" && last.next, ["Only since 2015"]);
-  assert.match(seen.main.at(-1)!, /typed out: 1770\b/);
-  assert.doesNotMatch(seen.main.at(-1)!, /typed out: [^"]*(2015|65)/);
+  assert.deepEqual(last.type === "answer" && last.next, ["Only since 2015", "Only over 65"]);
 });
 
 test("papers come from PubMed, or from Europe PMC if PubMed is busy", async () => {
@@ -761,6 +773,7 @@ test("Claude is asked as its API allows, and its thoughts come through", async (
   for (const body of bodies) {
     assert.doesNotMatch(JSON.stringify(body.output_config), /"(exclusiveMinimum|exclusiveMaximum|minimum|maximum|minLength|maxLength|maxItems|pattern)":/);
     assert.deepEqual([body.model, body.thinking, body.fallbacks, body.cache_control], ["claude-opus-5-5", { type: "adaptive", display: "summarized" }, "default", { type: "ephemeral" }]);
+    assert.deepEqual((body.system as { cache_control?: unknown }[]).at(-1)!.cache_control, { type: "ephemeral", ttl: "1h" });
     // A thread would keep the conversation at the provider, and a forced tool is refused.
     assert.equal(body.thread, undefined);
     assert.doesNotMatch(JSON.stringify(body.tool_choice ?? {}), /any|"tool"/);

@@ -17,13 +17,17 @@ export function claude({ apiKey, baseURL }: { apiKey: string; baseURL?: string }
     structuredOutputMode: "outputFormat",
   } satisfies AnthropicLanguageModelOptions;
   return wrapLanguageModel({
-    // Opus 5.6 needs 30-day retention. The governance principles promise zero
-    // retention at model providers, which 5.5 allows once it is agreed with Anthropic.
-    // For the same reason, never turn on the provider's `thread` option.
+    // Opus 5.6 needs 30-day retention. The governance principles promise zero retention at model
+    // providers, which 5.5 allows once it is agreed with Anthropic. For the same reason, never turn
+    // on the provider's `thread` option. Sonnet 5.6 was tried too: docs/decisions.md says how it did.
     model: createAnthropic({ apiKey, ...(baseURL && { baseURL }) })("claude-opus-5-5"),
     middleware: defaultSettingsMiddleware({ settings: { maxOutputTokens: 16_000, providerOptions: { anthropic } } }),
   });
 }
+
+// The instructions list every code, about 100,000 tokens. Marked by themselves, they are read once
+// an hour for everyone. The setting above marks only the end of a conversation, which no other one shares.
+const shared = { anthropic: { cacheControl: { type: "ephemeral", ttl: "1h" } } satisfies AnthropicLanguageModelOptions };
 
 /** The provider's safety filters declined the question. */
 export class Declined extends Error {}
@@ -36,6 +40,8 @@ export interface Talk<T> {
   /** The shape of the last message, once it stops calling tools. */
   last: z.ZodType;
   maxTurns: number;
+  /** Whether it has to answer with what it has. */
+  enough?: () => boolean;
   signal: AbortSignal;
   /** Called with each reply before any of its tools run. */
   onReply?: OnLanguageModelCallEndCallback;
@@ -44,10 +50,12 @@ export interface Talk<T> {
 }
 
 /** Lets the model call tools until its last message passes the check. Returns nothing if it runs out of turns. */
-export async function* converse<T>({ model, instructions, tools, messages, last, maxTurns, signal, onReply, check }: Talk<T>): AsyncGenerator<UIMessageChunk, T | undefined> {
+export async function* converse<T>({ model, instructions, tools, messages, last, maxTurns, enough, signal, onReply, check }: Talk<T>): AsyncGenerator<UIMessageChunk, T | undefined> {
   for (let left = maxTurns; left > 0;) {
     const result = streamText({
-      model, instructions, tools, messages, output: Output.object({ schema: last }), stopWhen: isStepCount(left),
+      model, instructions: { role: "system", content: instructions, providerOptions: shared }, tools, messages, output: Output.object({ schema: last }), stopWhen: isStepCount(left),
+      // The last turn is for the answer. Otherwise a model that keeps calling tools leaves none.
+      prepareStep: ({ stepNumber }) => (stepNumber === left - 1 || enough?.() ? { toolChoice: "none" } : {}),
       abortSignal: signal, timeout: { stepMs: 90_000 }, onLanguageModelCallEnd: onReply,
       onError: () => {}, // It is thrown below.
     });

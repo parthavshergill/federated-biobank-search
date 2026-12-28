@@ -246,9 +246,22 @@ every code, so a misreading shows.
 **A plain Claude API loop, not an agent framework.** There are three small tools and no files or shell, so
 it fits in the Worker. The model sees only what the hospitals released.
 
-**Claude Opus 5.5, not 5.6.** The governance principles promise zero data retention at model
-providers. Opus 5.6 requires 30 days by default. Zero retention still has to be agreed with
-Anthropic before real data goes in.
+**Claude Opus 5.5, for the demo and after.** Principle 06 promises zero data retention at model providers. Anthropic
+offers that for Opus 5.5 and Sonnet 5.6, but Opus 5.6 keeps prompts and answers for 30 days unless Anthropic approves the
+organization ([terms](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention), read 28 December 2026).
+Zero retention has to be agreed with Anthropic first, and it isn't yet, so today's demo falls under their standard 30 days.
+That departs from principle 06 and is acceptable only because every patient is synthetic. Before real data: sign the
+agreement, and keep to models and features it covers.
+
+**Sonnet 5.6 was tried and not used.** On the same conversations (28 December 2026) it was no faster, because it writes
+a little faster but wrote and thought more. Its safety filter also declined three of four study goals, all ordinary
+biomedical questions, so an older Sonnet answered those. Opus 5.5 declined one of the four. Sonnet's answers named what wasn't checked
+more often than what to order.
+
+**Most of a turn's wait was not the model.** A study goal took about 80 seconds and now takes about 40. Hospital containers
+have two CPUs, because the largest one needed up to five seconds per query on a quarter of one. The model gets at most two rounds of
+searches. Code settles small faults itself, such as an unusable follow-up, where it used to ask for the whole answer again.
+The 100,000 tokens of codes in the instructions are cached for an hour, for all conversations together.
 
 **The server keeps no conversations.** The page sends the conversation back each time,
 but the figures in it are read from the hub again.
