@@ -28,7 +28,7 @@ INSERT INTO concept_ancestor
 
 -- OMOP doesn't fix units, so they come from our own list.
 INSERT INTO measurement_unit
-  SELECT concept_id, unit FROM vocabulary v JOIN concept ON vocabulary_id = v."system" AND concept_code = v.code WHERE unit IS NOT NULL;
+  SELECT concept_id, unit, scale.min, scale.max, coalesce(scale.whole, false) FROM vocabulary v JOIN concept ON vocabulary_id = v."system" AND concept_code = v.code WHERE unit IS NOT NULL;
 
 CREATE TEMP TABLE icd10cm_map AS
   SELECT s.concept_code AS prefix, c.concept_id

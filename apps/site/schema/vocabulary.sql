@@ -22,7 +22,7 @@ INSERT INTO concept_ancestor
       JOIN concept p ON p.vocabulary_id = v.parent_system AND p.concept_code = v.parent)
   SELECT * FROM wider;
 
-INSERT INTO measurement_unit SELECT 2000000000 + position, unit FROM vocabulary WHERE unit IS NOT NULL;
+INSERT INTO measurement_unit SELECT 2000000000 + position, unit, scale.min, scale.max, coalesce(scale.whole, false) FROM vocabulary WHERE unit IS NOT NULL;
 
 -- ICD-10-CM prefix to canonical concept. C77 (lymph
 -- nodes) is in none, because regional nodes are not distant metastasis.

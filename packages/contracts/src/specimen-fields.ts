@@ -68,6 +68,8 @@ export type SpecimenField = keyof typeof SPECIMEN_FIELDS;
 
 /** Fields that take values from a fixed list, with that list. */
 export const LISTED_VALUES = { tubeTypes: TubeType.options, preservations: Preservation.options, tissueStatuses: TissueStatus.options, tumorOrigins: TumorOrigin.options } satisfies { [F in ListedField]: readonly string[] };
+/** Fields that compare a number. */
+export type NumberField = { [F in SpecimenField]: (typeof SPECIMEN_FIELDS)[F]["kind"] extends "at-least" | "at-most" ? F : never }[SpecimenField];
 export type ListedField = { [F in SpecimenField]: (typeof SPECIMEN_FIELDS)[F]["kind"] extends "any-of" ? F : never }[SpecimenField];
 
 type OptionalFields = { [F in SpecimenField]: z.ZodOptional<(typeof SPECIMEN_FIELDS)[F]["schema"]> };

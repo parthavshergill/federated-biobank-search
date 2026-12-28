@@ -100,6 +100,9 @@ test("the pipeline removes identity and withdrawn consent, and a running site fo
   await assert.rejects(buildStore(changed), /tubeTypes are as recordsValues says/);
   await writeFile(join(changed.packDir, "site.json"), JSON.stringify({ ...settings, recordsValues: { tubeTypes: [{ values: LISTED_VALUES.tubeTypes, always: true }] } }));
   await assert.rejects(buildStore(changed), /tubeTypes are as recordsValues says/, "some have none");
+  await writeFile(join(changed.packDir, "mapping.sql"), `${mapping};\nUPDATE specimen_inventory SET volume_ml = 1;`);
+  await writeFile(join(changed.packDir, "site.json"), JSON.stringify({ ...settings, measuresOnly: { minVolumeMl: one } }));
+  await assert.rejects(buildStore(changed), /minVolumeMl is as measuresOnly says/);
   assert.deepEqual((await ids()).flat(), idsAfter, "the old store stays");
 });
 

@@ -119,7 +119,11 @@ looks only at the noisy count, so a true zero also reads as "too few". At `epsil
   data, so repeating or reordering a question gives nothing new.
 - *Equal questions are written one way first* (`plainQuery`), where their form shows that they are equal: two alternatives of one kind are one event with both
   codes, and an event that something is placed around needn't be listed again. A collection year that every specimen meets is dropped too, going by the
-  date of the data and `collectingSince` in `site.json`, never by the oldest specimen in the store, which would say something about a patient. Codes that cover each other aren't compared, so some equal questions still differ.
+  date of the data and `collectingSince` in `site.json`, never by the oldest specimen in the store, which would say something about a patient. A condition goes if a stricter one already covers it, such
+  as a gene beside one of its mutations, or within 60 days beside within 30. So does a limit beyond a score's scale, and a specimen type that never has the number asked for. What only the rows could
+  show stays: an HbA1c of at least 4.0 and of at least 4.1 may be the same people, and both cost budget.
+- *Different questions can still close in on dates.* There are 136 windows and gaps before or after one event, nearly all different counts, and counts for several of them roughly show when things happened in a small group.
+  We kept the windows of 1 and 3 days, because sepsis and stroke studies need them. Only a budget limits this.
 - *An answer is one count.* Specimens are the patients times the tubes the question needs from each, so they need no noise of
   their own and cost nothing. An answer costs one `epsilon`, down from up to four when it also counted every matching tube.
 - *The guarantee holds up to a total.* `budget` caps what one build of the data can give away, over all

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { AddOns, Capability, Code, EventType, LISTED_VALUES, SMALLEST_COUNT, TermsList, Use, type ListedField } from "@fbs/contracts";
+import { AddOns, Capability, Code, EventType, LISTED_VALUES, SMALLEST_COUNT, TermsList, Use, type ListedField, type NumberField } from "@fbs/contracts";
 import { z } from "zod";
 import { rarelyShowsTen } from "./privacy.ts";
 
@@ -14,9 +14,11 @@ const recordedValues = <const T extends string>(options: readonly T[]) => z.arra
   always: z.boolean().default(false),
 })).min(1).optional();
 
+const measuredTypes = z.array(Code).min(1).optional();
+
 /**
  * site.json: the per-hospital settings that sit beside mapping.sql in a site pack. After changing doesNotRecord, alwaysPermitted,
- * collectingSince, collectsOnly or recordsValues, build the store again: only the build checks that they are true of the data, and the running site trusts them.
+ * collectingSince, collectsOnly, recordsValues or measuresOnly, build the store again: only the build checks that they are true of the data, and the running site trusts them.
  */
 const SitePack = z.strictObject({
   siteId: z.string().regex(/^[a-z][a-z0-9-]{1,30}$/),
@@ -54,6 +56,14 @@ const SitePack = z.strictObject({
     tubeTypes: recordedValues(LISTED_VALUES.tubeTypes), preservations: recordedValues(LISTED_VALUES.preservations), tissueStatuses: recordedValues(LISTED_VALUES.tissueStatuses),
     tumorOrigins: recordedValues(LISTED_VALUES.tumorOrigins),
   } satisfies Record<ListedField, z.ZodType>).default({}),
+  /**
+   * For a number, the specimen types that can have one on record, narrower types included. A question that also names other types gets the same noise. As with recordsValues,
+   * take it from the system, never from the rows. The build checks it.
+   */
+  measuresOnly: z.strictObject({
+    minVolumeMl: measuredTypes, maxFreezeThawCycles: measuredTypes, maxHoursToProcessing: measuredTypes, minTumorPercent: measuredTypes,
+    minRnaIntegrity: measuredTypes, minViabilityPercent: measuredTypes, minCellsMillions: measuredTypes,
+  } satisfies Record<NumberField, z.ZodType>).default({}),
   /** What the hospital offers with its specimens at extra cost. Published as it stands. */
   addOns: AddOns.default([]),
   /** Prices, shipping time and permitted uses. Published as it stands. */

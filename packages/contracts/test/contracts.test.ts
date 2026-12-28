@@ -46,7 +46,7 @@ test("values belong to measurements, and every limit comes in steps", () => {
   assert.ok(!has({ type: "measurement", codes: [a1c], value: { unit: "%" } }));
   assert.ok(!has({ type: "diagnosis", codes: [plasma], result: "positive" }));
   const onTreatment = start.codes;
-  assert.deepEqual([has({ type: "observation", codes: [plasma], onTreatment }), has({ type: "diagnosis", codes: [plasma], onTreatment }), has({ type: "measurement", codes: [a1c], result: "above-normal" })], [true, false, true]);
+  assert.deepEqual([has({ type: "observation", codes: [plasma], onTreatment }), has({ type: "diagnosis", codes: [plasma], onTreatment }), has({ type: "measurement", codes: [a1c], result: "above-normal" }), has({ type: "measurement", codes: [a1c], result: "above-normal", value: { min: 7, unit: "%" } })], [true, false, true, false]);
   const value = (min: number) => has({ type: "measurement", codes: [a1c], value: { min, unit: "%" } });
   assert.deepEqual([value(130), value(6.51), value(0.0001)], [true, false, false]);
   const tube = (group: object) => Query.safeParse({ version: 5, intendedUse: ["academic-research"], specimenGroups: [{ types: [plasma], ...group }] }).success;

@@ -34,6 +34,7 @@ const pack: SitePack = {
   doesNotRecord: {},
   recordsValues: {},
   collectsOnly: {},
+  measuresOnly: {},
   alwaysPermitted: [],
   addOns: [],
   terms: [],
@@ -247,8 +248,8 @@ async function openDetailed(overrides: Partial<SitePack> = {}) {
     INSERT INTO measurement (measurement_id, person_id, measurement_concept_id, measurement_date, value_as_number, range_low, range_high)
       VALUES (20, 3, concept_for('LOINC', '4548-4'), '2021-01-01', 3.5, 4, 5.6), (21, 2, concept_for('LOINC', '4548-4'), '2021-02-01', 5.6, 4, 5.6);
     INSERT INTO observation VALUES (20, 1, concept_for('SNOMED', '1371415000'), '2021-06-01', concept_for('RxNorm', '224905')), (21, 2, concept_for('SNOMED', '1371415000'), '2021-06-01', NULL);
-    UPDATE specimen_inventory SET tumor_origin = 'metastasis', tumor_percent = 30, rna_integrity = 7.2, viability_percent = 85, cells_millions = 5 WHERE specimen_id = 1;
-    UPDATE specimen_inventory SET tumor_origin = 'primary', tumor_percent = 29.9 WHERE specimen_id = 2`);
+    UPDATE specimen_inventory SET tissue_status = 'tumor', tumor_origin = 'metastasis', tumor_percent = 30, rna_integrity = 7.2, viability_percent = 85, cells_millions = 5 WHERE specimen_id = 1;
+    UPDATE specimen_inventory SET tissue_status = 'tumor', tumor_origin = 'primary', tumor_percent = 29.9 WHERE specimen_id = 2`);
   return opened;
 }
 const a1cResult = (result: RecordedEvent["result"]): RecordedEvent => ({ ...event("measurement", a1c), result });
@@ -511,7 +512,7 @@ test("the same question gets the same noise and one charge, however it is writte
   // Values that such a specimen can't have, or one that all of them have, add nothing.
   const of = (types: Code[], fields: Partial<SpecimenGroup> = {}) => ({ specimenGroups: [{ types, ...fields }] }), blood = snomed("119297000"), whole = snomed("258580003"), block = snomed("441652008");
   assert.deepEqual(await alike(of([plasma], { tubeTypes: ["edta"] }), of([plasma], { tubeTypes: ["edta", "heparin", "serum-separator"] }), of([plasma, serum], { tubeTypes: ["edta"] }), of([plasma], { tubeTypes: ["edta"], preservations: ["frozen", "dried"] }), of([plasma])), [0, 0, 0, 0, 4]);
-  assert.deepEqual(await alike(of([plasma]), of([plasma], { tubeTypes: ["edta", "cfdna-stabilizer"] }), of([plasma], { preservations: ["frozen"] }), of([plasma, block], { preservations: ["frozen"] })), [0, 0, 0, 0]);
+  assert.deepEqual(await alike(of([plasma]), of([plasma], { tubeTypes: ["edta", "cfdna-stabilizer"] }), of([plasma], { preservations: ["frozen"] }), of([plasma, block], { preservations: ["frozen", "frozen"] })), [0, 0, 0, 0]);
   assert.deepEqual(await alike(of([serum]), of([blood], { tubeTypes: ["serum-separator"] }), of([plasma, serum], { tubeTypes: ["serum-separator", "citrate"] }), of([blood])), [0, 0, 0, 3]);
   // Frozen leaves the blocks out of tissue, and whole blood doesn't always have a tube on record.
   assert.deepEqual(await alike(of([tissue]), of([tissue], { preservations: ["frozen"] }), of([tissue], { preservations: ["formalin-fixed"] }), of([block]), of([tissue, block])), [0, 1, 2, 2, 0]);
@@ -552,6 +553,42 @@ test("the same question gets the same noise and one charge, however it is writte
     return new Set(charges.slice(-2).map((c) => c[0]!.question)).size;
   };
   assert.deepEqual([await keys(plasma), await keys(plasma, serum)], [1, 2]);
+});
+
+test("a condition that another one already covers gets no noise of its own", async () => {
+  const { db } = await openSite([]);
+  const charges: Charge[][] = [], cells = snomed("404798000"), block = snomed("441652008");
+  const site = await Site.open(db, { ...pack, measuresOnly: { minViabilityPercent: [cells], minTumorPercent: [tissue, block] } }, { noise: () => 0.5, ledger: { spend: async (c) => { charges.push(c); return true; } } });
+  /** Each question in turn, by the first one that it shares its noise with. */
+  const alike = async (...queries: Partial<Query>[]) => {
+    charges.length = 0;
+    for (const q of queries) await site.answer(ask({}, q));
+    const questions = charges.map((c) => c[0]!.question);
+    return questions.map((q) => questions.indexOf(q));
+  };
+  const loinc = (code: string): Code => ({ system: "LOINC", code }), found = (...codes: Code[]) => ({ ...event("measurement", ...codes), result: "positive" as const });
+  // Narrower codes beside a wider one: a mutation under its gene, a drug under its class.
+  const gene = loinc("21702-6"), g12c: Code = { system: "ClinVar", code: "12578" }, kinase: Code = { system: "MED-RT", code: "N0000175605" }, osimertinib: Code = { system: "RxNorm", code: "1721560" };
+  assert.deepEqual(await alike({ has: [found(gene)] }, { has: [found(gene, g12c)] }, { has: [found(gene), found(g12c)] }, { has: [found(g12c)] }, { hasAnyOf: [[found(gene), found(g12c)]] }), [0, 0, 2, 2, 0]);
+  const progressed = (...onTreatment: Code[]) => ({ ...event("observation", snomed("1371415000")), onTreatment });
+  assert.deepEqual(await alike({ has: [progressed(kinase)] }, { has: [progressed(kinase, osimertinib)] }, { hasAnyOf: [[progressed(osimertinib), progressed(kinase)]] }, { has: [progressed(kinase), progressed(osimertinib)] }, { has: [progressed(osimertinib)] }), [0, 0, 0, 3, 3]);
+  assert.deepEqual(await alike({ lacks: [event("treatment", kinase)] }, { lacks: [event("treatment", osimertinib), event("treatment", kinase)] }), [0, 0]);
+  // A looser time, range or list beside a stricter one.
+  const drug = event("treatment", osimertinib), at = (timing: Omit<Timing, "event" | "when">, when: Timing["when"] = "after") => ({ ...drug, timing: { when, event: breast, ...timing } });
+  assert.deepEqual(await alike({ has: [at({ withinDays: 30 })] }, { has: [at({ withinDays: 30 }), at({ withinDays: 60 }), at({ withinDays: 90 }, "around"), at({ occurrence: "any" })] }, { has: [at({ withinDays: 60 })] }, { has: [at({ withinDays: 30 }), at({ withinDays: 60 }, "before")] }), [0, 0, 2, 3]);
+  assert.deepEqual(await alike({ has: [at({ atLeastDays: 365 })] }, { has: [at({ atLeastDays: 365 }), at({ atLeastDays: 90 }), at({})] }, { hasAnyOf: [[at({ atLeastDays: 365 }), at({ atLeastDays: 90 })]] }, { lacks: [at({ atLeastDays: 90 })] }, { lacks: [at({ atLeastDays: 90 }), at({ atLeastDays: 365 })] }), [0, 0, 2, 3, 3]);
+  const value = (code: string, unit: string, range: { min?: number; max?: number }) => ({ ...event("measurement", loinc(code)), value: { ...range, unit } }), sugar = (min: number) => value("4548-4", "%", { min });
+  assert.deepEqual(await alike({ has: [sugar(7)] }, { has: [sugar(7), sugar(6), event("measurement", a1c)] }, { has: [sugar(6)] }, { hasAnyOf: [[sugar(7), sugar(6)]] }), [0, 0, 2, 2]);
+  assert.deepEqual(await alike({ hasAnyOf: [[breast, drug]] }, { hasAnyOf: [[breast, drug], [breast, drug, metastasis]] }, { hasAnyOf: [[breast, drug], [drug, breast]] }), [0, 0, 0]);
+  // Beyond a scale, or between two of its whole numbers.
+  const gleason = (range: { min?: number; max?: number }) => ({ has: [value("35266-6", "{score}", range)] });
+  assert.deepEqual(await alike(gleason({ min: 7 }), gleason({ min: 6.1 }), gleason({ min: 7, max: 110 }), gleason({ min: 8 }), gleason({ min: 11 }), gleason({ min: 7.1, max: 7.9 }), gleason({ min: 1 }), { has: [event("measurement", loinc("35266-6"))] }), [0, 0, 0, 3, 4, 4, 6, 6]);
+  assert.deepEqual(await alike({ has: [value("4548-4", "%", { max: 110 })] }, { has: [value("4548-4", "%", { max: 9000 })] }, { has: [sugar(6.1)] }, { has: [sugar(6.2)] }), [0, 0, 2, 3]);
+  // Types that never have the number, and what only tumor tissue has.
+  const of = (types: Code[], fields: Partial<SpecimenGroup>) => ({ specimenGroups: [{ types, ...fields }] });
+  assert.deepEqual(await alike(of([cells], { minViabilityPercent: 80 }), of([cells, plasma, serum], { minViabilityPercent: 80 }), of([cells, plasma], {}), of([plasma], { minViabilityPercent: 80 }), of([serum], { minViabilityPercent: 90 })), [0, 0, 2, 3, 3]);
+  assert.deepEqual(await alike(of([tissue], { tumorOrigins: ["metastasis"] }), of([tissue], { tumorOrigins: ["metastasis"], tissueStatuses: ["tumor", "normal"] }), of([tissue], { tumorOrigins: ["primary", "metastasis"] }), of([tissue], { tissueStatuses: ["tumor"] }),
+    of([tissue], { tumorOrigins: ["primary"], tissueStatuses: ["normal"] }), of([tissue], { minTumorPercent: 20, tissueStatuses: ["affected"] }), of([tissue], { minTumorPercent: 20 }), of([tissue, plasma], { minTumorPercent: 20, tissueStatuses: ["tumor"] }), of([plasma], { minTumorPercent: 20 })), [0, 0, 2, 3, 4, 4, 6, 6, 4]);
 });
 
 test("a breakdown counts patients per group, each in only so many", async () => {

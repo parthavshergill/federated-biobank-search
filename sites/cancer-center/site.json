@@ -44,6 +44,12 @@
       { "values": [] }
     ]
   },
+  "measuresOnly": {
+    "minVolumeMl": [{ "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "119364003" }, { "system": "SNOMED", "code": "258580003" }, { "system": "SNOMED", "code": "258587000" }, { "system": "SNOMED", "code": "119359002" }],
+    "maxFreezeThawCycles": [{ "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "119364003" }, { "system": "SNOMED", "code": "258580003" }, { "system": "SNOMED", "code": "258587000" }, { "system": "SNOMED", "code": "119359002" }],
+    "minTumorPercent": [{ "system": "SNOMED", "code": "119376003" }, { "system": "SNOMED", "code": "441652008" }],
+    "minRnaIntegrity": [{ "system": "SNOMED", "code": "119376003" }, { "system": "SNOMED", "code": "441652008" }]
+  },
   "addOns": [
     { "id": "wes", "name": "Whole exome sequencing", "description": "Tumor exome at 200x, with variant calls.", "analysis": "whole-exome-sequencing", "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }], "priceUsd": 390, "per": "specimen", "turnaroundDays": 30 },
     { "id": "pathology-review", "name": "Pathology review", "description": "A pathologist confirms the diagnosis and estimates tumor content.", "specimenTypes": [{ "system": "SNOMED", "code": "119376003" }], "priceUsd": 60, "per": "specimen", "turnaroundDays": 10 }

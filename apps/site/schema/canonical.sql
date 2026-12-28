@@ -24,7 +24,11 @@ CREATE TABLE concept_ancestor (
 -- to it, so a question can't compare numbers in different units.
 CREATE TABLE measurement_unit (
   measurement_concept_id  BIGINT NOT NULL,
-  unit                    VARCHAR NOT NULL  -- UCUM
+  unit                    VARCHAR NOT NULL, -- UCUM
+  -- For a score or a percentage: the lowest and highest it can be, and whether it only comes in whole numbers.
+  lowest                  DOUBLE,
+  highest                 DOUBLE,
+  whole                   BOOLEAN NOT NULL
 );
 
 CREATE TABLE cdm_source (
@@ -104,7 +108,7 @@ CREATE TABLE specimen_inventory (
   tube_type            VARCHAR,
   preservation         VARCHAR,
   tissue_status        VARCHAR,
-  tumor_origin         VARCHAR,
+  tumor_origin         VARCHAR,           -- this and the next only for tissue with the status tumor
   tumor_percent        DOUBLE,
   rna_integrity        DOUBLE,            -- RIN, 1 to 10
   viability_percent    DOUBLE,

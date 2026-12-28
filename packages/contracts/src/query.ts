@@ -31,8 +31,8 @@ const event = {
   onTreatment: Codes.optional().describe("For an observation such as a response or a progression: it was recorded about any of these treatments, or a narrower one."),
 };
 const makesSense = (e: { type: EventType; value?: unknown; result?: unknown; onTreatment?: unknown }) =>
-  (e.type === "measurement" || (e.value === undefined && e.result === undefined)) && (e.type === "observation" || e.onTreatment === undefined);
-const NO_SENSE = { message: "only a measurement has a value or a result, and only an observation has onTreatment" };
+  (e.type === "measurement" || (e.value === undefined && e.result === undefined)) && !(e.value && (e.result === "above-normal" || e.result === "below-normal")) && (e.type === "observation" || e.onTreatment === undefined);
+const NO_SENSE = { message: "only a measurement has a value or a result, not a value together with above-normal or below-normal, and only an observation has onTreatment" };
 
 /** Something on record about a patient, whenever it was. */
 export const RecordedEvent = z.strictObject(event).refine(makesSense, NO_SENSE);

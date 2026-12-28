@@ -11,6 +11,8 @@ export interface Concept {
   name: string;
   /** What a measurement's numbers are in, in UCUM. */
   unit?: string;
+  /** The lowest and highest number that a score or percentage can be, and whether it only comes in whole ones. */
+  scale?: { min: number; max: number; whole?: true };
   /** The next wider codes in the list. One from another system has that in front, such as LOINC:21702-6. */
   parents?: string[];
   /** ICD-10-CM codes that start like this mean it. For hospitals that code diagnoses that way. */
