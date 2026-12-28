@@ -14,6 +14,8 @@ interface Page {
   searches: Map<number, Asked>;
   findings: Map<number, Finding>;
   chosen?: number;
+  /** The searches set side by side above the pieces, once a query was changed by hand. */
+  compared: number[];
   /** While something is running, or when the conversation is full. */
   busy: boolean;
   onChoose(search: number): void;
@@ -109,7 +111,9 @@ function useShown(search: number): { asked: Asked | undefined; tried: boolean } 
 
 /** One search, a hospital on each row. */
 export function Hospitals({ search, titled }: { search: number; titled?: boolean }) {
-  const { entry, chosen, onChoose } = usePage(), { asked, tried } = useShown(search);
+  const { entry, chosen, compared, onChoose } = usePage(), { asked, tried } = useShown(search);
+  // The comparison above already gives these counts, prices and turnarounds.
+  if (asked && compared.includes(asked.search.number)) return null;
   if (!asked?.sites) return <Waiting />;
   const number = asked.search.number, sets = wantsSets(asked), { result, rows } = asked.sites;
   const people = !countsPeople(asked) && asked.search.perPatient! > 1;

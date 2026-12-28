@@ -38,14 +38,15 @@ export function Result({ entry, entries, acts, first, noted, busy, full, onAsk, 
   const base = baseOf(entry), chosen = chosenIn(entry, acts);
   const named = asked.length > 1 || chosen !== base;
   const Title = first ? "h1" : "h2";
+  const searches = new Map(entries.flatMap((e) => e.asked).map((a) => [a.search.number, a]));
+  // A limit tried on the page shows its count there, so it needs no second table.
+  const elsewhere = changes.filter((a) => !triedIn(entry, searches, a));
+  const compared = elsewhere.length > 0 && base ? [base, ...elsewhere.slice(-4)].map((a) => a.search.number) : [];
   const page = {
-    entry, busy: busy || full, chosen: chosen?.search.number, onChoose: onPick, onChange, onAsk,
-    searches: new Map(entries.flatMap((e) => e.asked).map((a) => [a.search.number, a])),
+    entry, busy: busy || full, chosen: chosen?.search.number, compared, onChoose: onPick, onChange, onAsk,
+    searches,
     findings: new Map(entries.flatMap(({ literature: l }) => (l?.state === "done" ? l.findings : [])).map((f) => [f.number, f])),
   };
-
-  // A limit tried on the page shows its count there, so it needs no second table.
-  const elsewhere = changes.filter((a) => !triedIn(entry, page.searches, a));
 
   const [at, setAt] = useState(0);
   // What a changed query found is in the first tab, which may be closed or out of sight.
@@ -57,7 +58,7 @@ export function Result({ entry, entries, acts, first, noted, busy, full, onAsk, 
   const found = elsewhere.length > 0 || (entry.view ? pieces.some((p) => !["Stack", "Columns", "Design", "Papers"].includes(p.type)) : planned.length > 0);
   const tabs: Tab[] = [
     ...(found ? [{ name: !chosen ? "Results" : countsPeople(chosen) ? "Patients" : "Specimens", content: <div className="stack">
-      {elsewhere.length > 0 && base && <div ref={table}><Compare numbers={[base, ...elsewhere.slice(-4)].map((a) => a.search.number)} /></div>}
+      {compared.length > 0 && <div ref={table}><Compare numbers={compared} /></div>}
       <Pieces />
       {!noted && counts(entry) && <p className="small muted">≈ Hospitals add a little random noise to each count, then round it to the nearest 10.</p>}
     </div> }] : []),
