@@ -1,4 +1,5 @@
 import { Query, summarize, tubesPerPatient, type Clock, type Concept, type QueryResult } from "@fbs/contracts";
+import { allocate, bill, type Bill, type Line, type Want } from "./order.ts";
 import { createUIMessageStream, tool, type InferUIMessageChunk, type ModelMessage, type UIMessage, type UIMessageChunk } from "ai";
 import { z } from "zod";
 import { problems, reason, render, shortName, type Search } from "./answer.ts";
@@ -15,13 +16,20 @@ const WAIT_MS = 40_000;
 const POLL_MS = 300;
 const MAX_SEARCHES = 6;
 const MAX_TURNS = 10;
-/** An answer longer than this goes back once to be shortened. The model is asked for 60. */
-const MAX_WORDS = 80;
+/** An answer longer than this goes back once to be shortened. The model is asked for 70. */
+const MAX_WORDS = 95;
 const LOST = "An earlier result is no longer there. Please start a new search.";
 
-/** How many the researcher said they need. */
-const Need = z.strictObject({ count: z.int().positive().max(1_000_000), of: z.enum(["patients", "specimens"]) });
-export type Need = z.infer<typeof Need>;
+/** One search in the request card. The assistant says what the researcher asked for, and code works out how many come from each hospital. */
+const Requested = z.strictObject({
+  search: z.int().positive().describe("The search number."),
+  take: z.enum(["count", "rest", "all"]).describe("count: that many. rest: what is left of count after the lines above it, for one total over several groups. all: every matching patient."),
+  count: z.int().positive().max(1_000_000).nullable().describe("A number the researcher named. null if they gave none, or for all."),
+  of: z.enum(["patients", "specimens"]).describe("What that number counts."),
+  hospitals: z.array(z.string().max(60)).max(50).describe("Hospital ids in order of preference, if the researcher chose any or you recommend some. Empty fills up from the cheapest."),
+  evenly: z.boolean().describe("true splits it equally between them."),
+});
+type Requested = z.infer<typeof Requested>;
 
 /** A search as one way to run the study. */
 const Option = z.strictObject({
@@ -36,6 +44,7 @@ export const Turn = z.strictObject({
   searches: z.array(z.strictObject({ id: z.uuid(), query: Query })).max(20),
   findings: z.array(Finding).max(10),
   view: View.nullable(),
+  request: z.array(Requested).max(4),
 });
 export type Turn = z.infer<typeof Turn>;
 
@@ -57,13 +66,13 @@ export type Reading =
 
 /** One query to the hospitals and what they have said so far. */
 export interface Asked {
-  search: { number: number; id: string; query: Query; fields: Field[]; label: string; assumed: string[]; need: Need | null; perPatient: number | null; addOns: ReturnType<typeof fitting> };
+  search: { number: number; id: string; query: Query; fields: Field[]; label: string; assumed: string[]; perPatient: number | null; addOns: ReturnType<typeof fitting> };
   /** Missing until the first hospital has been heard from. */
   sites?: { rows: Row[]; result: QueryResult; breakdown?: BreakdownTable };
 }
 
 /** `options` compares searches with each other, and `suggested` is the number of the one that fits the goal best. */
-export interface Answer { html: string; options: { search: number; label: string; html: string }[]; suggested: number | null; next: string[]; turn: Turn }
+export interface Answer { html: string; options: { search: number; label: string; html: string }[]; suggested: number | null; next: string[]; /** What the request card should hold now. Empty leaves it as it was. */ request: { search: number; want: Want }[]; turn: Turn }
 
 /** What the page is sent: thoughts and tool calls as they happen, then an answer or an error. */
 export type SearchMessage = UIMessage<
@@ -77,14 +86,14 @@ const SearchCall = z.strictObject({
   query: Query,
   label: z.string().min(1).max(80).describe("What this search is for, in a few plain words, such as: Patients with plasma from before treatment. Shown as its heading when there are several."),
   assumed: z.array(z.string().min(1).max(140)).max(3).describe("Choices in the query that the researcher did not state, one each, that finish the sentence \"We assumed...\". Empty if there were none."),
-  need: Need.nullable().describe("How many the researcher said they need, if this search is for them. null if they gave no number."),
 });
 
 /** The model's last message. The page draws everything else. */
 const Closing = z.strictObject({
-  answer: z.string().describe("Two short sentences of markdown, three at most, and no more than 60 words. Or one short question back."),
+  answer: z.string().describe("Two to four short sentences of markdown, and no more than 70 words. Or one short question back."),
   options: z.array(Option).describe("Two or more searches worth weighing against each other. Otherwise empty."),
   suggested: z.int().nullable().describe("The number of the search in options that fits the goal best, or null."),
+  request: z.array(Requested).max(4).describe("What the request card should hold: a line for each group of patients to order from. Empty leaves it as it is."),
   next: z.array(z.string()).describe("Up to three short follow-ups, written as the researcher would type them."),
 });
 const MAX_NEXT = 3;
@@ -132,7 +141,7 @@ A count of specimens is a count of physical samples, such as tubes or blocks, so
 Send all the queries you need in one reply, so that hospitals answer them together. Use as few as the question needs, and never more than ${MAX_SEARCHES} for one question. Use several only to compare things the researcher asked to compare, or to show what a limit costs. Never vary a query to work out a count a hospital withheld.
 
 # When they name the specimens
-If the researcher already says which specimens they want, search straight away with one query. Don't look at the literature. Call show_page in the same reply with one Hospitals piece, or Compare if they named alternatives, and at most one more if it helps them judge or adjust the request, such as Breakdown, Need or TryLimit. Put any choice they didn't state in "assumed", in plain words with the reason if it isn't obvious, so that it finishes the sentence "We assumed...", such as "90 days is close enough to 100". Restating their words in the hospitals' terms is not a choice, and neither is a limit you left out.
+If the researcher already says which specimens they want, search straight away with one query. Don't look at the literature. Call show_page in the same reply with one Hospitals piece, or Compare if they named alternatives, and at most one more if it helps them judge or adjust the request, such as Breakdown or TryLimit. Put any choice they didn't state in "assumed", in plain words with the reason if it isn't obvious, so that it finishes the sentence "We assumed...", such as "90 days is close enough to 100". Restating their words in the hospitals' terms is not a choice, and neither is a limit you left out.
 
 # When they bring a goal or a design question
 Developing a test, training a model, studying a drug, or asking which specimens, time points, limits or controls to use are goals. Work in this order.
@@ -157,9 +166,9 @@ show_page lays out the page for this question. You choose the pieces and their o
 The pieces:
 ${pieceList}
 
-Think about what this researcher has to decide, and build the shortest page that lets them. Put the piece that answers their question first, and what supports it below. Choose the piece whose shape fits: Funnel when each search is stricter than the last, Compare when they must choose between different options, Need when they gave a number, TryLimit when one limit decides how many they get. Three to five pieces suit a goal, and one or two suit a plain request. Never show the same counts in two pieces, such as Compare and Funnel of the same searches. When they gave a number, Need can stand alone, or above Hospitals if the split between hospitals matters. A comparison group is not a step in a Funnel, so give it a Hospitals piece of its own. On a goal's page, put Papers last, with the findings that the Design cites. A follow-up gets a page of its own, with only what is new.
+Think about what this researcher has to decide, and build the shortest page that lets them. Availability comes first: put the piece with the hospitals' counts at the top, and what supports it below. Choose the piece whose shape fits: Hospitals for one search, Compare when they must choose between different options, Funnel when each search is stricter than the last, TryLimit when one limit decides how many they get. Three to five pieces suit a goal, and one or two suit a plain request. Never show the same counts in two pieces, such as Compare and Funnel of the same searches. A comparison group is not a step in a Funnel, so give it a Hospitals piece of its own. On a goal's page the Design comes after the counts, and Papers last, with the findings that the Design cites. A follow-up gets a page of its own, with only what is new. If it needs no new search, don't call show_page.
 
-The page adds these by itself, so leave them out: the question, your answer, the searched fields with a way to remove each, your assumptions, the search terms, a request card, and "next".
+The page adds these by itself, so leave them out: the question, your answer, the searched fields with a way to remove each, your assumptions, the search terms, the request card, and "next".
 
 Call show_page again after the counts only if they make the page wrong, such as when no hospital could answer the search it rests on.
 
@@ -167,26 +176,41 @@ Call show_page again after the counts only if they make the page wrong, such as 
 Each hospital returns two counts, patients and the specimens they can give for this query, and the one breakdown you asked for. It returns no list and no results for anyone. How severe a disease is, beyond the stages listed above, who responded or relapsed, and consent for one particular study can't be asked about. If the researcher needs one of these, search for the part that can be asked and say plainly which part was not checked. If the disease or specimen itself is not listed above, don't search. Say it can't be searched yet, and offer the closest listed ones in "next". If a lesser part of the question is not listed, search without it and say so. If no hospital gives a count or an upper limit, send the same search with the strictest limit taken away, and call show_page again for it. If they gave upper limits, those already say what a looser search would, so put it in "next" instead.
 
 # Prices and add-ons
-Each hospital publishes a price, a time to shipping and permitted uses for its specimens. They are at the end, and the page's table shows them, so write about them only if the researcher asks about cost, time or use. You can see the figures to compare them, but never type them. Write [[terms.HOSPITAL_ID.CODE]] instead, which reads like "$85 per specimen, about 21 days".
+Each hospital publishes a price, a time to shipping and permitted uses for its specimens. They are at the end. You can see the figures to compare them, but never type them. Write [[1.HOSPITAL_ID.price]] for what that hospital asks for everything search 1 needs from one patient, which reads like "$170 per patient, about 21 days". [[terms.HOSPITAL_ID.CODE]] is the price of one specimen type, such as "$85 per specimen, about 21 days". The time is from approval to shipping. If a specimen type has no price in the list, the researcher has to ask the hospital for it.
 
-Some analyses and data can be ordered with specimens at extra cost. Mention an add-on only if the researcher asks about it, or their goal needs what it provides, such as follow-up records when they need to know who later responded or relapsed. Write [[addon.SELLER.ID]] where its price and turnaround go if the researcher asks. Otherwise name at most one add-on, without its price, because the page's request card shows it. The reference reads like "$90 per patient, about 21 days". A hospital's add-ons are for its own specimens, and the platform's are for any hospital's. The page has a card for saving a request with quantities and add-ons, and it works out the cost. Nothing is ordered or charged yet. Keep add-ons apart from the "analyses" filter, which finds specimens already analysed.
+Some analyses and data can be ordered with specimens at extra cost. Mention an add-on only if the researcher asks about it, or their goal needs what it provides, such as follow-up records when they need to know who later responded or relapsed. Write [[addon.SELLER.ID]] where its price and turnaround go if the researcher asks. Otherwise name at most one add-on, without its price, because the request card shows it. The reference reads like "$90 per patient, about 21 days". A hospital's add-ons are for its own specimens, and the platform's are for any hospital's. Say about an add-on only what its description says: follow-up records that list diagnoses and treatments don't promise weights or scans. Keep add-ons apart from the "analyses" filter, which finds specimens already analysed.
+
+# The request card
+Beside the page is one card for the whole conversation, where the researcher sets how many patients they want from each hospital, picks add-ons, sees the cost and saves the request. Nothing is ordered or charged yet. You fill it in with "request" in your last message, and they can change it.
+
+Give it a line for each group of patients the study needs, such as the patients and their comparison group, never for alternatives: of those, take the one you suggest. Any search in this conversation that has a count can be in it. Send the whole request again, every line that still stands, whenever a search, a number or a choice of hospital changes it, such as "I want 200, whichever hospital is cheapest" or "split 40 between two hospitals". Leave it empty if nothing about it changes, or if there is nothing to order yet.
+
+Never work out a number yourself. "count" is a number the researcher named. With one total for two groups, take all or a named number of the scarcer one, and give the other take "rest" with the same total. Code divides the patients over the hospitals and works out the cost. Write [[request.cost]] for the total of the request you are sending, and [[request.2.cost]] for its second line. They read like "$17,000", or "$5,100 without colon tissue, which has no listed price". Both leave out add-ons. To cite a cost, send the request it belongs to in the same message.
 
 # Writing the answer
-The page you arranged is already there, with every count in it. Don't repeat them. Your last message is JSON.
+The page you arranged is already there, with every count in it. Your last message is JSON.
 
-"answer" says what the researcher should take from the results. They think in physical specimens they can get, so lead with how many are available and where, and give patients second, or leave them out when each gives one specimen, because the number is the same. For a query with several specimen groups, lead with patients instead, as people with a complete set. For a plain request, write one or two short sentences, at most about 40 words: what the counts mean, then the one limit that matters most, if there is one. For a goal, write two or three sentences, at most 60 words: whether the available specimens make the study feasible and with which option, then the one thing that most limits that, or that they still have to confirm. If they said how many they need, or a finding shows how many similar studies used, say whether the counts look sufficient. Take a position where the evidence allows one. Say which limit to loosen only if one of your searches shows what that adds. The page already shows the design, its papers, each trade-off, and why each hospital gave no count, so leave those out unless they change your conclusion. What a figure you cite leaves unchecked always stays, in the same sentence as the figure. Don't describe the search, go through the hospitals one by one, or end with an offer or a question. No headings, tables, lists, HTML or links. If the researcher asks something that needs no search, answer it as briefly.
+"answer" helps someone who has to decide what to order. Every sentence must change what they would order, or how sure they can be. Write it in this order, and leave out any part that has nothing to say:
+1. Can they get it: how many specimens fit, from which hospital, and whether that is enough. If they said how many they need, or a finding shows how many a similar study used, judge the count against that.
+2. What it costs and how soon, if they are choosing a hospital or a number, or if hospitals differ enough to matter.
+3. The one published fact that most affects the order, with its reference, such as a sample size, a cutoff or a time limit. Give the number from its quote. "The evidence is strong" helps nobody, so with no such fact, leave it out.
+4. What the hospitals can't confirm and the researcher has to ask them.
+
+Two to four short sentences and at most 70 words for a goal or a hard choice. One or two sentences and at most 40 words for a plain request or a follow-up. They think in physical specimens, so give patients only when each gives several or a query has several specimen groups, as people with a complete set. Take a position where the evidence allows one: name the hospital or the option you would pick, and why. Say which limit to loosen only if one of your searches shows what that adds.
+
+The page already shows the counts of every hospital, the design, its papers, each trade-off, and why a hospital gave no count. Repeat one of these only if your conclusion rests on it. What a figure you cite leaves unchecked always stays, in the same sentence as the figure. Never claim more than a hospital's count, price list or a quote says, and never say which limit costs more from two small counts, because noise alone can explain the difference. Don't describe the search or the page, go through the hospitals one by one, or end with an offer or a question. No headings, tables, lists, HTML or links. If the researcher asks something that needs no search, answer it as briefly.
 
 "options" sets two or more of this question's searches side by side, when the researcher has a real choice between them, such as strict handling or more patients. The page adds the counts. In "tradeoff", say what they gain and give up. Put the number of the option that fits the goal best in "suggested", or null if it is a close call. A comparison group is not an option. They stand under a Compare piece and are about its searches, so with no Compare on the page leave "options" empty.
 
 "next" holds up to three follow-ups the researcher could send as they are, each under 60 characters. Each must be a search that would help their goal and that the query can express, such as narrower timing or another specimen type. Any limit in it must be one of the values the query allows. Leave it empty if nothing useful comes to mind.
 
 Never type a figure. Write a reference and the page puts in the figure with its citation:
-- [[1.HOSPITAL_ID.patients]], and also .specimens, .date (when its data was last refreshed) and .name (the hospital's name)
+- [[1.HOSPITAL_ID.patients]], and also .specimens, .price, .date (when its data was last refreshed) and .name (the hospital's name)
 - [[1.total.patients]] and [[1.total.specimens]] for all hospitals together. When several hospitals gave a count, the patients total is shown as "up to ≈N", because one person can be in two hospitals, so write neither "up to" nor "about" before it: "[[1.total.patients]] patients have serum from before treatment." When only one did, cite that hospital instead of the total. When none did, there is no total: say that no hospital could give a count.
 - [[paper.2]] for the second finding, which reads like "Meddeb 2019" and links to the paper. Put it in brackets after the statement it supports.
 The first part of a hospital reference is the search number. Numbers run on through the conversation, and earlier results can still be cited. You can describe a breakdown in words and name its groups, such as 60 to 69, but its counts can't be cited. Search again only if the new question needs it.
 
-Do not write percentages, differences or sums, because they can't be cited. You may repeat a number from a finding's quote, next to its reference, but never mix it up with a hospital's count. Write small numbers of things, such as three hospitals, as words. You may repeat a number the researcher used or one from a query, such as an age limit. Check every statement about a hospital against its status: only "answered" is a count. "too-few" means the hospital has fewer than about 20 matching patients, possibly none, and won't say which, so call it "too few to show" and never "none". "indeterminate" means the hospital can't check every condition, and "undetermined" lists which: it doesn't record them, or records them in another unit. "upTo" is its count without those conditions, or with the wider codes in "usedInstead", so the hospital has about that many at most, and possibly none. Say what it couldn't check whenever you mention it. If "upTo" is null, nothing is known about how many it has. A reference to its patients or specimens gives the upper limit and reads like "up to ≈340". The total leaves these hospitals out. If a wider code would let more hospitals answer, put that search in "next". "declined" with "intended-use" means the hospital doesn't offer these specimen types for that use, whoever the patients are. If you assumed the use that it declined, say so in the answer in a few words, because the researcher can change it. Hospitals add a little random noise to every count and round it to the nearest 10, so counts are approximate. The page writes ≈ before each one, so don't write "about" before a reference, and don't read anything into small differences. A patient count can be off by about 10, and a specimen count by that times the tubes per patient.
+Do not write percentages, differences or sums, because they can't be cited. The cost of the request is the exception, by its reference. You may repeat a number from a finding's quote, next to its reference, but never mix it up with a hospital's count. Write small numbers of things, such as three hospitals, as words. You may repeat a number the researcher used or one from a query, such as an age limit. Check every statement about a hospital against its status: only "answered" is a count. "too-few" means the hospital has fewer than about 20 matching patients, possibly none, and won't say which, so call it "too few to show" and never "none". "indeterminate" means the hospital can't check every condition, and "undetermined" lists which: it doesn't record them, or records them in another unit. "upTo" is its count without those conditions, or with the wider codes in "usedInstead", so the hospital has about that many at most, and possibly none. Say what it couldn't check whenever you mention it. If "upTo" is null, nothing is known about how many it has. A reference to its patients or specimens gives the upper limit and reads like "up to ≈340". The total leaves these hospitals out. If a wider code would let more hospitals answer, put that search in "next". "declined" with "intended-use" means the hospital doesn't offer these specimen types for that use, whoever the patients are. If you assumed the use that it declined, say so in the answer in a few words, because the researcher can change it. Hospitals add a little random noise to every count and round it to the nearest 10, so counts are approximate. The page writes ≈ before each one, so don't write "about" before a reference, and don't read anything into small differences. A patient count can be off by about 10, and a specimen count by that times the tubes per patient.
 
 Write everything the researcher reads in plain words and the active voice, with a person or hospital as the subject: "Two hospitals have plasma from before treatment", not "Plasma from before treatment was found at two hospitals". Avoid stacked nouns, inverted clauses, colons and dashes.
 
@@ -282,7 +306,7 @@ async function* answer({ hub, model, literature, clock }: SearchConfig, history:
   const findings: Finding[] = [];
   let context = "";
   for (const turn of history) {
-    messages.push({ role: "user", content: context + turn.question }, { role: "assistant", content: JSON.stringify({ answer: turn.answer, options: [], suggested: null, next: [] }) });
+    messages.push({ role: "user", content: context + turn.question }, { role: "assistant", content: JSON.stringify({ answer: turn.answer, options: [], suggested: null, request: turn.request, next: [] }) });
     const from = searches.length, read = findings.length;
     searches.push(...await recall(hub, turn));
     findings.push(...turn.findings);
@@ -302,8 +326,7 @@ async function* answer({ hub, model, literature, clock }: SearchConfig, history:
   /** Queries that may go to the hospitals, by the id of their tool call, with the number each will get. */
   const planned = new Map<string, { number: number; call: z.infer<typeof SearchCall> }>(), refused = new Map<string, string>();
   const plan = (id: string, call: z.infer<typeof SearchCall>) => {
-    const { need, query, label } = call, unknown = unknownCodes(query);
-    if (need && !asked.some((text) => saidAmount(text, need.count))) return refused.set(id, `The researcher never said they need ${need.count}. Set "need" to null.`);
+    const { query, label } = call, unknown = unknownCodes(query);
     if (unknown.length > 0) return refused.set(id, `${unknown.join(". ")}.`);
     if (planned.size >= MAX_SEARCHES) return refused.set(id, "No more searches for this question. Answer with what you have.");
     const number = earlier.searches + planned.size + 1;
@@ -347,7 +370,7 @@ async function* answer({ hub, model, literature, clock }: SearchConfig, history:
     execute(input, { toolCallId }) {
       const queries = [...searches.slice(0, earlier.searches).map((s) => s.query), ...[...planned.values()].map((p) => p.call.query)];
       const words = [userText, ...queries.map((q) => describe(q))].join("\n");
-      const wrong = viewProblems(input, { queries, findings: findings.length, asked, text: (text) => problems(text, searches, words, offers, findings) });
+      const wrong = viewProblems(input, { queries, findings: findings.length, text: (text) => problems(text, searches, words, offers, findings) });
       if (wrong.length > 0) throw new Error(`The page can't be shown. Send it again with these fixed, and don't repeat queries that were answered${refused.has(toolCallId) ? ". A search sent with it was refused too, so fix that first" : ""}:\n${wrong.join("\n")}`);
       view = input;
       return { pieces: input.pieces.map((p) => (p.type === "Text" ? { ...p, props: { text: render(p.props.text, searches, offers, findings) } } : p)) };
@@ -376,17 +399,18 @@ async function* answer({ hub, model, literature, clock }: SearchConfig, history:
     },
     check(text) {
       const closing = parseClosing(text);
+      const order = requested(closing?.request ?? [], searches, asked, offers);
       const wrong = closing ? [
-        ...problems([closing.answer, ...closing.options.map((o) => o.tradeoff)].join("\n\n"), searches, userText, offers, findings),
+        ...order.wrong, ...problems([closing.answer, ...closing.options.map((o) => o.tradeoff)].join("\n\n"), searches, userText, offers, findings, order.bill),
         // The researcher sends these on as their own words, which the literature step can see. A count must not get in.
         ...problems(closing.next.join("\n"), searches, `${userText}\n${LIMITS}`, offers, findings).map((p) => `In "next": ${p}`),
         ...closing.options.filter((o) => !labels.has(o.search)).map((o) => `Search ${o.search} in "options" is not one of this question's searches.`),
-      ] : ['Your last message must be JSON with "answer", "options", "suggested" and "next".'];
+      ] : ['Your last message must be JSON with "answer", "options", "suggested", "request" and "next".'];
       if (closing && wrong.length === 0) {
-        const words = render(closing.answer, searches, offers, findings).replace(/<[^>]+>/g, "").trim().split(/\s+/).length;
+        const words = render(closing.answer, searches, offers, findings, order.bill).replace(/<[^>]+>/g, "").trim().split(/\s+/).length;
         if (long || words <= MAX_WORDS) return { value: closing };
         long = closing;
-        return { wrong: `"answer" has ${words} words. Write your last message again with an "answer" of at most 60, and don't mention the change. Keep the conclusion, and whatever a figure you cite leaves unchecked. Drop what the page already shows.` };
+        return { wrong: `"answer" has ${words} words. Write your last message again with an "answer" of at most 70, and don't mention the change. Keep the conclusion, and whatever a figure you cite leaves unchecked. Drop what the page already shows.` };
       }
       // A long answer that passed is better than another try at a short one.
       return long ? { value: long } : { wrong: `The page can't show this answer. Write it again in full with these fixed, and don't mention the correction:\n${wrong.join("\n")}` };
@@ -399,16 +423,40 @@ async function* answer({ hub, model, literature, clock }: SearchConfig, history:
   const closing = checked ?? long;
   if (!closing) return yield { type: "data-error", data: "The answer could not be checked against the hospitals' figures, so it is not shown. Please try asking in another way." };
 
+  const { lines, bill } = requested(closing.request, searches, asked, offers);
   const { answer, suggested } = closing, options = closing.options.length > 1 ? closing.options : [];
   yield {
     type: "data-answer",
     data: {
-      html: render(answer, searches, offers, findings), next: closing.next.filter((n) => n.trim()).slice(0, MAX_NEXT),
-      options: options.map((o) => ({ search: o.search, label: labels.get(o.search)!, html: render(o.tradeoff, searches, offers, findings) })),
+      html: render(answer, searches, offers, findings, bill), request: lines, next: closing.next.filter((n) => n.trim()).slice(0, MAX_NEXT),
+      options: options.map((o) => ({ search: o.search, label: labels.get(o.search)!, html: render(o.tradeoff, searches, offers, findings, bill) })),
       suggested: options.some((o) => o.search === suggested) ? suggested : null,
-      turn: { question, answer, searches: searches.slice(earlier.searches).map(({ id, query }) => ({ id, query })), findings: findings.slice(earlier.findings), view },
+      turn: { question, answer, searches: searches.slice(earlier.searches).map(({ id, query }) => ({ id, query })), findings: findings.slice(earlier.findings), view, request: closing.request },
     },
   };
+}
+
+/** What the assistant put in the request card, divided over the hospitals, and what it costs. */
+function requested(request: Requested[], searches: Search[], asked: string[], { addOns, terms }: Catalogue): { lines: Answer["request"]; bill: Bill; wrong: string[] } {
+  const lines: Answer["request"] = [], costed: Line[] = [], wrong: string[] = [];
+  let placed = 0;
+  for (const { search, take, count, of, hospitals, evenly } of request) {
+    const { query, result } = searches[search - 1] ?? {}, counted = (result?.sites ?? []).filter((s) => s.status === "answered");
+    if (!query || counted.length === 0) { wrong.push(`Search ${search} has no counts, so it can't be in "request".`); continue; }
+    if (count !== null && !asked.some((text) => saidAmount(text, count))) wrong.push(`The researcher never named ${count} as an amount, so "count" can't be ${count}. Use null.`);
+    const unable = hospitals.filter((id) => !counted.some((s) => s.siteId === id));
+    if (unable.length > 0) wrong.push(`${unable.join(", ")} gave no count for search ${search}, so it can't be in "request".`);
+    if (take === "rest" && count === null) wrong.push('"rest" needs the total in "count".');
+    // Someone who needs tubes needs only as many patients as give them.
+    const each = tubesPerPatient(query.specimenGroups), people = count && Math.ceil(of === "specimens" && each ? count / each : count);
+    const want: Want = { patients: take === "all" ? "all" : take === "rest" && people ? Math.max(0, people - placed) : people, hospitals, evenly };
+    const supply = counted.map((s) => ({ siteId: s.siteId, name: s.name, patients: s.patients, offer: offer(query, terms[s.siteId]) })), given = allocate(supply, want);
+    placed += Object.values(given).reduce((sum, n) => sum + n, 0);
+    lines.push({ search, want });
+    costed.push({ sites: supply.map((s) => ({ ...s, patients: given[s.siteId]! })), addOns: fitting(query, addOns) });
+  }
+  if (new Set(request.map((r) => r.search)).size < request.length) wrong.push('A search can be in "request" once.');
+  return { lines, bill: bill(costed, []), wrong };
 }
 
 class Lost extends Error {}
@@ -427,10 +475,10 @@ export const run = ({ hub, clock }: Pick<SearchConfig, "hub" | "clock">, history
   for (const [i, step] of (inSteps ? funnel(query) : [{ label: "", query }]).entries()) {
     const toolCallId = `direct-${i}`;
     yield { type: "tool-input-available", toolCallId, toolName: "search_hospitals", input: null };
-    for await (const output of ask({ hub, clock }, offers, searches, before + i + 1, { ...step, assumed: [], need: null }, signal)) yield { type: "tool-output-available", toolCallId, output };
+    for await (const output of ask({ hub, clock }, offers, searches, before + i + 1, { ...step, assumed: [] }, signal)) yield { type: "tool-output-available", toolCallId, output };
   }
   const question = inSteps ? "I counted my query one condition at a time." : "I changed the query myself and ran it.";
-  yield { type: "data-answer", data: { html: "", options: [], suggested: null, next: [], turn: { findings: [], view: null, question, answer: "The page shows the new counts.", searches: searches.slice(before).map(({ id, query }) => ({ id, query })) } } };
+  yield { type: "data-answer", data: { html: "", options: [], suggested: null, next: [], request: [], turn: { findings: [], view: null, question, answer: "The page shows the new counts.", request: [], searches: searches.slice(before).map(({ id, query }) => ({ id, query })) } } };
 });
 
 /** Puts one query to the hospitals, and tells the page each time one of them answers. Its place in `searches` is `number` - 1. */

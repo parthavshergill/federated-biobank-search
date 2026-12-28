@@ -33,7 +33,7 @@ export interface Evidence {
 const SearchCall = z.strictObject({ terms: z.string().min(1).max(120).describe("Plain keywords, about three to seven, with no operators or quotes.") });
 const Brief = z.object({
   findings: z.array(z.object({
-    claim: z.string().describe("What the paper shows that bears on the choice of specimens, in one plain sentence of at most 25 words."),
+    claim: z.string().describe("What the paper shows that bears on the choice of specimens, in one plain sentence of at most 25 words. Include the number that matters, such as how many patients or which cutoff."),
     pmid: z.string(),
     quote: z.string().describe("The part of the abstract that shows it, copied exactly, at most 40 words, with nothing left out of the middle."),
   })).describe(`At most ${MAX_FINDINGS}, the most useful first. Empty if no paper helps.`),
@@ -47,7 +47,8 @@ Look for evidence on the choices that decide whether specimens will work for thi
 - when to collect it, relative to the treatment or event
 - handling limits that change the measurement, such as time to processing, freeze-thaw cycles, volume or tube type
 - who to compare with, and which patients to leave out
-- how many patients similar studies needed
+- how many patients similar studies used, so that a hospital's count can be judged against it
+- the cutoff that defines the groups, such as how much weight loss counts as a response
 
 Start with two or three calls to search_literature in the same reply, each on a different choice. PubMed ranks by meaning, so use three to six plain keywords such as "cell-free DNA plasma EDTA delayed processing", and name the method and specimen, not the scientist's whole goal. Too many words find nothing. If a search finds nothing useful, try once more with fewer. Never send more than ${MAX_TERMS} searches in all. Leave out anything that could identify the scientist, their company or an unpublished compound.
 

@@ -301,3 +301,8 @@ hospitals directly. It costs no model call, so it doesn't count towards the dail
 **A specimen request holds no personal details.** It saves the query, the number of patients per
 hospital, the add-ons and an estimate, under a reference that can't be guessed. Hospitals don't
 see it yet. Contact details, approval and payment need a login first.
+
+**A conversation has one specimen request.** It holds a line for each group of patients, such as cases and controls, and
+stays beside the chat until the researcher saves it. The assistant may put in only numbers the researcher named. Code divides
+the patients over the hospitals, from the cheapest unless told otherwise, and adds up the cost. A part nobody has priced is
+named next to the total instead of hiding it.
