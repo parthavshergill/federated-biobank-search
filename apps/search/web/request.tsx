@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { allocate, bill, costText, sameAddOn, type Charge, type Line } from "../src/order.ts";
+import { allocate, applies, bill, choices, costText, type Charge, type Line, type AddOnPick } from "../src/order.ts";
 import type { Asked } from "./conversation.ts";
-import type { Requested } from "./lines.ts";
+import type { addOnsOf, Requested } from "./lines.ts";
 import { number, usd, type Site } from "./words.ts";
 
 type Answered = Extract<Site, { status: "answered" }>;
-const addOnKey = ({ siteId, id }: { siteId: string | null; id: string }) => `${siteId ?? ""}/${id}`;
+const keyOf = ({ siteId, id, specimen }: AddOnPick) => `${siteId ?? ""}/${id}/${specimen ?? ""}`;
 const nameOf = ({ search, change }: Asked) => change ?? search.label;
 const gives = ({ search }: Asked) => {
   const each = search.perPatient;
@@ -17,9 +17,10 @@ const Charges = ({ charges }: { charges: Charge[] }) => charges.map((c) => (
 ));
 
 /** One request for the whole conversation, with a line for each group of patients. */
-export function RequestCard({ lines: wanted, onRemove }: { lines: Requested[]; onRemove(asked: Asked): void }) {
+export function RequestCard({ lines: wanted, given, onRemove }: { lines: Requested[]; given: ReturnType<typeof addOnsOf>; onRemove(asked: Asked): void }) {
   const [typed, setTyped] = useState<Record<string, string>>({});
-  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  // What someone ticked holds until the assistant puts other add-ons in.
+  const [ticked, setTicked] = useState<{ of: string; keys: string[] }>({ of: "", keys: [] }), picked = ticked.of === given.of ? ticked.keys : given.picks.map(keyOf);
   const [state, setState] = useState<{ saving?: boolean; problem?: string; reference?: string; saved?: string }>({});
   const card = useRef<HTMLElement>(null);
 
@@ -32,13 +33,11 @@ export function RequestCard({ lines: wanted, onRemove }: { lines: Requested[]; o
       .map((s) => ({ ...s, has: s.patients, patients: Math.max(0, Math.min(s.patients, Math.floor(Number(s.text) || 0))) }));
     return { asked, want, sites: filled, addOns: asked.search.addOns, people: filled.reduce((sum, s) => sum + s.patients, 0), found: Object.values(start).reduce((sum, n) => sum + n, 0) };
   });
-  const inUse = (siteId: string | null) => lines.some((l) => l.sites.some((s) => (siteId === null || s.siteId === siteId) && s.patients > 0));
-  const offers = lines.flatMap((l) => l.addOns.filter((a) => a.siteId === null || l.sites.some((s) => s.siteId === a.siteId))).filter((a, i, all) => all.findIndex((b) => sameAddOn(a, b)) === i);
-  const chosen = offers.filter((a) => picked.has(addOnKey(a)) && inUse(a.siteId));
+  const offers = choices(lines), chosen = offers.map((o) => o.pick).filter((p) => picked.includes(keyOf(p)) && applies(lines, p));
   const cost = bill(lines satisfies Line[], chosen), everyone = lines.reduce((sum, l) => sum + l.people, 0);
   const body = JSON.stringify({
     lines: lines.filter((l) => l.people > 0).map(({ asked: { search }, sites }) => ({ queryId: search.id, query: search.query, sites: sites.filter((s) => s.patients > 0).map(({ siteId, patients }) => ({ siteId, patients })) })),
-    addOns: chosen.map(({ siteId, id }) => ({ siteId, id })),
+    addOns: chosen,
   });
   // A receipt stands only for what was saved.
   const receipt = state.saved === body;
@@ -70,7 +69,7 @@ export function RequestCard({ lines: wanted, onRemove }: { lines: Requested[]; o
     return (
       <aside ref={card} aria-label="Specimen request">
         <p>We saved your request as <strong className="nowrap">{state.reference}</strong>.</p>
-        {lines.filter((l) => l.people > 0).map(({ asked, people }) => <p key={asked.search.number}><strong>{nameOf(asked) || "Your own query"}</strong><br />{number(people)} {people === 1 ? "patient" : "patients"}. {gives(asked)}{gives(asked) && "."}</p>)}
+        {lines.filter((l) => l.people > 0).map(({ asked, people }) => <p key={asked.search.number}><strong>{nameOf(asked) || "Your own query"}</strong><br />{number(people)} {people === 1 ? "patient" : "patients"}. {asked.search.perPatient !== 1 && gives(asked) && `${gives(asked)}.`}</p>)}
         {costs}{total}
         <p className="small muted">No hospital has seen it yet, and we haven't ordered or charged anything. Each hospital has to approve a request before it ships.</p>
         <details><summary>Conditions</summary>
@@ -84,28 +83,31 @@ export function RequestCard({ lines: wanted, onRemove }: { lines: Requested[]; o
     <aside ref={card} aria-label="Specimen request">
       {lines.map(({ asked, want, sites, found }) => (
         <section key={asked.search.number} className="line">
-          <div className="top">{nameOf(asked) && <h3>{nameOf(asked)}</h3>}{several && <button type="button" className="link small" aria-label={`Remove ${nameOf(asked)}`} onClick={() => onRemove(asked)}>Remove</button>}</div>
-          {gives(asked) && <p className="small muted">{gives(asked)}</p>}
           <table>
-            <thead><tr><th scope="col">Hospital</th><th scope="col" className="num">Patients</th></tr></thead>
+            <thead><tr>
+              <th scope="col">{nameOf(asked) || "Hospital"}{several && <> <button type="button" className="link small" aria-label={`Remove ${nameOf(asked)}`} onClick={() => onRemove(asked)}>Remove</button></>}</th>
+              <th scope="col" className="num">Patients</th>
+            </tr></thead>
             <tbody>{sites.map((s) => (
               <tr key={s.siteId}><td>{s.name}</td><td className="num"><input type="number" min={0} max={s.has} step={10} aria-label={`Patients from ${s.name}`} value={s.text} onChange={(e) => setTyped({ ...typed, [s.key]: e.target.value })} />{Number(s.text) > s.has && <div className="small failed">Has ≈{number(s.has)}</div>}</td></tr>
             ))}</tbody>
           </table>
+          {gives(asked) && asked.search.perPatient !== 1 && <p className="small muted">{gives(asked)}</p>}
           {typeof want.patients === "number" && found < want.patients && <p className="small">{want.hospitals.length > 0 ? "The hospitals you chose have" : "The hospitals have"} {number(found)} of the {number(want.patients)} patients you asked for.</p>}
         </section>
       ))}
       {offers.length > 0 && <table>
         <thead><tr><th scope="col">Add-ons</th></tr></thead>
-        <tbody>{offers.map((a) => {
-          const key = addOnKey(a);
-          return (
-            <tr key={key}><td><label className="add" title={a.description}>
-              <input type="checkbox" checked={picked.has(key)} disabled={!inUse(a.siteId)} onChange={(e) => setPicked(e.target.checked ? new Set([...picked, key]) : new Set([...picked].filter((k) => k !== key)))} />
-              <span>{a.name}{a.siteId && <span className="muted small"><br />From {a.offeredBy}</span>}</span>
-              <span className="muted small">{usd(a.priceUsd)} per {a.per}</span>
-            </label></td></tr>
-          );
+        <tbody>{offers.filter((o, i) => offers.findIndex((p) => p.addOn === o.addOn) === i).map(({ addOn, several }) => {
+          const about = <><span>{addOn.name}{addOn.siteId && <span className="muted small"><br />From {addOn.offeredBy}</span>}</span><span className="muted small">{usd(addOn.priceUsd)} per {addOn.per}</span></>;
+          const ticks = offers.filter((o) => o.addOn === addOn).map(({ pick }) => (
+            <label key={keyOf(pick)} className="add">
+              <input type="checkbox" checked={picked.includes(keyOf(pick))} disabled={!applies(lines, pick)} aria-label={several ? `${addOn.name}, ${pick.specimen}` : undefined}
+                onChange={(e) => setTicked({ of: given.of, keys: e.target.checked ? [...picked, keyOf(pick)] : picked.filter((k) => k !== keyOf(pick)) })} />
+              {several ? <span>{pick.specimen}</span> : about}
+            </label>
+          ));
+          return <tr key={`${addOn.siteId ?? ""}/${addOn.id}`}><td title={addOn.description}>{several && <div className="add">{about}</div>}{ticks}</td></tr>;
         })}</tbody>
       </table>}
       {costs}

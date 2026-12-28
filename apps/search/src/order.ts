@@ -1,5 +1,4 @@
-import type { OfferedAddOn } from "@fbs/contracts";
-import type { SiteOffer } from "./offer.ts";
+import type { Fitting, SiteOffer } from "./offer.ts";
 
 /** How many patients to ask for, of whom, for one search. The assistant and the request card share this. */
 export interface Want {
@@ -36,9 +35,11 @@ export function allocate(supply: Supply[], { patients, hospitals, evenly }: Want
 /** One search in a request, with the patients asked of each hospital. */
 export interface Line {
   sites: { siteId: string; name: string; patients: number; offer?: SiteOffer | undefined }[];
-  /** The add-ons that fit its specimens, and how many times one applies to each patient. */
-  addOns: (OfferedAddOn & { perPatient: number | null })[];
+  /** The add-ons that fit its specimens. */
+  addOns: Fitting[];
 }
+/** An add-on in a request. One charged per specimen is chosen for each kind of specimen by itself, by the name of that kind. */
+export interface AddOnPick { siteId: string | null; id: string; specimen: string | null }
 /** A row of the bill. */
 export interface Charge {
   name: string;
@@ -48,36 +49,69 @@ export interface Charge {
   /** What the amount leaves out, because nobody publishes a price for it. */
   unpriced: string[];
 }
-export interface Bill { lines: Charge[][]; addOns: Charge[]; usd: number; unpriced: string[] }
+/** Of everything with a published price, and what that leaves out. */
+export interface Cost { usd: number; unpriced: string[] }
+export interface Bill extends Cost { lines: Charge[][]; /** For each line. */ patients: number[]; addOns: Charge[] }
 
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
 const people = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "patient" : "patients"}`;
-export const sameAddOn = (a: { siteId: string | null; id: string }, b: { siteId: string | null; id: string }) => a.siteId === b.siteId && a.id === b.id;
+
+type Named = { siteId: string | null; id: string };
+export const sameAddOn = (a: Named, b: Named) => a.siteId === b.siteId && a.id === b.id;
+
+/** An add-on for one kind of specimen, or for whatever it is charged by. */
+export interface Choice { pick: AddOnPick; addOn: Fitting; /** The type codes and tissue statuses of the specimens it is for. */ is: string[]; /** Whether it comes for other kinds of specimens too. */ several: boolean }
+/** Every add-on choice that some line has, once. */
+export function choices(lines: Line[]): Choice[] {
+  const all = lines.flatMap((l) => l.addOns.filter((a) => a.siteId === null || l.sites.some((s) => s.siteId === a.siteId)));
+  return all.filter((a, i) => all.findIndex((b) => sameAddOn(a, b)) === i).flatMap((addOn): Choice[] => {
+    const { siteId, id } = addOn, kinds = new Map(all.filter((a) => sameAddOn(a, addOn)).flatMap((a) => a.specimens.map((s) => [s.name, s.is] as const)));
+    if (addOn.per !== "specimen") return [{ pick: { siteId, id, specimen: null }, addOn, is: [], several: false }];
+    return [...kinds].map(([specimen, is]) => ({ pick: { siteId, id, specimen }, addOn, is, several: kinds.size > 1 }));
+  });
+}
+/** How many patients a choice is for. */
+const chosenFor = ({ sites, addOns }: Line, pick: AddOnPick) => {
+  const addOn = addOns.find((a) => sameAddOn(a, pick)), specimen = addOn?.specimens.find((s) => s.name === pick.specimen);
+  if (!addOn || (addOn.per === "specimen" && !specimen)) return [];
+  const patients = sites.filter((s) => pick.siteId === null || s.siteId === pick.siteId).reduce((sum, s) => sum + s.patients, 0);
+  return patients > 0 ? [{ patients, times: specimen ? specimen.perPatient : 1 }] : [];
+};
+export const applies = (lines: Line[], pick: AddOnPick) => lines.some((l) => chosenFor(l, pick).length > 0);
 
 /** What a request costs, as far as prices are published. */
-export function bill(lines: Line[], picked: { siteId: string | null; id: string }[]): Bill {
+export function bill(lines: Line[], picked: AddOnPick[]): Bill {
   const charges = lines.map(({ sites }) => sites.filter((s) => s.patients > 0).map(({ name, patients, offer }): Charge => {
     if (!offer) return { name, math: people(patients), usd: 0, unpriced: ["Specimens"] };
     return { name, math: `${people(patients)} × ${usd(offer.perPatientUsd)}`, usd: patients * offer.perPatientUsd, unpriced: offer.unpriced };
   }));
+  const offered = choices(lines);
   const addOns = picked.flatMap((pick): Charge[] => {
-    const fits = lines.flatMap(({ sites, addOns: offered }) => {
-      const addOn = offered.find((a) => sameAddOn(a, pick)), patients = sites.filter((s) => pick.siteId === null || s.siteId === pick.siteId).reduce((sum, s) => sum + s.patients, 0);
-      return addOn && patients > 0 ? [{ addOn, patients }] : [];
-    });
-    const { addOn } = fits[0] ?? {};
-    if (!addOn) return [];
-    if (addOn.per === "order") return [{ name: addOn.name, usd: addOn.priceUsd, unpriced: [] }];
-    if (fits.some((f) => f.addOn.perPatient === null)) return [{ name: addOn.name, usd: 0, unpriced: [addOn.name] }];
-    const times = fits.reduce((sum, f) => sum + f.patients * f.addOn.perPatient!, 0);
-    return [{ name: addOn.name, math: `${times.toLocaleString("en-US")} × ${usd(addOn.priceUsd)}`, usd: times * addOn.priceUsd, unpriced: [] }];
+    const fits = lines.flatMap((l) => chosenFor(l, pick)), choice = offered.find((o) => sameAddOn(o.pick, pick) && o.pick.specimen === pick.specimen);
+    if (!choice || fits.length === 0) return [];
+    const { addOn, several } = choice, name = several ? `${addOn.name}, ${pick.specimen!.toLowerCase()}` : addOn.name;
+    if (addOn.per === "order") return [{ name, usd: addOn.priceUsd, unpriced: [] }];
+    if (fits.some((f) => f.times === null)) return [{ name, usd: 0, unpriced: [name] }];
+    const times = fits.reduce((sum, f) => sum + f.patients * f.times!, 0);
+    return [{ name, math: `${times.toLocaleString("en-US")} × ${usd(addOn.priceUsd)}`, usd: times * addOn.priceUsd, unpriced: [] }];
   });
-  const all = [...charges.flat(), ...addOns];
-  return { lines: charges, addOns, usd: all.reduce((sum, c) => sum + c.usd, 0), unpriced: [...new Set(all.flatMap((c) => c.unpriced))] };
+  return { lines: charges, patients: lines.map((l) => l.sites.reduce((sum, s) => sum + s.patients, 0)), addOns, ...sum([...charges.flat(), ...addOns]) };
+}
+/** What some rows of a bill come to. */
+export const sum = (charges: Charge[]): Cost => ({ usd: charges.reduce((all, c) => all + c.usd, 0), unpriced: [...new Set(charges.flatMap((c) => c.unpriced))] });
+
+/** The largest number that some amount still pays for, up to `most`. Costs may only grow with it. */
+export function affordable(budget: number, most: number, cost: (n: number) => number): number {
+  let [low, high] = [0, most];
+  while (low < high) {
+    const n = Math.ceil((low + high) / 2);
+    if (cost(n) <= budget) low = n; else high = n - 1;
+  }
+  return low;
 }
 
 /** An amount in words, with what it leaves out. */
-export function costText({ usd: known, unpriced }: Pick<Bill, "usd" | "unpriced">): string {
+export function costText({ usd: known, unpriced }: Cost): string {
   const rest = unpriced.map((name) => name.toLowerCase()).join(" and ");
   return known === 0 && rest ? `no listed price for ${rest}` : `${usd(known)}${rest ? ` without ${rest}, which has no listed price` : ""}`;
 }

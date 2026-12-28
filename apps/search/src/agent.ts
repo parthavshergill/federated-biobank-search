@@ -1,12 +1,12 @@
 import { parentsOf, Query, summarize, tubesPerPatient, type Clock, type Concept, type QueryResult } from "@fbs/contracts";
-import { allocate, bill, type Bill, type Line, type Want } from "./order.ts";
+import { affordable, allocate, applies, bill, choices as addOnChoices, type Bill, type Line, type AddOnPick, type Want } from "./order.ts";
 import { createUIMessageStream, tool, type InferUIMessageChunk, type ModelMessage, type UIMessage, type UIMessageChunk } from "ai";
 import { z } from "zod";
 import { problems, reason, render, shortName, type Search } from "./answer.ts";
 import { Finding, findEvidence } from "./evidence.ts";
 import { paperUrl, type Literature } from "./literature.ts";
 import { breakdownTable, catalogue, fitting, offer, type BreakdownTable, type Catalogue, type SiteOffer } from "./offer.ts";
-import { funnel, digits, pieceList, saidAmount, View, viewProblems } from "./view.ts";
+import { funnel, digits, pieceList, saidAmount, saidMoney, View, viewProblems } from "./view.ts";
 import type { HubClient } from "./hub-client.ts";
 import { converse, Declined, type Model } from "./model.ts";
 import { BODY_SITES, codeName, describe, EVENTS, fields, SPECIMEN_TYPES, specimenName, unknownCodes, type Field } from "./vocabulary.ts";
@@ -29,7 +29,17 @@ const Requested = z.strictObject({
   hospitals: z.array(z.string().max(60)).max(50).describe("Hospital ids in order of preference, if the researcher chose any or you recommend some. Empty fills up from the cheapest."),
   evenly: z.boolean().describe("true splits it equally between them."),
 });
-type Requested = z.infer<typeof Requested>;
+/** What the request card should hold. */
+const Order = z.strictObject({
+  lines: z.array(Requested).min(1).max(4).describe("One for each group of patients to order from."),
+  addOns: z.array(z.strictObject({
+    seller: z.string().max(60).describe("The hospital id, or platform."),
+    id: z.string().max(60),
+    specimens: z.array(z.string().max(60)).max(5).describe("Which specimens it is for, by their type code or, between tissues, their tissue status, such as tumor. Empty for all that it fits."),
+  })).max(5).nullable().describe("Every add-on the request should have. null leaves those on the card as they are."),
+  budget: z.int().positive().max(100_000_000).nullable().describe("A sum in dollars that the researcher named. Lines with no count then get as many patients as it pays for, add-ons included, the same number each."),
+});
+type Order = z.infer<typeof Order>;
 
 /** A search as one way to run the study. */
 const Option = z.strictObject({
@@ -44,7 +54,7 @@ export const Turn = z.strictObject({
   searches: z.array(z.strictObject({ id: z.uuid(), query: Query })).max(20),
   findings: z.array(Finding).max(10),
   view: View.nullable(),
-  request: z.array(Requested).max(4),
+  request: Order.nullable(),
 });
 export type Turn = z.infer<typeof Turn>;
 
@@ -72,7 +82,7 @@ export interface Asked {
 }
 
 /** `options` compares searches with each other, and `suggested` is the number of the one that fits the goal best. */
-export interface Answer { html: string; options: { search: number; label: string; html: string }[]; suggested: number | null; next: string[]; /** What the request card should hold now. Empty leaves it as it was. */ request: { search: number; want: Want }[]; turn: Turn }
+export interface Answer { html: string; options: { search: number; label: string; html: string }[]; suggested: number | null; next: string[]; /** What the request card should hold now. Without one it stays as it was. */ request: { lines: { search: number; want: Want }[]; addOns: AddOnPick[] | null } | null; turn: Turn }
 
 /** What the page is sent: thoughts and tool calls as they happen, then an answer or an error. */
 export type SearchMessage = UIMessage<
@@ -93,7 +103,7 @@ const Closing = z.strictObject({
   answer: z.string().describe("Two to four short sentences of markdown, and no more than 70 words. Or one short question back."),
   options: z.array(Option).describe("Two or more searches worth weighing against each other. Otherwise empty."),
   suggested: z.int().nullable().describe("The number of the search in options that fits the goal best, or null."),
-  request: z.array(Requested).max(4).describe("What the request card should hold: a line for each group of patients to order from. Empty leaves it as it is."),
+  request: Order.nullable().describe("What the request card should hold. null leaves it as it is."),
   next: z.array(z.string()).describe("Up to three short follow-ups, written as the researcher would type them."),
 });
 const MAX_NEXT = 3;
@@ -189,9 +199,13 @@ Some analyses and data can be ordered with specimens at extra cost. Mention an a
 # The request card
 Beside the page is one card for the whole conversation, where the researcher sets how many patients they want from each hospital, picks add-ons, sees the cost and saves the request. Nothing is ordered or charged yet. You fill it in with "request" in your last message, and they can change it.
 
-Give it a line for each group of patients the study needs, such as the patients and their comparison group, never for alternatives: of those, take the one you suggest. Any search in this conversation that has a count can be in it. Send the whole request again, every line that still stands, whenever a search, a number or a choice of hospital changes it, such as "I want 200, whichever hospital is cheapest" or "split 40 between two hospitals". Leave it empty if nothing about it changes, or if there is nothing to order yet.
+Give it a line for each group of patients the study needs, such as the patients and their comparison group, never for alternatives: of those, take the one you suggest. Any search in this conversation that has a count can be in it. Send the whole request again, every line that still stands, whenever a search, a number, an add-on, a budget or a choice of hospital changes it, such as "I want 200, whichever hospital is cheapest", "80 with it and 80 without" or "split 40 between two hospitals". Use null if nothing about it changes, or if there is nothing to order yet. Never tell the researcher to set on the card what you can set yourself.
 
-Never work out a number yourself. "count" is a number the researcher named. With one total for two groups, take all or a named number of the scarcer one, and give the other take "rest" with the same total. Code divides the patients over the hospitals and works out the cost. Write [[request.cost]] for the total of the request you are sending, and [[request.2.cost]] for its second line. They read like "$17,000", or "$5,100 without colon tissue, which has no listed price". Both leave out add-ons. To cite a cost, send the request it belongs to in the same message.
+Never work out a number yourself. "count" is a number the researcher named. With one total for two groups, take all or a named number of the scarcer one, and give the other take "rest" with the same total. If they name a sum of money, put it in "budget" and leave "count" null in the lines that it should fill. Code divides the patients over the hospitals, works out how many a budget pays for, and adds up the cost.
+
+Put an add-on in "addOns" when the researcher asks for it, for the specimens they named, such as sequencing the tumors but not the blood. When they ask about money and the study can't be done without an add-on, such as measuring proteins to find a protein marker, include it too and say so, because it can cost more than the specimens. Otherwise leave it for them to choose.
+
+To cite the request that you are sending, write [[request.cost]] for its total with add-ons, [[request.2.cost]] for the specimens of its second line, [[request.addons]] for the add-ons, [[request.patients]] for the number of patients and [[request.2.patients]] for those of its second line. A cost reads like "$17,000", or "$5,100 without colon tissue, which has no listed price".
 
 # Writing the answer
 The page you arranged is already there, with every count in it. Your last message is JSON.
@@ -199,16 +213,16 @@ The page you arranged is already there, with every count in it. Your last messag
 "answer" helps someone who has to decide what to order. Every sentence must change what they would order, or how sure they can be. Write it in this order, and leave out any part that has nothing to say:
 1. Can they get it: how many specimens fit, from which hospital, and whether that is enough. If they said how many they need, or a finding shows how many a similar study used, judge the count against that.
 2. What it costs and how soon, if they are choosing a hospital or a number, or if hospitals differ enough to matter.
-3. The one published fact that most affects the order, with its reference, such as a sample size, a cutoff or a time limit. Give the number from its quote. "The evidence is strong" helps nobody, so with no such fact, leave it out.
-4. What the hospitals can't confirm and the researcher has to ask them.
+3. The one published fact that most affects the order, with its reference, such as how many patients a similar study used, a cutoff or a time limit. Give the number from its quote. How strong the evidence is, or how many markers a study found, changes no order, so with no better fact, leave it out.
+4. What the hospitals can't confirm and the researcher has to ask them. Only what no query can express: if one can, search for it now or put it in "next".
 
-Two to four short sentences and at most 70 words for a goal or a hard choice. One or two sentences and at most 40 words for a plain request or a follow-up. They think in physical specimens, so give patients only when each gives several or a query has several specimen groups, as people with a complete set. Take a position where the evidence allows one: name the hospital or the option you would pick, and why. Say which limit to loosen only if one of your searches shows what that adds.
+Two to four short sentences and at most 70 words for a goal or a hard choice. One or two sentences and at most 40 words for a plain request or a follow-up. They think in physical specimens, so give patients only when each gives several or a query has several specimen groups, as people with a complete set. Take a position where the evidence allows one: name the hospital or the option you would pick, and why. Once you have recommended a hospital, its price or its turnaround, don't say it again until it changes. A comparison group without a disease has none on record, so say "on record". If a follow-up adds a specimen or changes the intended use, say what that does to the count and the price, for the comparison group too, and name any hospital it rules out. Say which limit to loosen only if one of your searches shows what that adds.
 
 The page already shows the counts of every hospital, the design, its papers, each trade-off, and why a hospital gave no count. Repeat one of these only if your conclusion rests on it. What a figure you cite leaves unchecked always stays, in the same sentence as the figure. Never claim more than a hospital's count, price list or a quote says, and never say which limit costs more from two small counts, because noise alone can explain the difference. Don't describe the search or the page, go through the hospitals one by one, or end with an offer or a question. No headings, tables, lists, HTML or links. If the researcher asks something that needs no search, answer it as briefly.
 
 "options" sets two or more of this question's searches side by side, when the researcher has a real choice between them, such as strict handling or more patients. The page adds the counts. In "tradeoff", say what they gain and give up. Put the number of the option that fits the goal best in "suggested", or null if it is a close call. A comparison group is not an option. They stand under a Compare piece and are about its searches, so with no Compare on the page leave "options" empty.
 
-"next" holds up to three follow-ups the researcher could send as they are, each under 60 characters. Each must be a search that would help their goal and that the query can express, such as narrower timing or another specimen type. Any limit in it must be one of the values the query allows. Leave it empty if nothing useful comes to mind.
+"next" holds up to three follow-ups the researcher could send as they are, each under 60 characters. Each must be a search that would help their goal and that the query can express, such as narrower timing or another specimen type. Any limit in it must be one of the values the query allows. Offer at least one while the request can still be improved.
 
 Never type a figure. Write a reference and the page puts in the figure with its citation:
 - [[1.HOSPITAL_ID.patients]], and also .specimens, .price, .date (when its data was last refreshed) and .name (the hospital's name)
@@ -405,7 +419,7 @@ async function* answer({ hub, model, literature, clock }: SearchConfig, history:
     },
     check(text) {
       const closing = parseClosing(text);
-      const order = requested(closing?.request ?? [], searches, asked, offers);
+      const order = requested(closing?.request ?? null, searches, asked, offers);
       const wrong = closing ? [
         ...order.wrong, ...problems([closing.answer, ...closing.options.map((o) => o.tradeoff)].join("\n\n"), searches, userText, offers, findings, order.bill),
         // The researcher sends these on as their own words, which the literature step can see. A count must not get in.
@@ -429,12 +443,12 @@ async function* answer({ hub, model, literature, clock }: SearchConfig, history:
   const closing = checked ?? long;
   if (!closing) return yield { type: "data-error", data: "The answer could not be checked against the hospitals' figures, so it is not shown. Please try asking in another way." };
 
-  const { lines, bill } = requested(closing.request, searches, asked, offers);
+  const { request, bill } = requested(closing.request, searches, asked, offers);
   const { answer, suggested } = closing, options = closing.options.length > 1 ? closing.options : [];
   yield {
     type: "data-answer",
     data: {
-      html: render(answer, searches, offers, findings, bill), request: lines, next: closing.next.filter((n) => n.trim()).slice(0, MAX_NEXT),
+      html: render(answer, searches, offers, findings, bill), request, next: closing.next.filter((n) => n.trim()).slice(0, MAX_NEXT),
       options: options.map((o) => ({ search: o.search, label: labels.get(o.search)!, html: render(o.tradeoff, searches, offers, findings, bill) })),
       suggested: options.some((o) => o.search === suggested) ? suggested : null,
       turn: { question, answer, searches: searches.slice(earlier.searches).map(({ id, query }) => ({ id, query })), findings: findings.slice(earlier.findings), view, request: closing.request },
@@ -443,10 +457,11 @@ async function* answer({ hub, model, literature, clock }: SearchConfig, history:
 }
 
 /** What the assistant put in the request card, divided over the hospitals, and what it costs. */
-function requested(request: Requested[], searches: Search[], asked: string[], { addOns, terms }: Catalogue): { lines: Answer["request"]; bill: Bill; wrong: string[] } {
-  const lines: Answer["request"] = [], costed: Line[] = [], wrong: string[] = [];
+function requested(order: Order | null, searches: Search[], asked: string[], { addOns, terms }: Catalogue): { request: Answer["request"]; bill?: Bill; wrong: string[] } {
+  if (!order) return { request: null, wrong: [] };
+  const wrong: string[] = [], lines: { search: number; want: Want; query: Query; supply: Omit<Line["sites"][number], "patients">[]; has: Map<string, number> }[] = [];
   let placed = 0;
-  for (const { search, take, count, of, hospitals, evenly } of request) {
+  for (const { search, take, count, of, hospitals, evenly } of order.lines) {
     const { query, result } = searches[search - 1] ?? {}, counted = (result?.sites ?? []).filter((s) => s.status === "answered");
     if (!query || counted.length === 0) { wrong.push(`Search ${search} has no counts, so it can't be in "request".`); continue; }
     if (count !== null && !asked.some((text) => saidAmount(text, count))) wrong.push(`The researcher never named ${count} as an amount, so "count" can't be ${count}. Use null.`);
@@ -456,13 +471,37 @@ function requested(request: Requested[], searches: Search[], asked: string[], { 
     // Someone who needs tubes needs only as many patients as give them.
     const each = tubesPerPatient(query.specimenGroups), people = count && Math.ceil(of === "specimens" && each ? count / each : count);
     const want: Want = { patients: take === "all" ? "all" : take === "rest" && people ? Math.max(0, people - placed) : people, hospitals, evenly };
-    const supply = counted.map((s) => ({ siteId: s.siteId, name: s.name, patients: s.patients, offer: offer(query, terms[s.siteId]) })), given = allocate(supply, want);
-    placed += Object.values(given).reduce((sum, n) => sum + n, 0);
-    lines.push({ search, want });
-    costed.push({ sites: supply.map((s) => ({ ...s, patients: given[s.siteId]! })), addOns: fitting(query, addOns) });
+    const has = new Map(counted.map((s) => [s.siteId, s.patients]));
+    const supply = counted.map((s) => ({ siteId: s.siteId, name: s.name, offer: offer(query, terms[s.siteId]) }));
+    placed += Object.values(allocate(supply.map((s) => ({ ...s, patients: has.get(s.siteId)! })), want)).reduce((sum, n) => sum + n, 0);
+    lines.push({ search, want, query, supply, has });
   }
-  if (new Set(request.map((r) => r.search)).size < request.length) wrong.push('A search can be in "request" once.');
-  return { lines, bill: bill(costed, []), wrong };
+  if (new Set(order.lines.map((r) => r.search)).size < order.lines.length) wrong.push('A search can be in "request" once.');
+  if (wrong.length > 0) return { request: null, wrong };
+
+  const divided = (wants: Want[]) => lines.map(({ query, supply, has }, i): Line => {
+    const given = allocate(supply.map((s) => ({ ...s, patients: has.get(s.siteId)! })), wants[i]!);
+    return { sites: supply.map((s) => ({ ...s, patients: given[s.siteId]! })), addOns: fitting(query, addOns) };
+  });
+  let wants = lines.map((l) => l.want);
+  const offered = addOnChoices(divided(wants));
+  const picks = (order.addOns ?? []).flatMap(({ seller, id, specimens }): AddOnPick[] => {
+    const found = offered.filter(({ pick, is }) => (pick.siteId ?? "platform") === seller && pick.id === id
+      && (pick.specimen === null || specimens.length === 0 || is.some((one) => specimens.includes(one))));
+    if (found.length === 0) wrong.push(`The add-on ${seller}.${id} doesn't fit ${specimens.length > 0 ? "those specimens" : "the specimens in this request"}.`);
+    return found.map((f) => f.pick);
+  });
+  const { budget } = order, open = wants.flatMap((w, i) => (w.patients === null ? [i] : []));
+  if (budget !== null) {
+    const paid = (n: number) => bill(divided(wants.map((w, i) => (open.includes(i) ? { ...w, patients: n } : w))), picks), most = Math.max(0, ...open.flatMap((i) => [...lines[i]!.has.values()].reduce((sum, n) => sum + n, 0)));
+    if (!asked.some((text) => saidMoney(text, budget))) wrong.push(`The researcher never named $${budget}, so "budget" can't be that.`);
+    else if (open.length === 0) wrong.push('With a "budget", at least one line needs take "count" and count null, so that code can work out how many patients it pays for.');
+    else if (paid(1).usd === paid(0).usd) wrong.push('These specimens have no listed price, so nobody can say how far a budget goes. Use null for "budget".');
+    else { const n = affordable(budget, most, (n) => paid(n).usd); wants = wants.map((w, i) => (open.includes(i) ? { ...w, patients: n } : w)); }
+  }
+  const costed = divided(wants);
+  for (const pick of picks) if (!applies(costed, pick)) wrong.push(`${pick.siteId ?? "The platform"} sends nothing in this request that the add-on ${pick.id} could be for.`);
+  return { request: { lines: lines.map(({ search }, i) => ({ search, want: wants[i]! })), addOns: order.addOns && picks }, bill: bill(costed, picks), wrong };
 }
 
 class Lost extends Error {}
@@ -484,7 +523,7 @@ export const run = ({ hub, clock }: Pick<SearchConfig, "hub" | "clock">, history
     for await (const output of ask({ hub, clock }, offers, searches, before + i + 1, { ...step, assumed: [] }, signal)) yield { type: "tool-output-available", toolCallId, output };
   }
   const question = inSteps ? "I counted my query one condition at a time." : "I changed the query myself and ran it.";
-  yield { type: "data-answer", data: { html: "", options: [], suggested: null, next: [], request: [], turn: { findings: [], view: null, question, answer: "The page shows the new counts.", request: [], searches: searches.slice(before).map(({ id, query }) => ({ id, query })) } } };
+  yield { type: "data-answer", data: { html: "", options: [], suggested: null, next: [], request: null, turn: { findings: [], view: null, question, answer: "The page shows the new counts.", request: null, searches: searches.slice(before).map(({ id, query }) => ({ id, query })) } } };
 });
 
 /** Puts one query to the hospitals, and tells the page each time one of them answers. Its place in `searches` is `number` - 1. */

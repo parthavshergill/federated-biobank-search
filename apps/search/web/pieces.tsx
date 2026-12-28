@@ -212,7 +212,7 @@ function TryLimit({ search, path, values }: Limit) {
   const sum = (a: Asked) => total(a, (s) => available(a, s, people)), most = Math.max(1, ...rows.map((r) => (r.found ? sum(r.found).sum : 0)));
   return (
     <table className="try">
-      <thead><tr><th scope="col">{field}</th><th scope="col">{unitOf(asked, mixed)}</th></tr></thead>
+      <thead><tr><th scope="col">{field}{entry.asked.filter((a) => !a.change).length > 1 && <div className="muted small">{asked.search.label}</div>}</th><th scope="col">{unitOf(asked, mixed)}</th></tr></thead>
       <tbody>{rows.map(({ value, query, found }) => {
         const text = valueAt(path, value), t = found && sum(found);
         const pick = found && entry.asked.includes(found);

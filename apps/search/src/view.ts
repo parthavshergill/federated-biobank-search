@@ -148,19 +148,33 @@ export const digits = (text: string) => text.toLowerCase().replace(/(\d),(?=\d{3
   .replace(new RegExp(`\\b(${[...WORDS.slice(2), ...TENS.filter(Boolean)].join("|")})\\b`, "g"), (n) => String(valueOf(n)));
 
 const THING = "(?:patients?|people|persons?|adults|women|men|children|donors?|cases|individuals|participants|subjects|samples?|specimens?|tubes?|vials?|aliquots?|blocks?|slides|pairs?|sets?|controls)";
+const UNIT = "(?:years?|yrs?|y\\/?o|days?|weeks?|months?|hours?|hrs?|h|minutes?|ml|µl|ul|mg|µg|ug|ng|g|kg|mm|cm|draws?|visits?|cycles?|times|doses|lines?|dollars|usd|euros?|percent|hospitals?|sites?|biobanks?|groups?|arms|studies|papers|proteins|genes|markers)";
 // Such as "200 lupus patients". A unit, a comparison or a joining word means that the number belongs to something else.
-const KIND = "(?:(?!(?:years?|yrs?|days?|weeks?|months?|hours?|hrs?|h|ml|µl|ul|mg|g|draws?|visits?|cycles?|or|and|to|in|on|from|of|with|per|for|than|dollars|usd|trial)\\b)[a-z][\\w'-]*\\s+){0,4}?";
-/** Right before something that is counted, unless it is what each patient gives. */
-const COUNTED = new RegExp(`^(?:\\s*(?:-|–|to)\\s*\\d+)?\\s+(?:of\\s+(?:each|them)\\b|${KIND}${THING}\\b)(?!\\s+(?:from\\s+each|per|each|apiece)\\b)`);
-/** Whether the researcher gave this number as an amount. Any other number, such as an age, a stage or a year, is not one. */
+const KIND = `(?:(?!(?:${UNIT}|or|and|to|in|on|from|of|with|per|for|than|trial)\\b)[a-z][\\w'-]*\\s+){0,4}?`;
+const RANGE = "(?:\\s*(?:-|–|to|and|or)\\s*\\d+)?";
+/** Right before something that is counted. */
+const COUNTED = new RegExp(`^${RANGE}\\s+(?:of\\s+(?:each|them)\\b|${KIND}${THING}\\b)`);
+/** Right before what makes it a time, a size, an age, a share or what each patient gives. */
+const MEASURED = new RegExp(`^${RANGE}(?:\\s*[%+]|[\\s-]*${UNIT}\\b|\\s*(?:and|or)\\s+(?:older|over|above|up|more|younger|under|below|less)\\b|\\s+(?:${KIND}${THING}\\s+)?(?:from\\s+each|per|each|apiece)\\b)`);
+/** Right after a word that makes it an age, a stage, a date or money. */
+const NAMED = /(?:[$€£]|\b(?:aged?|ages|type|types|stage|stages|grade|grades|phase|class|line|score|level|since|until|within|(?:last|past|first)|(?:over|under) the age of|(?:bmi|hba1c|egfr|score|level|count)\s+(?:is\s+)?(?:of|over|under|above|below|at least)|(?:aged?|ages|between)\s+(?:between\s+)?\d+\s+(?:and|to)))\s*$/;
+const COMPARED = /\b(?:over|under|above|below|older than|younger than|between)\s*$/;
+/**
+ * Whether the researcher may have meant this number as an amount. People say it in too many ways to list, and the request card shows it, where it is easy to
+ * change. So this turns down only a number that is clearly something else, such as an age, a stage, a time or money.
+ */
 export function saidAmount(said: string, count: number): boolean {
   const text = digits(said);
-  return [...text.matchAll(/(?<![\w.])\d+(?![\w.+%]*[\w+%])/g)].some((m) => {
+  return [...text.matchAll(/(?<![\w.]|[a-z]-)\d+(?![\w.]*\w)/g)].some((m) => {
     const before = text.slice(0, m.index), after = text.slice(m.index + m[0].length);
-    if (Number(m[0]) !== count || /\b(?:aged?|ages|type|stage|grade|phase|since|(?<!\bup )to|over the age of|(?:bmi|hba1c|score|level|count)\s+(?:of|over|under|above|below))\s*$/.test(before)) return false;
-    return COUNTED.test(after) || /^\s+(?:split|in total|altogether)\b/.test(after) || (/(?:\b(?:need|want|require|order|request|take|get|buy|split|cost|costs|make (?:it|that)|(?:how|what) about|only|just)(?:\s+(?:at least|about|around|up to|over|more than))?|\bn\s*=)\s*$/.test(before) && /^\s*(?:[.,;?!]|$|of\b|from\b|with\b|for\b|instead\b|in total\b|and\b(?!\s+(?:older|over|above|up|younger|under|below)\b)|split\b|between\b|across\b|at\b)/.test(after));
+    if (Number(m[0]) !== count || NAMED.test(before) || MEASURED.test(after)) return false;
+    if (COUNTED.test(after)) return true;
+    // "People over 50" are not fifty people, and a bare 2020 is a year.
+    return !COMPARED.test(before) && !(count >= 1950 && count <= 2100);
   });
 }
+/** Whether the researcher named this sum. */
+export const saidMoney = (said: string, usd: number): boolean => new RegExp(`(?<![\\d.])${usd}(?![\\d]|\\.\\d)`).test(digits(said));
 
 /** What code has to know to check a page before it is shown. */
 export interface Known {

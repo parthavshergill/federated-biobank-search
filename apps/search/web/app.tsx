@@ -2,7 +2,7 @@ import type { Query } from "@fbs/contracts";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { useConversation } from "./conversation.ts";
 import { QueryEditor } from "./query.tsx";
-import { linesOf, type Act } from "./lines.ts";
+import { addOnsOf, linesOf, type Act } from "./lines.ts";
 import { RequestCard } from "./request.tsx";
 import { counts, Result } from "./result.tsx";
 
@@ -67,7 +67,7 @@ export function App() {
             onPick={(search) => act(entry.key, search)} onChange={(query, text) => { act(entry.key, "newest"); talk.change(entry.key, query, text); }} onFunnel={(asked) => talk.funnel(entry.key, asked)} />
         ))}
         </div>
-        {lines.length > 0 && <RequestCard lines={lines} onRemove={({ search: { number } }) => act(entries[0]!.key, number, true)} />}
+        {lines.length > 0 && <RequestCard lines={lines} given={addOnsOf(entries)} onRemove={({ search: { number } }) => act(entries[0]!.key, number, true)} />}
       </main>}
       <p className="hidden" role="status">{state}</p>
       {entries.length > 0 && !full && <AskForm id="follow" label="Follow-up" button="Ask" busy={busy} onAsk={ask} />}

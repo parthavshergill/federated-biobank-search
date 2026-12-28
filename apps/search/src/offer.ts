@@ -1,5 +1,5 @@
 import { LABELS, tubesPerPatient, type OfferedAddOn, type Query, type SiteAnswer, type SiteManifest, type Terms } from "@fbs/contracts";
-import { covers, specimenName } from "./vocabulary.ts";
+import { covers, specimenName, valueAt } from "./vocabulary.ts";
 
 /** What hospitals and the platform publish. Holds nothing about patients. */
 export interface Catalogue {
@@ -8,6 +8,9 @@ export interface Catalogue {
   /** Each hospital's name. */
   names: Record<string, string>;
 }
+
+/** What a specimen group is called. */
+const nameOf = (group: Query["specimenGroups"][number]) => group.types.map((t) => specimenName(t.code).replace(/ specimen$/, "")).join(" or ");
 
 /** What one hospital asks for what a query needs from each patient. */
 export interface SiteOffer {
@@ -40,18 +43,34 @@ export function offer(query: Query, terms: Terms[] = []): SiteOffer | undefined 
   if (known.length === 0) return undefined;
   return {
     perPatientUsd: known.reduce((sum, k) => sum + k.usd, 0),
-    unpriced: [...new Set(found.filter((_, i) => !known.some((k) => k.i === i)).map(({ group }) => group.types.map((t) => specimenName(t.code)).join(" or ")))],
+    unpriced: [...new Set(found.filter((_, i) => !known.some((k) => k.i === i)).map(({ group }) => nameOf(group)))],
     turnaroundDays: Math.max(...known.map((k) => k.days)),
   };
 }
 
-/** The add-ons that fit a query, and how many of its specimens per patient each applies to, if that is known. */
-export function fitting(query: Query, addOns: OfferedAddOn[]): (OfferedAddOn & { perPatient: number | null })[] {
+/** An add-on that fits a query. One that is charged per specimen can be ordered for some of the patient's specimens only. */
+export type Fitting = OfferedAddOn & {
+  /** The specimens it can be ordered for, and how many of each a patient gives, if that is known. Empty if it isn't charged per specimen. */
+  specimens: { name: string; /** Its type codes and tissue statuses. */ is: string[]; perPatient: number | null }[];
+};
+
+export function fitting(query: Query, addOns: OfferedAddOn[]): Fitting[] {
   return addOns.flatMap((addOn) => {
     const groups = query.specimenGroups.filter((g) =>
       !(addOn.analysis && g.analyses?.includes(addOn.analysis)) &&
       (!addOn.specimenTypes || g.types.every((type) => addOn.specimenTypes!.some((wide) => covers(wide, type)))));
-    return groups.length > 0 ? [{ ...addOn, perPatient: addOn.per === "specimen" ? tubesPerPatient(groups) : 1 }] : [];
+    if (groups.length === 0) return [];
+    // Tumor and normal tissue are two choices, but plasma from before and after a treatment is one.
+    const status = (g: Query["specimenGroups"][number]) => (g.tissueStatuses ? `${valueAt("specimenGroups[0].tissueStatuses", g.tissueStatuses)} tissue` : undefined);
+    const kind = (g: Query["specimenGroups"][number]) => {
+      const name = status(g);
+      return !name ? nameOf(g) : groups.some((o) => status(o) === name && nameOf(o) !== nameOf(g)) ? `${name}, ${nameOf(g).toLowerCase()}` : name;
+    };
+    const names = addOn.per === "specimen" ? [...new Set(groups.map(kind))] : [];
+    return [{ ...addOn, specimens: names.map((name) => {
+      const same = groups.filter((g) => kind(g) === name);
+      return { name, is: [...same[0]!.types.map((t) => t.code), ...(same[0]!.tissueStatuses ?? [])], perPatient: tubesPerPatient(same) };
+    }) }];
   });
 }
 

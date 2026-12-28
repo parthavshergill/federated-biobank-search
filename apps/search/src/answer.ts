@@ -3,7 +3,7 @@ import { Marked } from "marked";
 import type { Finding } from "./evidence.ts";
 import { paperUrl } from "./literature.ts";
 import { offer, type Catalogue } from "./offer.ts";
-import { costText, type Bill } from "./order.ts";
+import { costText, sum, type Bill } from "./order.ts";
 import { codeName, labelAt, wording } from "./vocabulary.ts";
 
 /** One question put to the hospitals. Its place in the conversation, from 1, is its number. */
@@ -27,14 +27,15 @@ const every = () => new RegExp(REFERENCE, "g");
 const PRICE = /\[\[(addon|terms)\.([\w-]+)\.([\w-]+)\]\]/;
 const everyPrice = () => new RegExp(PRICE, "g");
 
-/** What the request on the page costs, or one of its lines: [[request.cost]] and [[request.2.cost]]. */
-const COST = /\[\[request(?:\.(\d))?\.cost\]\]/;
+/** The request on the page or one of its lines: [[request.cost]], [[request.2.cost]], [[request.patients]], [[request.2.patients]] and [[request.addons]]. */
+const COST = /\[\[request(?:\.(\d))?\.(cost|patients|addons)\]\]/;
 const everyCost = () => new RegExp(COST, "g");
-function cost(bill: Bill | undefined, line: string | undefined): string | undefined {
+function cost(bill: Bill | undefined, line: string | undefined, field: string): string | undefined {
   if (!bill?.lines.length) return undefined;
-  if (!line) return costText(bill);
-  const charges = bill.lines[Number(line) - 1];
-  return charges && costText({ usd: charges.reduce((sum, c) => sum + c.usd, 0), unpriced: [...new Set(charges.flatMap((c) => c.unpriced))] });
+  if (field === "addons") return !line && bill.addOns.length > 0 ? costText(sum(bill.addOns)) : undefined;
+  const at = Number(line) - 1;
+  if (field === "patients") { const n = line ? bill.patients[at] : bill.patients.reduce((all, p) => all + p, 0); return n === undefined ? undefined : count(n); }
+  return !line ? costText(bill) : bill.lines[at] && costText(sum(bill.lines[at]));
 }
 
 /** A finding from the literature, numbered through the conversation: [[paper.2]]. */
@@ -104,14 +105,14 @@ export function problems(markdown: string, searches: Search[], userText: string,
   for (const [text, kind, seller, id] of markdown.matchAll(everyPrice())) {
     if (price(published, kind!, seller!, id!) === undefined) found.push(`${text} is not on offer.`);
   }
-  for (const [text, line] of markdown.matchAll(everyCost())) {
-    if (cost(bill, line) === undefined) found.push(`${text} has nothing to cost. Put the search in "request".`);
+  for (const [text, line, field] of markdown.matchAll(everyCost())) {
+    if (cost(bill, line, field!) === undefined) found.push(`${text} stands for nothing. Put the search, or for .addons the add-on, in "request" of this message.`);
   }
   for (const [text, n] of markdown.matchAll(everyPaper())) {
     if (!findings[Number(n) - 1]) found.push(`${text} does not point at a finding.`);
   }
   const rest = markdown.replace(every(), " ").replace(everyPrice(), " ").replace(everyPaper(), " ").replace(everyCost(), " ").replace(/^\s*\d+[.)]\s/gm, " ");
-  if (rest.includes("[[")) found.push("A reference is malformed. The forms are [[search.hospital.field]], [[addon.seller.id]], [[terms.hospital.code]], [[request.cost]] and [[paper.number]].");
+  if (rest.includes("[[")) found.push("A reference is malformed. The forms are [[search.hospital.field]], [[addon.seller.id]], [[terms.hospital.code]], [[request.cost]], [[request.patients]], [[request.addons]] and [[paper.number]].");
   // Names such as HER2 or COVID-19 are fine, and so is a number the researcher, a query or a paper's quote used, such as an age.
   const numbers = (text: string) => (text.match(/(?<![\w.,-])\d[\d,.]*(?![\w-])/g) ?? []).map((n) => n.replace(/[.,]+$/, "").replaceAll(",", ""));
   const bands = (s: Search) => s.result.sites.flatMap((r) => (r.status === "answered" ? (r.breakdown ?? []).map((g) => g.value.replace(/[-+]/g, " ")) : []));
@@ -125,7 +126,7 @@ export function problems(markdown: string, searches: Search[], userText: string,
   return found;
 }
 
-const MOST_NAMED = 4;
+const MOST_NAMED = 2;
 /** Why a hospital gave no count: its status, and what it couldn't check. */
 export function reason(site: SiteResult): string | undefined {
   if (site.status === "answered") return undefined;
@@ -157,9 +158,9 @@ export function render(markdown: string, searches: Search[], published: Catalogu
       start: (src) => src.search(COST),
       tokenizer(src) {
         const match = new RegExp(`^${COST.source}`).exec(src);
-        return match ? { type: "cost", raw: match[0], line: match[1] } : undefined;
+        return match ? { type: "cost", raw: match[0], line: match[1], field: match[2] } : undefined;
       },
-      renderer: ({ line }) => escape(cost(bill, line) ?? ""),
+      renderer: ({ line, field }) => escape(cost(bill, line, field) ?? ""),
     }, {
       name: "price", level: "inline",
       start: (src) => src.search(PRICE),
