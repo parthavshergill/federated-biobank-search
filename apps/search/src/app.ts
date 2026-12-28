@@ -3,7 +3,7 @@ import { createUIMessageStreamResponse } from "ai";
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { z } from "zod";
-import { run, search, Turn, type SearchConfig } from "./agent.ts";
+import { Card, run, search, Turn, type SearchConfig } from "./agent.ts";
 import type { Limiter } from "./limiter.ts";
 import { NewRequest, saveRequest, type RequestStore } from "./requests.ts";
 
@@ -13,6 +13,7 @@ const Question = z.strictObject({
   question: z.string().trim().min(1).max(1_000), history,
   /** Off keeps the question away from PubMed, for a goal that is itself confidential. */
   literature: z.boolean().default(true),
+  card: Card.optional(),
 });
 /** To run as it is. */
 const Direct = z.strictObject({ query: Query, history, /** Counts the query one condition at a time instead. */ funnel: z.literal(true).optional() });
@@ -56,7 +57,7 @@ export function createSearchApp({ model, limiter, visitor, requests, assets, ...
     const allowed = await limiter.take(visitor(c.req.raw));
     if (allowed === "slow-down") return c.json({ error: "Too many questions at once. Please wait a minute." }, 429);
     if (allowed === "day-full") return c.json({ error: "Today's limit for searches is used up. It resets at midnight UTC." }, 429);
-    return createUIMessageStreamResponse({ stream: search({ ...config, model }, data.history, data.question, data.literature) });
+    return createUIMessageStreamResponse({ stream: search({ ...config, model }, data.history, data.question, data.literature, data.card) });
   });
 
   app.post("/api/requests", async (c) => {

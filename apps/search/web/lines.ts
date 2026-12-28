@@ -14,7 +14,7 @@ export interface Act {
 }
 
 /** A search in the request card. */
-export interface Requested { asked: Asked; want: Want }
+export interface Requested { asked: Asked; want: Want; /** The question whose answer put it there, if one did. */ from?: string }
 
 const counted = ({ sites }: Asked) => sites?.result.complete === true && sites.result.total.sitesCounted > 0;
 
@@ -55,9 +55,10 @@ export function linesOf(entries: Entry[], acts: Act[]): Requested[] {
   const all = new Map(entries.flatMap(askedIn).map((a) => [a.search.number, a]));
   let lines: Requested[] = [];
   for (const [i, entry] of entries.entries()) {
-    const base = baseOf(entry), given = (entry.answer?.request?.lines ?? []).flatMap(({ search, want }) => { const asked = all.get(search); return asked ? [{ asked, want }] : []; });
+    const base = baseOf(entry), given = (entry.answer?.request?.lines ?? []).flatMap(({ search, want }) => { const asked = all.get(search); return asked ? [{ asked, want, from: entry.key }] : []; });
     if (given.length > 0) lines = given;
-    else if ((entry.direct || entry.answer) && base && counted(base)) lines = [{ asked: base, want: { patients: lines[0]?.want.patients ?? null, hospitals: [], evenly: false } }];
+    // A side question, such as whether blood would do, leaves the request alone.
+    else if (lines.length === 0 && (entry.direct || entry.answer) && base && counted(base)) lines = [{ asked: base, want: { patients: null, hospitals: [], evenly: false } }];
     for (const act of acts.filter((a) => a.at === i + 1)) {
       const on = entries.find((e) => e.key === act.of), asked = act.search === "newest" ? on && newest(on) : all.get(act.search);
       if (!asked || !on) continue;

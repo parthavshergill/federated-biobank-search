@@ -83,7 +83,7 @@ export function resolve(searches: Search[], n: string, source: string, field: st
   if (!result || !query) return undefined;
   if (field === "price") {
     const asked = offer(query, published.terms[source]);
-    return asked ? `${costText({ usd: asked.perPatientUsd, unpriced: asked.unpriced })} per patient, about ${asked.turnaroundDays} days` : published.names[source] && "no listed price";
+    return asked ? `${costText({ usd: asked.perPatientUsd, unpriced: asked.unpriced })} per patient, about ${asked.turnaroundDays} days` : published.names[source] && "a price on request";
   }
   if (source === "total") {
     // Zero from nobody is not a count.

@@ -319,4 +319,5 @@ see it yet. Contact details, approval and payment need a login first.
 **A conversation has one specimen request.** It holds a line for each group of patients, such as cases and controls, and
 stays beside the chat until the researcher saves it. The assistant may put in only numbers the researcher named. Code divides
 the patients over the hospitals, from the cheapest unless told otherwise, and adds up the cost. A part nobody has priced is
-named next to the total instead of hiding it. An add-on charged per specimen is chosen for each kind of specimen, and a budget is turned into patients by code.
+named next to the total instead of hiding it. An add-on charged per specimen is chosen for each kind of specimen, and a budget is turned into patients by code. Each question carries what the card holds, with every change made by hand, so the
+assistant talks about the order the researcher sees. Only an answer that sets the request changes it.

@@ -276,7 +276,7 @@ function eventsOf(chunks: UIMessageChunk[]): Event[] {
   });
 }
 
-function setup(model: Model | undefined, limits = { perVisitorPerMinute: 100, perDay: 100 }, literature: Literature = { search: async () => [] }) {
+function setup(model: Model | undefined, limits = { perVisitorPerMinute: 100, perDay: 100 }, literature: Literature = { search: async () => [] }, readMs?: number) {
   let now = Date.UTC(2026, 0, 1);
   const clock = { now: () => new Date(now), sleep: async (ms: number) => void (now += ms) };
   const asked: Query[] = [];
@@ -287,7 +287,7 @@ function setup(model: Model | undefined, limits = { perVisitorPerMinute: 100, pe
     sites: async () => [{ siteId: "north", manifest: { terms } as SiteManifest }, { siteId: "south", manifest: {} as SiteManifest }],
     result: async () => summarize(id, looks++ === 0 ? [sites[0]!, { siteId: "south", name: "South", status: "retrying" }] : sites),
   };
-  const config: SearchAppConfig = { hub, model, literature, clock, limiter: memoryLimiter(clock, limits), requests: memoryRequests(), visitor: () => "v", assets: (request) => new Response(`file ${new URL(request.url).pathname}`) };
+  const config: SearchAppConfig = { hub, model, literature, clock, ...(readMs && { readMs }), limiter: memoryLimiter(clock, limits), requests: memoryRequests(), visitor: () => "v", assets: (request) => new Response(`file ${new URL(request.url).pathname}`) };
   const app = createSearchApp(config);
   const post = (question: string, history: unknown[] = [], more: object = {}) =>
     app.request("/api/search", { method: "POST", body: JSON.stringify({ question, history, ...more }) });
@@ -521,6 +521,10 @@ test("the assistant fills in the request card with numbers the researcher named,
   for (const [bad, why] of [[line({ count: 50 }), /never named 50/], [line({ hospitals: ["south"] }), /south gave no count/], [line({ search: 2 }), /Search 2 has no counts/]] as const) {
     assert.match((await ask("Plasma from 40 patients", say("Fine.", order([bad])), say("Fine."))).seen.at(-1)!, why);
   }
+  // One total over two groups is divided between them.
+  const { model: two } = pair([[call("Cases"), call("Controls")], say("Fine.", order([line({ take: "share", count: 41 }), line({ take: "share", count: 41, search: 2 })]))], []);
+  const shared = (await setup(two).events("41 patients, half with it")).at(-1)!;
+  assert.deepEqual(shared.type === "answer" && shared.request!.lines.map((l) => l.want.patients), [21, 20]);
   // A budget pays for the specimens and the add-ons together, and code works out for how many patients.
   const wgs = { seller: "north", id: "wgs", specimens: [plasma.code] };
   const plain = (await ask("We have $30,000", say("It pays for [[request.patients]] patients.", order([line({ count: null })], { budget: 30_000 })))).last;
@@ -531,6 +535,22 @@ test("the assistant fills in the request card with numbers the researcher named,
   for (const [bad, why] of [[{ budget: 5_000 }, /never named \$5000/], [{ addOns: [{ ...wgs, seller: "platform" }] }, /doesn't fit/], [{ addOns: [{ ...wgs, specimens: ["1"] }] }, /doesn't fit those specimens/]] as const) {
     assert.match((await ask("We have $30,000", say("Fine.", order([line({ count: null })], bad)), say("Fine."))).seen.at(-1)!, why);
   }
+  // What the researcher did on the card counts, and its cost is there to cite without a new request.
+  const ticked = { siteId: "north", id: "wgs", specimen: "Plasma" }, held = { lines: [{ search: 1, sites: { north: 7 } }], addOns: [ticked], saved: false };
+  const first = (await ask("Plasma from 40 patients", say("Fine."))).last.turn;
+  const onCard = async (question: string, ...said: object[]) => {
+    const { model, seen } = pair(said, []);
+    const last = eventsOf(await chunksOf(await setup(model).post(question, [first], { card: held }))).at(-1)!;
+    assert.ok(last.type === "answer", JSON.stringify(last));
+    return { last, seen: seen.main };
+  };
+  const total = await onCard("What am I paying in total?", say("You pay [[request.cost]] for [[request.patients]] patients."));
+  assert.match(total.last.html, /\$27,090 for 7 patients/);
+  assert.equal(total.last.request, null);
+  assert.match(total.seen[0]!, /<card>/);
+  const kept = await onCard("Keep it like that", say("[[request.cost]].", order([line({ take: "card", count: null })])));
+  assert.match(kept.last.html, /\$27,090/);
+  assert.deepEqual(kept.last.request!.lines[0]!.want.sites, { north: 7 });
   // A cost needs a request to stand on.
   assert.equal((await ask("Plasma from 40 patients", say("That costs [[request.cost]]."), say("Fine."))).seen.length, 3);
 });
@@ -543,6 +563,8 @@ test("the request card outlives a question without a search, and a pick replaces
   const numbers = (...args: Parameters<typeof linesOf>) => linesOf(...args).map((l) => [l.asked.search.number, l.want.patients]);
   assert.deepEqual(numbers([first, entry("b", [])], []), [[1, 40], [2, 40]]);
   assert.deepEqual(numbers([first], [{ of: "a", at: 1, search: 1, remove: true }]), [[2, 40]]);
+  // "Would blood do for less?" brings a search of its own, but not a new order.
+  assert.deepEqual(numbers([first, entry("b", [found(3, looser)])], []), [[1, 40], [2, 40]]);
   const options = entry("a", [found(1, query), found(2, { ...query, sex: "female" }), found(3, controls)], { suggested: 1, options: [{ search: 1 }, { search: 2 }] });
   assert.deepEqual(numbers([options], []), [[1, null]]);
   assert.deepEqual(numbers([options], [{ of: "a", at: 1, search: 2 }]), [[2, null]]);
@@ -605,6 +627,14 @@ test("a goal brings findings, a design and compared searches, each shown as soon
   assert.ok(later.type === "answer");
   assert.match(later.html, /van der Berg 2018/);
   assert.match(seen.main.at(-1)!, /<findings>.*<page>.*<result>/);
+});
+
+test("a slow literature step ends by itself, and the answer goes on without papers", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { model } = pair([[["find_literature", {}]], { ...closing, answer: "Fine.", options: [] }], [[["search_literature", { terms: "plasma" }]]]);
+  const stuck: Literature = { search: (_, signal) => new Promise((_, no) => signal!.addEventListener("abort", () => no(signal!.reason))) };
+  const seen = await setup(model, undefined, stuck, 50).events("goal");
+  assert.deepEqual(seen.map((e) => (e.type === "literature" ? e.state : e.type)), ["searching", "failed", "answer"]);
 });
 
 test("the literature step is given the researcher's words and nothing a hospital sent", async () => {

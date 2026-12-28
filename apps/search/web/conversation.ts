@@ -2,7 +2,7 @@ import { useChat } from "@ai-sdk/react";
 import type { Query } from "@fbs/contracts";
 import { DefaultChatTransport } from "ai/ui";
 import type { View } from "../src/view.ts";
-import type { Answer, Asked as Sent, Reading, SearchMessage, Turn } from "../src/agent.ts";
+import type { Answer, Asked as Sent, Card, Reading, SearchMessage, Turn } from "../src/agent.ts";
 
 /** One query to the hospitals and what they said. */
 export interface Asked extends Sent {
@@ -83,7 +83,7 @@ const transport = new DefaultChatTransport<SearchMessage>({
   prepareSendMessagesRequest({ messages }) {
     const { parts, metadata } = messages.at(-1)!, history = historyOf(messages);
     const question = parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("");
-    return { body: metadata?.query ? { query: metadata.query, history, ...(metadata.funnel !== undefined && { funnel: true }) } : { question, literature: metadata?.literature, history } };
+    return { body: metadata?.query ? { query: metadata.query, history, ...(metadata.funnel !== undefined && { funnel: true }) } : { question, literature: metadata?.literature, card: metadata?.card, history } };
   },
 });
 
@@ -94,7 +94,7 @@ export function useConversation() {
   const send = (text: string, metadata: SearchMessage["metadata"]) => { if (!busy) void sendMessage({ text, metadata }); };
   return {
     entries: entriesOf(messages, busy, error), busy, full: historyOf(messages).length >= MAX_TURNS,
-    ask: (question: string, literature: boolean) => send(question, { literature }),
+    ask: (question: string, literature: boolean, card: Card | undefined) => send(question, { literature, card }),
     run: (query: Query) => send("Your own query", { query }),
     /** Asks a changed query beside the ones already there, with no language model. */
     change: (of: string, query: Query, text: string) => send(text, { query, change: { of, text } }),
