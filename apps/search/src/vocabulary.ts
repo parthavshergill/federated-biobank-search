@@ -28,6 +28,8 @@ export function unknownCodes(query: Query): string[] {
     ...eventsIn(query).flatMap(({ type, codes, value, result, onTreatment }) => [
       ...unknown(codes, EVENTS[type], type),
       ...unknown(onTreatment, EVENTS.treatment, "treatment"),
+      // Only mutations that were found are on record. A negative result belongs to the test of the gene.
+      ...(result === "negative" ? codes.filter((c) => c.system === "ClinVar").map((c) => `${codeName(c)} is only on record where it was found, so use the gene's negative result`) : []),
       ...(result === "above-normal" || result === "below-normal" ? codes.map((c) => find(EVENTS[type], c)).filter((e) => e && !e.unit).map((e) => `${e!.name} has no numeric value, so it can't be ${result}`) : []),
       ...(value ? codes.map((c) => find(EVENTS[type], c)).filter((e) => e && e.unit !== value.unit)
         .map((e) => (e!.unit ? `${e!.name} is measured in ${e!.unit}` : `${e!.name} has no numeric value`)) : []),

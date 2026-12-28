@@ -208,6 +208,8 @@ test("a normal range needs a number, and a treatment has to be a listed drug", (
     unknownCodes({ version: 5, intendedUse: ["academic-research"], has: [event], specimenGroups: [{ types: [plasma] }] } as Parameters<typeof unknownCodes>[0]).length;
   const high = (code: string) => wrong({ type: "measurement", codes: [{ system: "LOINC", code }], result: "above-normal" });
   assert.deepEqual([high("4548-4"), high("16112-5")], [0, 1]);
+  const g12c = (result: string) => wrong({ type: "measurement", codes: [{ system: "ClinVar", code: "12578" }], result });
+  assert.deepEqual([g12c("positive"), g12c("negative")], [0, 1]);
   const progressed = (code: string) => wrong({ type: "observation", codes: [{ system: "SNOMED", code: "1371415000" }], onTreatment: [{ system: "RxNorm", code }] });
   assert.deepEqual([progressed("224905"), progressed("1")], [0, 1]);
 });

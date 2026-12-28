@@ -105,7 +105,7 @@ function eventFrom(d: Dice, entry: Entry, store: Store): RecordedEvent {
   }
   if (entry.result !== null && d.chance(0.6)) event.result = entry.result === "LOINC:LA6576-8" ? "positive" : "negative";
   // Mostly the side of the normal range this number is on. The other side, or a number with no range, finds others or nobody.
-  if (entry.value !== null && event.result === undefined && d.chance(0.4)) {
+  if (entry.value !== null && event.value === undefined && event.result === undefined && d.chance(0.6)) {
     if (entry.high !== null && entry.value > entry.high) event.result = "above-normal";
     else if (entry.low !== null && entry.value < entry.low) event.result = "below-normal";
     else if (d.chance(0.1)) event.result = d.pick(["above-normal", "below-normal"]);
