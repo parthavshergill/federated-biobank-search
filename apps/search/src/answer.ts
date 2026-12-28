@@ -4,6 +4,7 @@ import type { Finding } from "./evidence.ts";
 import { paperUrl } from "./literature.ts";
 import { offer, type Catalogue } from "./offer.ts";
 import { costText, sum, type Bill } from "./order.ts";
+import { digits } from "./view.ts";
 import { codeName, labelAt, wording } from "./vocabulary.ts";
 
 /** One question put to the hospitals. Its place in the conversation, from 1, is its number. */
@@ -117,12 +118,14 @@ export function problems(markdown: string, searches: Search[], userText: string,
   const numbers = (text: string) => (text.match(/(?<![\w.,-])\d[\d,.]*(?![\w-])/g) ?? []).map((n) => n.replace(/[.,]+$/, "").replaceAll(",", ""));
   const bands = (s: Search) => s.result.sites.flatMap((r) => (r.status === "answered" ? (r.breakdown ?? []).map((g) => g.value.replace(/[-+]/g, " ")) : []));
   const allowed = new Set(numbers([userText, ...searches.map((s) => wording(s.query)), ...searches.flatMap(bands), ...published.addOns.map((a) => `${a.name} ${a.description}`), ...findings.map((f) => f.quote)].join("\n")));
+  // Code worked out how the request is divided, such as 50 for half of 100.
+  if (bill) for (const n of [...bill.patients, bill.patients.reduce((all, p) => all + p, 0)]) allowed.add(String(n));
   const loose = numbers(rest).filter((n) => !allowed.has(n));
   if (loose.length > 0) {
     found.push(`These numbers are typed out: ${[...new Set(loose)].join(", ")}. Use a reference for a hospital's figure, take a study's figure only from a finding's quote, and leave out anything you worked out yourself.`);
   }
   const said = /\b(?:hundreds?|thousands?|millions?|dozens?|eleven|twelve|(?:thir|four|fif|six|seven|eigh|nine)teen|(?:twen|thir|for|fif|six|seven|eigh|nine)ty|percent|per cent|twice|half of|(?:two|three|four|five|ten) times)\b/i.exec(rest)?.[0];
-  if (said && !new RegExp(`\\b${said}\\b`, "i").test(userText)) found.push(`"${said}" is a figure in words. Use a reference.`);
+  if (said && !allowed.has(digits(said)) && !new RegExp(`\\b${said}\\b`, "i").test(userText)) found.push(`"${said}" is a figure in words. Use a reference.`);
   return found;
 }
 

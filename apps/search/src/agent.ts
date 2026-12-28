@@ -179,7 +179,7 @@ Developing a test, training a model, studying a drug, or asking which specimens,
 2. In one reply, call show_page once and search_hospitals for each query.
 3. Write your last message.
 
-The page needs a Design piece, which tells the researcher which specimens the study needs and why, before any count arrives. Give it three to six choices, the ones that decide whether the study works. Cite a finding only where it supports the choice as you worded it, and leave "papers" empty where you rely on general knowledge. If the goal leaves open which patients count, such as a drug given for several diseases, make that one of the choices. Include what hospitals can't search on, such as how a value changed over time, with "checkedBy" null. For the rest name the query field, even if some hospitals can't check it. Any time, volume or number must come from the researcher, a query you are sending or a finding's quote. Then leave "assumed" empty in those queries, apart from choices about intendedUse, because the design has said it. On a follow-up, show a Design piece only if the design itself changes, with just the choices that changed. Otherwise use "assumed". Give the topic "Handling" to each handling choice, and so on, even if a topic repeats.
+The page needs a Design piece, which tells the researcher which specimens the study needs and why, before any count arrives. Give it three to five choices, the ones that decide whether the study works. Cite a finding only where it supports the choice as you worded it, and leave "papers" empty where you rely on general knowledge. If the goal leaves open which patients count, such as a drug given for several diseases, make that one of the choices. Include what hospitals can't search on, such as how a value changed over time, with "checkedBy" null. For the rest name the query field, even if some hospitals can't check it. Any time, volume or number must come from the researcher, a query you are sending or a finding's quote. Then leave "assumed" empty in those queries, apart from choices about intendedUse, because the design has said it. On a follow-up, show a Design piece only if the design itself changes, with just the choices that changed. Otherwise use "assumed". Give the topic "Handling" to each handling choice, and so on, even if a topic repeats.
 
 Choose queries that show what the design costs. Start with one that holds only what defines the study: the disease, the specimen and the timing. If a finding supports limits that hospitals can check, such as time to processing or freeze-thaw cycles, pick the one or two that matter most and send the same query again with each, so the researcher sees how many specimens the limit rules out. If the supported value falls between two allowed ones, take the stricter. Change one thing at a time, so the difference has one cause. If the goal needs a comparison group, count it in a query of its own. Two to four queries are enough. If no finding supports a limit, add none and say in the design that the evidence is thin. Add no other limits, because each one hides specimens they might have accepted.
 
@@ -405,7 +405,8 @@ async function* answer({ hub, model, literature, clock, readMs = READ_MS }: Sear
     inputSchema: View,
     execute(input, { toolCallId }) {
       const queries = [...searches.slice(0, earlier.searches).map((s) => s.query), ...[...planned.values()].map((p) => p.call.query)];
-      const words = [userText, ...queries.map((q) => describe(q))].join("\n");
+      // A design may say that a study takes hundreds of patients. An answer may not, because it could mean a hospital's count.
+      const words = [userText, "dozens hundreds thousands", ...queries.map((q) => describe(q))].join("\n");
       const wrong = viewProblems(input, { queries, findings: findings.length, text: (text) => problems(text, searches, words, offers, findings) });
       if (wrong.length > 0) throw new Error(`The page can't be shown. Send it again with these fixed, and don't repeat queries that were answered${refused.has(toolCallId) ? ". A search sent with it was refused too, so fix that first" : ""}:\n${wrong.join("\n")}`);
       view = input;
@@ -510,7 +511,8 @@ function requested(order: Order | null, searches: Search[], asked: string[], { a
   const wrong: string[] = [], lines: { search: number; want: Want; query: Query; supply: Line["sites"] }[] = [];
   const onIt = [...card?.wants.values() ?? []].flatMap(({ sites = {} }) => [...Object.values(sites), Object.values(sites).reduce((sum, n) => sum + n, 0)]);
   const shares = order.lines.filter((l) => l.take === "share");
-  // All of a scarce group is fine when a total that the researcher named holds the rest.
+  // Otherwise "all" gets the usual number, because it can be a very large order. All of a scarce
+  // group is fine when a total that the researcher named holds the rest.
   const everyone = order.lines.some((l) => l.take === "rest") || asked.some((text) => EVERYONE.test(text));
   let placed = 0;
   for (const line of order.lines) {
@@ -519,14 +521,13 @@ function requested(order: Order | null, searches: Search[], asked: string[], { a
     if (count !== null && !onIt.includes(count) && !asked.some((text) => saidAmount(text, count))) wrong.push(`The researcher never named ${count} as an amount, so "count" can't be ${count}. Use null.`);
     const unable = hospitals.filter((id) => !supply.some((s) => s.siteId === id));
     if (unable.length > 0) wrong.push(`${unable.join(", ")} gave no count for search ${search}, so it can't be in "request".`);
-    if (take === "all" && !everyone) wrong.push(`The researcher didn't ask for every patient, so search ${search} can't "take" all. Use "count" with count null.`);
-    if ((take === "rest" || take === "share") && count === null) wrong.push(`"${take}" needs the total in "count".`);
+    if ((take === "rest" || take === "share" && !order.budget) && count === null) wrong.push(`"${take}" needs the total in "count".`);
     const kept = card?.wants.get(search);
     if (take === "card" && !kept) wrong.push(`Search ${search} is not on the card, so it can't "take" what is there.`);
     // Someone who needs tubes needs only as many patients as give them.
     const each = tubesPerPatient(found.query.specimenGroups), people = count && Math.ceil(of === "specimens" && each ? count / each : count);
     const part = people && Math.floor((people + shares.length - 1 - shares.indexOf(line)) / shares.length);
-    const want: Want = take === "card" && kept ? kept : { patients: take === "all" ? "all" : take === "share" ? part : take === "rest" && people ? Math.max(0, people - placed) : people, hospitals, evenly };
+    const want: Want = take === "card" && kept ? kept : { patients: take === "all" ? (everyone ? "all" : null) : take === "share" ? part : take === "rest" && people ? Math.max(0, people - placed) : people, hospitals, evenly };
     placed += Object.values(allocate(supply, want)).reduce((sum, n) => sum + n, 0);
     lines.push({ search, want, query: found.query, supply });
   }

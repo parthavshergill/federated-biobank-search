@@ -542,12 +542,14 @@ test("the assistant fills in the request card with numbers the researcher named,
   }
   // Every patient there is can be a very large order, so it takes words that ask for it.
   const all = line({ take: "all", count: null });
-  assert.match((await ask("Which plasma would help?", say("Fine.", order([all])), say("Fine."))).seen.at(-1)!, /didn't ask for every patient/);
+  assert.equal((await ask("Which plasma would help?", say("Fine.", order([all])))).last.request!.lines[0]!.want.patients, null);
   assert.equal((await ask("Plasma from as many patients as you can get", say("Fine.", order([all])))).last.request!.lines[0]!.want.patients, "all");
   // One total over two groups is divided between them.
   const { model: two } = pair([[call("Cases"), call("Controls")], say("Fine.", order([line({ take: "share", count: 41 }), line({ take: "share", count: 41, search: 2 })]))], []);
   const shared = (await setup(two).events("41 patients, half with it")).at(-1)!;
   assert.deepEqual(shared.type === "answer" && shared.request!.lines.map((l) => l.want.patients), [21, 20]);
+  // The numbers on the card may be typed, also in words.
+  assert.equal((await ask("Plasma from 40 patients", say("Forty patients give 40 tubes.", order([line({})])))).seen.length, 2);
   // A budget pays for the specimens and the add-ons together, and code works out for how many patients.
   const wgs = { seller: "north", id: "wgs", specimens: [plasma.code] };
   const plain = (await ask("We have $30,000", say("It pays for [[request.patients]] patients.", order([line({ count: null })], { budget: 30_000 })))).last;
