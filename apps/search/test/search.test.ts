@@ -716,11 +716,9 @@ test("a page can't cite a missing finding or type a number nobody gave", async (
 });
 
 test("a next question can name a collection year or an age, but no other number", async () => {
-  const { model, seen } = pair([[call("First")], { ...closing, options: [], answer: "Fine.", next: ["Only since 2015", "Only over 65", "All 1770 patients"] }, { ...closing, options: [], answer: "Fine.", next: ["Only since 2015"] }], []);
+  const { model } = pair([[call("First")], { ...closing, options: [], answer: "Fine.", next: ["Only since 2015", "All 1770 patients", "Only over 65"] }], []);
   const last = (await setup(model).events("Plasma please")).at(-1)!;
-  assert.deepEqual(last.type === "answer" && last.next, ["Only since 2015"]);
-  assert.match(seen.main.at(-1)!, /typed out: 1770\b/);
-  assert.doesNotMatch(seen.main.at(-1)!, /typed out: [^"]*(2015|65)/);
+  assert.deepEqual(last.type === "answer" && last.next, ["Only since 2015", "Only over 65"]);
 });
 
 test("papers come from PubMed, or from Europe PMC if PubMed is busy", async () => {
@@ -773,7 +771,8 @@ test("Claude is asked as its API allows, and its thoughts come through", async (
   assert.equal(new Set(bodies.map((b) => JSON.stringify(b.output_config))).size, 2);
   for (const body of bodies) {
     assert.doesNotMatch(JSON.stringify(body.output_config), /"(exclusiveMinimum|exclusiveMaximum|minimum|maximum|minLength|maxLength|maxItems|pattern)":/);
-    assert.deepEqual([body.model, body.thinking, body.fallbacks, body.cache_control], ["claude-opus-5-5", { type: "adaptive", display: "summarized" }, "default", { type: "ephemeral", ttl: "1h" }]);
+    assert.deepEqual([body.model, body.thinking, body.fallbacks, body.cache_control], ["claude-opus-5-5", { type: "adaptive", display: "summarized" }, "default", { type: "ephemeral" }]);
+    assert.deepEqual((body.system as { cache_control?: unknown }[]).at(-1)!.cache_control, { type: "ephemeral", ttl: "1h" });
     // A thread would keep the conversation at the provider, and a forced tool is refused.
     assert.equal(body.thread, undefined);
     assert.doesNotMatch(JSON.stringify(body.tool_choice ?? {}), /any|"tool"/);

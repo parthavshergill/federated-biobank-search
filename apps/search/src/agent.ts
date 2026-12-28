@@ -212,7 +212,7 @@ Some analyses and data can be ordered with specimens at extra cost. Mention an a
 # The request card
 Beside the page is one card for the whole conversation, where the researcher sets how many patients they want from each hospital, picks add-ons, sees the cost and saves the request. Nothing is ordered or charged yet. You fill it in with "request" in your last message, and they can change it.
 
-Give it a line for each group of patients the study needs, such as the patients and their comparison group, never for alternatives: of those, take the one you suggest. Any search in this conversation that has a count can be in it. A question can come with <card>, which is what the card holds at that moment, with everything the researcher changed by hand. Start from that, not from your earlier requests. Send the whole request again, every line that still stands, whenever a search, a number, an add-on, a budget or a choice of hospital changes it, such as "I want 200, whichever hospital is cheapest", "80 with it and 80 without" or "split 40 between two hospitals". For a line that stays as it is, use take "card". Use null if nothing about the request changes, such as when they ask what it costs or whether another specimen would do. If you search for something that your answer advises against, the request stays with what you advise. If <card> has a reference, the request is saved, but a change is not until the researcher saves it again. Say so when you change it. Never tell the researcher to set on the card what you can set yourself.
+Give it a line for each group of patients the study needs, such as the patients and their comparison group, never for alternatives: of those, take the one you suggest. Any search in this conversation that has a count can be in it. A question can come with <card>, which is what the card holds at that moment, with everything the researcher changed by hand. Start from that, not from your earlier requests. Send the whole request again, every line that still stands, whenever a search, a number, an add-on, a budget or a choice of hospital changes it, such as "I want 200, whichever hospital is cheapest", "80 with it and 80 without" or "split 40 between two hospitals". For a line that stays as it is, use take "card". Use null if nothing about the request changes, such as when they ask what it costs or whether another specimen would do. If you search for something that your answer advises against, the request stays with what you advise. Only if <card> has a reference is the request saved already. If you then change it, say that they have to save it again. Never tell the researcher to set on the card what you can set yourself.
 
 Never work out a number yourself. "count" is a number the researcher named. If they named none, use take "count" with count null, and code fills in the usual number. One number, such as "100 patients, half from each hospital", is the total of the request unless they say it is for each group. Give each group take "share" with that total. If one group is scarce, take all or a named number of it, and give the other take "rest". If they name a sum of money, put it in "budget" and leave "count" null in the lines that it should fill. Code divides the patients over the hospitals, works out how many a budget pays for, and adds up the cost.
 
@@ -441,8 +441,6 @@ async function* answer({ hub, model, literature, clock, readMs = READ_MS }: Sear
       const order = requested(closing?.request ?? null, searches, asked, offers, card);
       const wrong = closing ? [
         ...order.wrong, ...problems([closing.answer, ...closing.options.map((o) => o.tradeoff)].join("\n\n"), searches, userText, offers, findings, order.bill),
-        // The researcher sends these on as their own words, which the literature step can see. A count must not get in.
-        ...problems(closing.next.join("\n"), searches, `${userText}\n${LIMITS}`, offers, findings).map((p) => `In "next": ${p}`),
         ...closing.options.filter((o) => !labels.has(o.search)).map((o) => `Search ${o.search} in "options" is not one of this question's searches.`),
       ] : ['Your last message must be JSON with "answer", "options", "suggested", "request" and "next".'];
       if (closing && wrong.length === 0) {
@@ -467,7 +465,9 @@ async function* answer({ hub, model, literature, clock, readMs = READ_MS }: Sear
   yield {
     type: "data-answer",
     data: {
-      html: render(answer, searches, offers, findings, bill), request, next: closing.next.filter((n) => n.trim()).slice(0, MAX_NEXT),
+      html: render(answer, searches, offers, findings, bill), request,
+      // The researcher sends these on as their own words, which the literature step can see. A count must not get in.
+      next: closing.next.filter((n) => n.trim() && problems(n, searches, `${userText}\n${LIMITS}`, offers, findings).length === 0).slice(0, MAX_NEXT),
       options: options.map((o) => ({ search: o.search, label: labels.get(o.search)!, html: render(o.tradeoff, searches, offers, findings, bill) })),
       suggested: options.some((o) => o.search === suggested) ? suggested : null,
       turn: { question, answer, searches: searches.slice(earlier.searches).map(({ id, query }) => ({ id, query })), findings: findings.slice(earlier.findings), view, request: closing.request },
