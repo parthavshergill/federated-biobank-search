@@ -4,6 +4,8 @@ Ask one question across hospital biobanks and see how many matching patients and
 specimens each one holds. Hospitals collect questions and send back approximate counts.
 Patient rows never leave them. All data here is synthetic.
 
+Live demo: https://federated-biobank-search.parthavshergill.workers.dev. The dev console is at `/console` and the catalog at `/catalog`.
+
 ## Layout
 
 | Path | What it is |
@@ -37,19 +39,19 @@ database in `TEST_DATABASE_URL` and are skipped without it. CI runs everything.
 
 | Site | Patients | Specimens in the native data | Native data | Doesn't record |
 | --- | --- | --- | --- | --- |
-| `academic` | 60,000 | 1.61M | OMOP-like warehouse and a lab system export, Parquet | Hours to processing, cell types of lung and breast cancer, some old volumes |
-| `regional` | 100,000 | 253,000 | FHIR NDJSON and an inventory CSV | Healthy donors, smoking, body site, volume, handling, analyses done, some lab tests |
-| `cancer-center` | 25,000 | 147,000 | Tumor registry CSV and a freezer inventory | Any diagnosis or treatment outside cancer |
+| `academic` | 150,000 | 5.0M | OMOP-like warehouse and a lab system export, Parquet | Hours to processing, RNA integrity, subtypes of some cancers, some old volumes |
+| `regional` | 164,000 | 660,000 | FHIR NDJSON and an inventory CSV | Healthy donors, body site, volume, handling, tumor details, analyses done, some lab tests |
+| `cancer-center` | 40,000 | 286,000 | Tumor registry CSV and a freezer inventory | Any diagnosis or treatment outside cancer, cell counts, normal ranges |
 
-Between them they cover 41 diagnoses, often several in one patient, and healthy donors. `tools/dev/patients.sql` makes the people,
+Between them they cover about 800 diagnoses and symptoms, often several in one patient, and healthy donors. `tools/dev/patients.sql` makes the people,
 `sites/<id>/synth.json` says how many and with what, and `sites/<id>/synth.sql` writes them out the
 way that hospital's systems would.
 
 ## What a question can ask
 
 `packages/contracts/src/query.ts` defines it. Every question says what the specimens are for. Patients: sex, and any diagnosis, treatment, procedure,
-measurement or observation they have or lack. Specimens: type, body site, before or after any such event,
-age at collection, volume per tube or in total per patient, separate draws, handling, analyses already done, and how many tubes each patient has to give.
+measurement or observation they have or lack, down to one mutation, a class of drugs or a score. Specimens: type, body site, before or after any such event,
+age at collection, volume per tube or in total per patient, separate draws, one visit, handling, tumor content, analyses already done, and how many tubes each patient has to give.
 Only patients with all of that in stock count. A question can also ask for one breakdown of the patient count: by specimen type, collection year, age or sex. To add a disease, drug, test or
 specimen type, add a line to `packages/contracts/src/vocabulary.json`, which hospitals and search both read. No code changes.
 Where its codes and names come from, and the licences to check before real use, is in [VOCABULARY.md](packages/contracts/VOCABULARY.md).
@@ -57,7 +59,7 @@ To build a hospital with a full OMOP vocabulary instead, put the files Athena ex
 
 `GET /api/add-ons` lists what can be ordered at extra cost, such as sequencing or follow-up records: each hospital's
 `addOns` from its `site.json`, and the platform's own from `apps/hub/src/add-ons.ts`. A hospital's `terms` (price, shipping
-time and permitted uses by specimen type) are in its entry at `GET /api/sites`. All prices are made up, and there is no ordering yet.
+time and permitted uses by specimen type) are in its entry at `GET /api/sites`. All prices are made up. The search page can save a specimen request, but no hospital receives it yet.
 
 ## The catalog
 
@@ -152,7 +154,8 @@ nobody tunes for, and lists the gaps we know of. Don't fit anything to its data.
 - Researcher sign-in in the hub itself. The Cloudflare deployment can use Cloudflare Access, off for now. Anywhere else, put a login in front.
 - A privacy budget per researcher, which needs a login first. The demo hospitals have no budget at all, so someone who asks hundreds of overlapping questions can still average the noise away.
 - Checking that researchers' work matches the `intendedUse` they state, and checking consent again when specimens are released. Both need a login and an approval step.
-- Charts in answers, and anything a hospital could say beyond counts and one breakdown per question.
+- Sending a saved request to the hospital, and its approval.
+- Anything a hospital could say about a question beyond counts and one breakdown.
 - Matching the same patient across hospitals. Totals say "up to" for that reason.
 
 Why things are the way they are: [docs/decisions.md](docs/decisions.md).

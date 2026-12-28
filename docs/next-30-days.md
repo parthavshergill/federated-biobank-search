@@ -45,12 +45,12 @@ We add some large regional systems, which often hold specimens too.
 
 **DuckDB has room to spare at one site.** A 2012 survey of
 [US biobanks](https://pmc.ncbi.nlm.nih.gov/articles/PMC3706795/) found a median of 8,000 specimens and a mean of
-about 461,000. We timed our academic site, then the same data copied ten times, on 4 processor cores:
+about 461,000. We timed our academic site, then the same data copied three times, on 4 processor cores:
 
 | Specimens in the store | Before and after metastasis | Every specimen, by collection year |
 | --- | --- | --- |
-| 1.5 million | 0.2 s | 1.2 s |
-| 15 million | 0.4 s | 6.9 s |
+| 4.8 million | 0.4 s | 1.7 s |
+| 14 million | 0.6 s | 4.6 s |
 
 A site gets 30 seconds to answer, so a much larger biobank, or one on a slower machine, needs a tighter limit on broad questions.
 
