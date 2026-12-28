@@ -185,6 +185,7 @@ function breakdownSql(by: Breakdown, dataAsOf: string): string {
  * Patients who fit the whole question, and how they split if asked. Exact, so for the release gate only.
  * Each named subquery runs alone into a temporary table. That is several times faster than one
  * statement on a large store, the split can reuse the tables, and each step can be timed.
+ * The tables have fixed names, so one connection must never run two questions at once.
  */
 export async function runQuery(db: DuckDBConnection, query: Query, notOffered: Code[], step: Step = untraced, split?: { by: Breakdown; dataAsOf: string }): Promise<{ patients: number; byValue?: Map<string, number> }> {
   const { parts, params } = compile(query, notOffered);
