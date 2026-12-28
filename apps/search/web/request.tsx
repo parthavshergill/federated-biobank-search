@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { allocate, applies, bill, choices, missing, type Charge, type Line, type AddOnPick } from "../src/order.ts";
 import type { Card } from "../src/agent.ts";
 import type { Asked } from "./conversation.ts";
+import { Icon } from "./icons.tsx";
 import type { addOnsOf, Requested } from "./lines.ts";
 import { number, usd, type Site } from "./words.ts";
 
@@ -59,26 +60,27 @@ export function RequestCard({ lines: wanted, given, holds, onRemove }: { lines: 
     else setState({ ...(state.reference && { reference: state.reference }), problem: typeof said?.error === "string" && res?.status !== 500 ? said.error : "We couldn't save the request. Please try again." });
   }
 
-  const total = (
-    <table className="total"><tbody><tr><td>Total{cost.unpriced.length > 0 && cost.usd > 0 && <div className="muted small">No listed price for {missing(cost)}</div>}</td><td className="num">{cost.usd === 0 && cost.unpriced.length > 0 ? "Ask the hospital" : usd(cost.usd)}</td></tr></tbody></table>
+  /** The total, which opens to what it is made of. */
+  const total = (open: boolean) => (
+    <details className="total" open={open}>
+      <summary><span>Total<Icon name="chevron" /></span><b>{cost.usd === 0 && cost.unpriced.length > 0 ? "Ask the hospital" : usd(cost.usd)}</b></summary>
+      <table>
+        {cost.lines.map((charges, i) => charges.length > 0 && <tbody key={lines[i]!.asked.search.number}>
+          {several && <tr><td colSpan={2} className="group">{nameOf(lines[i]!.asked)}</td></tr>}
+          <Charges charges={charges} />
+        </tbody>)}
+        {cost.addOns.length > 0 && <tbody><Charges charges={cost.addOns} /></tbody>}
+      </table>
+    </details>
   );
-  const costs = (
-    <table>
-      <thead><tr><th scope="col" colSpan={2}>Cost</th></tr></thead>
-      {cost.lines.map((charges, i) => charges.length > 0 && <tbody key={lines[i]!.asked.search.number}>
-        {several && <tr><td colSpan={2} className="group">{nameOf(lines[i]!.asked)}</td></tr>}
-        <Charges charges={charges} />
-      </tbody>)}
-      {cost.addOns.length > 0 && <tbody><Charges charges={cost.addOns} /></tbody>}
-    </table>
-  );
+  const gap = cost.unpriced.length > 0 && cost.usd > 0 && <p className="muted small">No listed price for {missing(cost)}</p>;
 
   if (receipt) {
     return (
       <aside ref={card} aria-label="Specimen request">
         <p>We saved your request as <strong className="nowrap">{state.reference}</strong>.</p>
         {lines.filter((l) => l.people > 0).map(({ asked, people }) => <p key={asked.search.number}><strong>{nameOf(asked) || "Your own query"}</strong><br />{number(people)} {people === 1 ? "patient" : "patients"}. {asked.search.perPatient !== 1 && gives(asked) && `${gives(asked)}.`}</p>)}
-        {costs}{total}
+        {total(true)}{gap}
         <p className="small muted">No hospital has seen it yet, and we haven't ordered or charged anything. Each hospital has to approve a request before it ships.</p>
         <details><summary>Conditions</summary>
           {lines.filter((l) => l.people > 0).map(({ asked: { search } }) => <table key={search.number}><tbody>{search.fields.map(({ path, label, value }) => <tr key={path}><td className="muted small">{label}</td><td>{value}</td></tr>)}</tbody></table>)}
@@ -104,10 +106,9 @@ export function RequestCard({ lines: wanted, given, holds, onRemove }: { lines: 
           {typeof want.patients === "number" && found < want.patients && <p className="small">{want.hospitals.length > 0 ? "The hospitals you chose have" : "The hospitals have"} {number(found)} of the {number(want.patients)} patients you asked for.</p>}
         </section>
       ))}
-      {offers.length > 0 && <table>
-        <thead><tr><th scope="col">Add-ons</th></tr></thead>
+      {offers.length > 0 && <details className="addons"><summary><b>Add-ons</b><span className="muted">{chosen.length > 0 && `${chosen.length} of ${offers.length}`}<Icon name="chevron" /></span></summary><table>
         <tbody>{offers.filter((o, i) => offers.findIndex((p) => p.addOn === o.addOn) === i).map(({ addOn, several }) => {
-          const about = <><span>{addOn.name}{addOn.siteId && <span className="muted small"><br />From {addOn.offeredBy}</span>}</span><span className="muted small">{usd(addOn.priceUsd)} per {addOn.per}</span></>;
+          const about = <span>{addOn.name}<span className="muted small"><br />{usd(addOn.priceUsd)} per {addOn.per}{addOn.siteId && <><br />From {addOn.offeredBy}</>}</span></span>;
           const ticks = offers.filter((o) => o.addOn === addOn).map(({ pick }) => (
             <label key={keyOf(pick)} className="add">
               <input type="checkbox" checked={picked.includes(keyOf(pick))} disabled={!applies(lines, pick)} aria-label={several ? `${addOn.name}, ${pick.specimen}` : undefined}
@@ -117,10 +118,9 @@ export function RequestCard({ lines: wanted, given, holds, onRemove }: { lines: 
           ));
           return <tr key={`${addOn.siteId ?? ""}/${addOn.id}`}><td title={addOn.description}>{several && <div className="add">{about}</div>}{ticks}</td></tr>;
         })}</tbody>
-      </table>}
-      {costs}
+      </table></details>}
       <div className="finish">
-        {total}
+        {total(false)}{gap}
         <button type="button" className="main" disabled={everyone === 0 || state.saving} onClick={() => void save()}>Save</button>
         {state.problem && <p className="failed small" role="alert">{state.problem}</p>}
         <p className="small muted">{state.reference ? `This updates ${state.reference}. ` : ""}We won't order or charge anything yet.</p>

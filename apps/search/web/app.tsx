@@ -1,9 +1,10 @@
 import type { Query } from "@fbs/contracts";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Card } from "../src/agent.ts";
+import { AskForm } from "./ask.tsx";
 import { useConversation } from "./conversation.ts";
-import { QueryEditor } from "./query.tsx";
-import { addOnsOf, linesOf, type Act } from "./lines.ts";
+import { Icon } from "./icons.tsx";
+import { addOnsOf, chosenIn, linesOf, type Act } from "./lines.ts";
 import { RequestCard } from "./request.tsx";
 import { counts, Result } from "./result.tsx";
 import { useFollow } from "./scroll.ts";
@@ -20,25 +21,6 @@ const STARTER: Query = {
   specimenGroups: [{ types: [{ system: "SNOMED", code: "119361006" }] }],
   breakdown: "donor-age",
 };
-
-function AskForm({ id, label, button, busy, focus, onAsk, children }: { id: string; label: string; button: string; busy: boolean; focus?: boolean; onAsk(text: string): void; children?: ReactNode }) {
-  const [text, setText] = useState("");
-  const send = () => {
-    if (!text.trim() || busy) return;
-    setText("");
-    onAsk(text.trim());
-  };
-  const key = (event: KeyboardEvent) => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send(); }
-  };
-  return (
-    <form id={id} onSubmit={(event) => { event.preventDefault(); send(); }}>
-      {children}
-      <textarea rows={1} maxLength={1000} required autoFocus={focus} aria-label={label} placeholder={label} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={key} />
-      <button className="main" disabled={busy}>{button}</button>
-    </form>
-  );
-}
 
 export function App() {
   const talk = useConversation();
@@ -57,8 +39,10 @@ export function App() {
   }, []);
   const card = useRef<Card>(undefined), ask = (text: string) => talk.ask(text, literature, card.current);
   const last = entries.at(-1), lines = linesOf(entries, acts, from);
-  const { more, down } = useFollow({ questions: entries.length, busy, answered: last?.answer !== undefined || last?.error !== undefined });
+  const { more, down } = useFollow({ questions: entries.length, busy: busy && !entries.some((e) => e.changing), answered: last?.answer !== undefined || last?.error !== undefined });
   const state = !last ? "" : last.error ?? (busy ? "Searching" : "Results ready");
+
+  const box = { busy, literature, onLiterature: setLiterature, onRun: (query: Query) => talk.run(query) };
 
   return (
     <>
@@ -66,10 +50,8 @@ export function App() {
       {entries.length === 0 && (
         <section id="home">
           <h1>What specimens do you need?</h1>
-          <AskForm id="ask" label="Your goal, or the specimens you need" button="Search" busy={busy} focus onAsk={ask} />
-          <label className="switch"><input type="checkbox" checked={literature} onChange={(e) => setLiterature(e.target.checked)} />PubMed</label>
-          <ul>{EXAMPLES.map((text) => <li key={text}><button className="link" onClick={() => ask(text)}>{text}</button></li>)}</ul>
-          <details><summary>Query</summary><QueryEditor query={STARTER} busy={busy} onRun={(query) => talk.run(query)} /></details>
+          <AskForm id="ask" label="Your goal, or the specimens you need" focus query={STARTER} onAsk={ask} {...box} />
+          <ul>{EXAMPLES.map((text) => <li key={text}><button type="button" onClick={() => ask(text)}>{text}</button></li>)}</ul>
         </section>
       )}
       {entries.length > 0 && <main>
@@ -82,8 +64,8 @@ export function App() {
         {lines.length > 0 && <RequestCard lines={lines} given={addOnsOf(entries)} holds={card} onRemove={({ search: { number } }) => act(entries[0]!.key, number, true)} />}
       </main>}
       <p className="hidden" role="status">{state}</p>
-      {entries.length > 0 && !full && <AskForm id="follow" label="Follow-up" button="Ask" busy={busy} onAsk={ask}>
-        {more && <button type="button" id="down" aria-label="Scroll down" onClick={down}>↓</button>}
+      {entries.length > 0 && !full && <AskForm id="follow" label="Ask a follow-up" next={last?.answer?.next} query={(last && chosenIn(last, acts))?.search.query ?? STARTER} onAsk={ask} {...box}>
+        {more && <button type="button" id="down" aria-label="Scroll down" onClick={down}><Icon name="down" size={14} /></button>}
       </AskForm>}
       {full && <p id="end">You've reached the end of this search. <a href="/">Start a new one</a>.</p>}
       <footer>All data is synthetic. We send your questions to an AI model and its search terms to PubMed, so leave out patient details.</footer>
