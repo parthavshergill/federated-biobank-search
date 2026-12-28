@@ -7,6 +7,6 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/contracts packages/contracts
 COPY apps/site apps/site
 RUN pnpm install --frozen-lockfile --prod --filter @fbs/site...
-RUN mkdir /store && chown node /store
+RUN mkdir /store /link && chown node /store /link
 USER node
 CMD ["node", "apps/site/src/main.ts", "serve"]
