@@ -1,6 +1,6 @@
 # Where the shared vocabulary comes from
 
-`src/vocabulary.json` is a short list picked by hand: about two thousand codes out of several hundred thousand. Which code is under
+`src/vocabulary.json` is a short list picked by hand: about 2,600 codes out of several hundred thousand. Which code is under
 which is our own work, checked against the sources below. The demo's patients are made up.
 
 - Diseases, specimens, body sites, procedures and observations use SNOMED CT codes and names. SNOMED CT is copyright SNOMED
@@ -10,5 +10,6 @@ which is our own work, checked against the sources below. The demo's patients ar
   Committee, available at no cost under the license at http://loinc.org/license. Some test names are shortened here.
 - Drugs use RxNorm. This product uses publicly available data from the U.S. National Library of Medicine; NLM is not responsible
   for the product and does not endorse it.
+- Drug classes use MED-RT, and single mutations use ClinVar numbers. Both are in the public domain.
 
 Not legal advice: have someone check these licences before real use.
