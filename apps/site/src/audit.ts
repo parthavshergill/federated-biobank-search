@@ -1,6 +1,6 @@
 import { appendFile } from "node:fs/promises";
 import type { BuildSummary } from "./build.ts";
-import type { RefusalReason, SignedTask, SiteReply, Task, Trace } from "@fbs/contracts";
+import type { RefusalReason, SignedTask, SiteReply, Stock, Task, Trace } from "@fbs/contracts";
 
 /** One per attempt, so a retried task has several. A refused task is kept as it arrived. A synthetic site also logs each trace. */
 export type AuditEntry = { at: string } & (
@@ -8,9 +8,10 @@ export type AuditEntry = { at: string } & (
   | { refused: RefusalReason; signed: SignedTask }
   | { taskId: string; trace: Pick<Trace, "steps">; /** The trace carried a copy of this question's entry. */ auditCopySent: true }
   | { loaded: BuildSummary }
+  | { /** null when it took back what was published. */ stock: Stock | null }
 );
 
-/** The hospital's own record of what it was asked, what it released, what it refused and what data was loaded. */
+/** The hospital's own record of what it was asked, what it released, what it refused, what it published and what data was loaded. */
 export interface AuditLog {
   append(entry: AuditEntry): Promise<void>;
 }

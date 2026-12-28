@@ -24,6 +24,19 @@ export function release(exact: number, perPatient: number | null, rules: SitePac
 }
 
 /**
+ * The same gate for all the specimens of the patients in an answer, at most `most` for each of them. It rests on that answer, which is noisy already,
+ * so a small group stays as hidden as it was. The noise is as strong as the most one patient can add.
+ */
+export function releaseSpecimens(exact: number, most: number | null, patients: SiteAnswer, rules: SitePack["release"], noise: Noise, question: string): number | null {
+  if (patients.status !== "answered" || most === null) return null;
+  if (most === 1) return patients.patients; // the same count
+  const noisy = exact + geometricNoise(noise, question, rules.epsilon, most);
+  if (noisy < (3 * most) / rules.epsilon) return null; // as large as the noise can be 19 times in 20
+  const step = most > 15 ? 100 : 10; // finer would only show noise
+  return Math.max(patients.patients, Math.round(noisy / step) * step);
+}
+
+/**
  * The same gate for a breakdown. Every group in the fixed list comes back, with
  * noise even on empty ones, so a missing group can't give anything away.
  */

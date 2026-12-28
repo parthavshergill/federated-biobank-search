@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { Breakdown, breakdownGroups, type Code, type EventType, type Query, type RecordedEvent, type SiteAnswer, type SpecimenGroup, type Timing, type Use } from "@fbs/contracts";
+import { ANY_SPECIMEN, Breakdown, breakdownGroups, Stock, stockQuery, type Code, type EventType, type Query, type RecordedEvent, type SiteAnswer, type SpecimenGroup, type Timing, type Use } from "@fbs/contracts";
 import { checkStore, createCanonicalSchema } from "../src/build.ts";
 import type { SitePack } from "../src/pack.ts";
 import { TemporaryError } from "../src/agent.ts";
 import { keyedNoise, noLedger, type Charge } from "../src/privacy.ts";
-import { runQuery } from "../src/runner.ts";
+import { runQuery, runStock } from "../src/runner.ts";
 import { GROUPS_PER_PATIENT } from "../src/gate.ts";
 import { plainGroups, Site } from "../src/site.ts";
 import { tracer, untraced } from "../src/tracer.ts";
@@ -677,4 +677,88 @@ test("running out of memory is temporary, a broken store is not", async () => {
   await assert.rejects(site.answer(beforeAndAfter), (error) => !(error instanceof TemporaryError));
   db.runAndReadAll = () => Promise.reject(new Error("Out of Memory Error: failed to allocate block"));
   await assert.rejects(site.answer(beforeAndAfter), TemporaryError);
+});
+
+test("a stock summary gives what asking gives, for one charge each, and all or nothing", async () => {
+  const price = { priceUsd: 1, per: "specimen", turnaroundDays: 1 } as const;
+  const { db } = await openSite([]);
+  // Everyone has plasma. Half have breast cancer, and only those have serum. Those have three tubes of it. Every third allows commercial use, and every tenth tube of plasma is used up.
+  await db.run(`
+    INSERT INTO person SELECT i, 8532 FROM range(100, 700) r(i);
+    INSERT INTO condition_occurrence SELECT i, i, concept_for('SNOMED', '254837009'), DATE '2019-01-01' FROM range(100, 700) r(i) WHERE i % 2 = 0;
+    INSERT INTO specimen SELECT i * 10 + k, i, concept_for('SNOMED', CASE k WHEN 0 THEN '119361006' ELSE '119364003' END), DATE '2020-01-01', NULL FROM range(100, 700) r(i), range(0, 4) s(k) WHERE k = 0 OR i % 2 = 0;
+    INSERT INTO specimen_inventory (specimen_id, is_available, donor_age) SELECT specimen_id, specimen_id % 100 != 0, 40 FROM specimen;
+    INSERT INTO specimen_permitted_use SELECT specimen_id, 'academic-research' FROM specimen;
+    INSERT INTO specimen_permitted_use SELECT specimen_id, 'commercial-research' FROM specimen WHERE person_id % 3 = 0`);
+  const settings: SitePack = {
+    ...pack, recordsOnly: { diagnosis: [snomed("363346000")] },
+    terms: [{ ...price, specimenTypes: [plasma], permittedUses: ["academic-research", "commercial-research"] }, { ...price, specimenTypes: [serum], permittedUses: ["academic-research"] }],
+    stock: { cohorts: [breast, event("diagnosis", snomed("44054006"))], uses: [["academic-research"], ["commercial-research"]], mostPerPatient: { any: 3, types: [{ specimenTypes: [plasma], specimens: 1 }, { specimenTypes: [serum], specimens: 2 }] } },
+  };
+  const charges: Charge[][] = [];
+  const open = (overrides: Partial<SitePack> = {}, enough = true) =>
+    Site.open(db, { ...settings, ...overrides }, { noise: keyedNoise("s"), ledger: { spend: async (c) => { charges.push(c); return enough; } } });
+  const site = await open();
+  const stock = Stock.parse(await site.stock());
+
+  const summed = charges[0]!.map((c) => c.question);
+  assert.equal(new Set(summed).size, summed.length);
+  const [everyone, cancer, diabetes] = stock.cohorts;
+  assert.equal(diabetes!.patients, null, "not recorded here, and not a zero");
+  assert.ok(everyone!.patients![0]![1]! > 400 && cancer!.patients![0]![2]! > 200);
+  assert.equal(cancer!.patients![1]![2], null, "serum isn't offered for commercial use");
+  // 600 people, 540 with a tube of plasma left. Of the 300 with serum, each counts for two tubes at most, and for three of any type.
+  const near = (shown: number | null, exact: number) => assert.ok(shown !== null && Math.abs(shown - exact) <= 40, `${shown} is not near ${exact}`);
+  assert.deepEqual(stock.mostPerPatient, [3, 1, 2]);
+  near(cancer!.specimens![0]![2]!, 600);
+  near(cancer!.specimens![0]![0]!, 900);
+  assert.equal(everyone!.specimens![0]![1], everyone!.patients![0]![1], "one tube each, so it is the same count");
+  assert.equal(cancer!.specimens![1]![2], null);
+  assert.equal(diabetes!.specimens, null);
+  charges.length = 0;
+  for (const { event, patients } of [everyone!, cancer!]) for (const [u, use] of stock.uses.entries()) for (const [t, type] of stock.specimenTypes.entries()) {
+    const answer = await site.answer(stockQuery(event, type, use));
+    assert.equal(answer.status === "answered" ? answer.patients : null, patients![u]![t]);
+  }
+  for (const { by, patients } of stock.breakdowns) for (const [u, use] of stock.uses.entries()) {
+    const answer = await site.answer({ ...stockQuery(null, ANY_SPECIMEN, use), breakdown: by });
+    assert.deepEqual(answer.status === "answered" && answer.breakdown?.map((g) => g.patients), patients[u]);
+  }
+  assert.deepEqual([...new Set(charges.flat().map((c) => c.question))].toSorted(), summed.filter((q) => !q.includes(" specimens, at most")).toSorted(), "asking is charged for exactly what the summary was");
+
+  const question = stockQuery(breast, plasma, ["academic-research"]), alone = await site.answer(question);
+  const [again, ...answers] = await Promise.all([site.stock(), ...Array.from({ length: 5 }, () => site.answer(question))]);
+  assert.deepEqual([again, ...answers], [stock, ...answers.map(() => alone)], "questions that arrive while the summary is counted");
+
+  assert.equal(await site.stock(stock.version), undefined, "already out");
+  assert.notEqual((await (await open({ alwaysPermitted: ["genetic-research"] })).stock())!.version, stock.version);
+  assert.equal(await (await open({ stock: undefined })).stock(stock.version), null);
+  charges.length = 0;
+  assert.equal(await (await open({ stock: { ...settings.stock!, budget: summed.length * 0.5 - 0.5 } })).stock(), null, "over its own budget");
+  assert.ok(await (await open({ stock: { ...settings.stock!, budget: summed.length * 0.5 } })).stock());
+  const uncapped = await (await open({ stock: { ...settings.stock!, mostPerPatient: { any: 3, types: [] } } })).stock();
+  assert.deepEqual([uncapped!.mostPerPatient, uncapped!.cohorts[1]!.specimens![0]!.slice(1), uncapped!.cohorts[1]!.patients![0]], [[3, null, null], [null, null], cancer!.patients![0]], "no limit, no count");
+  // Another limit is another count, with noise and a charge of its own.
+  charges.length = 0;
+  await (await open({ stock: { ...settings.stock!, mostPerPatient: { any: 4, types: settings.stock!.mostPerPatient.types } } })).stock();
+  assert.equal(charges[0]!.filter((c) => !summed.includes(c.question)).length, 4, "any specimen, for two groups and two uses");
+  charges.length = 0;
+  const poor = await open({}, false);
+  assert.deepEqual([await poor.stock(), await poor.stock(), charges.length], [null, null, 1], "tried once, then left alone");
+});
+
+test("one patient moves no number of specimens by more than the most that is counted for one", async () => {
+  const blood = snomed("119297000"), cancer = event("diagnosis", snomed("363346000"));
+  const tubes: Tube[] = [
+    ...Array.from({ length: 6 }, (_, i) => ({ id: i + 1, person: 1 })), ...Array.from({ length: 5 }, (_, i) => ({ id: i + 11, person: 1, type: serum.code })),
+    { id: 21, person: 1, type: tissue.code }, { id: 22, person: 2 }, { id: 23, person: 2, type: serum.code }, { id: 24, person: 3, available: false }, { id: 25, person: 4 }, { id: 26, person: 4 }, { id: 27, person: 4 },
+  ];
+  const columns = ([[ANY_SPECIMEN, 5], [blood, 4], [plasma, 2], [serum, 3], [tissue, 1]] as const).map(([type, most]) => ({ type, most, use: ["academic-research" as const], notOffered: [] }));
+  const held = async (without?: number) => runStock((await openSite(tubes.filter((t) => t.person !== without))).db, [null, breast, cancer], columns);
+  const all = await held();
+  assert.deepEqual(all[0], [{ patients: 3, specimens: 10 }, { patients: 3, specimens: 9 }, { patients: 3, specimens: 5 }, { patients: 2, specimens: 4 }, { patients: 1, specimens: 1 }]);
+  for (const person of [1, 2, 3, 4, 5]) for (const [c, counts] of (await held(person)).entries()) for (const [n, { patients, specimens }] of counts.entries()) {
+    const moved = all[c]![n]!.specimens - specimens;
+    assert.ok(moved >= 0 && moved <= columns[n]!.most && all[c]![n]!.patients - patients <= 1);
+  }
 });

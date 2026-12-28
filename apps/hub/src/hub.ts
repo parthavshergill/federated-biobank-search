@@ -2,7 +2,7 @@ import { createHash, randomUUID, type KeyObject } from "node:crypto";
 import {
   signTask, summarize,
   type AddOn, type Clock, type OfferedAddOn, type QueryRequest, type QueryResult, type QueryTimeline, type SignedTask,
-  type SiteManifest, type SiteReply, type Trace,
+  type SiteManifest, type SiteReply, type SiteStock, type Stock, type Trace,
 } from "@fbs/contracts";
 import type { Doorbell } from "./doorbell.ts";
 import type { DataStore } from "./store.ts";
@@ -76,6 +76,19 @@ export class Hub {
       const lastContactMs = Math.max(0, now - lastSeenAt.getTime());
       return { siteId, manifest, connected: lastContactMs <= pollSeconds * 1000 + SILENCE_MS, lastContactMs };
     });
+  }
+
+  async publishStock(siteId: string, stock: Stock | null): Promise<void> {
+    await this.#config.store.saveStock(siteId, stock);
+  }
+
+  async stockVersion(siteId: string): Promise<string | null> {
+    return (await this.#config.store.listStock()).find((s) => s.siteId === siteId)?.stock.version ?? null;
+  }
+
+  /** What the hospitals last published of their stock. Asks them nothing, so it works while they sleep. */
+  async listStock(): Promise<SiteStock[]> {
+    return (await this.#config.store.listStock()).filter((s) => Object.hasOwn(this.#config.sites, s.siteId));
   }
 
   /** Everything on offer at extra cost, the platform's own first. */

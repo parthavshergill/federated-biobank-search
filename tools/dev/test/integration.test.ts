@@ -4,7 +4,7 @@ import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { systemClock, type OfferedAddOn, type QueryRequest, type QueryResult, type QueryTimeline } from "@fbs/contracts";
+import { ANY_SPECIMEN, stockQuery, systemClock, type SiteStock, type OfferedAddOn, type QueryRequest, type QueryResult, type QueryTimeline } from "@fbs/contracts";
 import { platformAddOns } from "@fbs/hub/add-ons";
 import { createApp } from "@fbs/hub/app";
 import { memoryDoorbell } from "@fbs/hub/doorbell";
@@ -49,7 +49,7 @@ test("every site pack builds, connects and answers through the real hub and agen
       siteId, hubPublicKey: publicKey, clock: systemClock, traceTimer: () => performance.now(),
       answerer: await Site.openFile(storePath, pack, { noise: keyedNoise(siteId), ledger: noLedger }),
       hub: httpHubClient({ url: "http://hub", token: `token-${siteId}`, stop: stop.signal, fetch: (url, init) => app.request(url, init) }),
-      audit: { append: async (entry: AuditEntry) => void audited.push(`${siteId} ${"reply" in entry ? entry.reply.status : "trace" in entry ? "trace" : "other"}`) },
+      audit: { append: async (entry: AuditEntry) => void audited.push(`${siteId} ${"reply" in entry ? entry.reply.status : "trace" in entry ? "trace" : "stock" in entry ? "stock" : "other"}`) },
     };
   }));
   const running = agents.map((agent) => runAgent(agent, stop.signal));
@@ -67,13 +67,25 @@ test("every site pack builds, connects and answers through the real hub and agen
   } while (!result.complete);
   let timeline: QueryTimeline;
   do timeline = await get(`/api/queries/${id}/timeline`); while (timeline.sites.some((s) => !s.trace));
+  // Published once they are idle, and the same number that a search gives.
+  let stocks: SiteStock[];
+  do {
+    await systemClock.sleep(50);
+    stocks = await get("/api/stock");
+  } while (stocks.length < siteIds.length);
   stop.abort();
   await Promise.all(running);
+  for (const [i, { siteId, stock }] of stocks.entries()) {
+    assert.equal(siteId, siteIds.toSorted()[i]);
+    const { answerer } = agents.find((a) => a.siteId === siteId)!, last = stock.specimenTypes.at(-1)!;
+    const answers = await Promise.all([ANY_SPECIMEN, last].map((type) => answerer.answer(stockQuery(null, type, stock.uses[0]!))));
+    assert.deepEqual(answers.map((a) => (a.status === "answered" ? a.patients : null)), [stock.cohorts[0]!.patients![0]![0], stock.cohorts[0]!.patients![0]!.at(-1)]);
+  }
 
   assert.deepEqual(result.sites.map((s) => `${s.siteId} ${s.status}`), siteIds.toSorted().map((s) => `${s} answered`));
   assert.ok(result.sites.every((s) => s.status === "answered" && s.patients >= 10 && s.specimens === s.patients));
   for (const s of result.sites) assert.deepEqual(s.status === "answered" && s.breakdown?.map((g) => [g.value, g.patients !== null]), [["female", true], ["male", false], ["not recorded", false]]);
-  assert.deepEqual(audited.toSorted(), siteIds.toSorted().flatMap((s) => [`${s} answered`, `${s} trace`]));
+  assert.deepEqual(audited.toSorted(), siteIds.toSorted().flatMap((s) => [`${s} answered`, `${s} stock`, `${s} trace`]));
   const steps = ["verify", "codes", "cohort", "group_0", "matched", "matched_specimens", "breakdown", "release", "audit"];
   for (const site of timeline.sites) {
     assert.deepEqual(site.trace!.steps.map((s) => s.name), steps);

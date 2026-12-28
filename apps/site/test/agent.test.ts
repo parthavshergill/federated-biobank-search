@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { signTask, type SignedTask, type SiteReply, type Task, type Trace } from "@fbs/contracts";
+import { signTask, type SignedTask, type SiteReply, type Stock, type Task, type Trace } from "@fbs/contracts";
 import { runAgent, TemporaryError, type Answerer } from "../src/agent.ts";
 import type { AuditEntry } from "../src/audit.ts";
 
@@ -37,6 +37,8 @@ async function run(tasks: SignedTask[], answer: Answerer["answer"], traceTimer?:
         assert.deepEqual(traced, { at: now.toISOString(), taskId, trace: { steps: trace.steps }, auditCopySent: true }); // and so is what is about to leave
         traces.push(trace);
       },
+      stockVersion: async () => undefined,
+      sendStock: async () => {},
     },
     audit: { append: async (entry) => void log.push(entry) },
   }, stop.signal);
@@ -75,4 +77,28 @@ test("only a site with a trace timer sends traces, and only for answers", async 
   const { traces } = await run([signed, signed], answer, () => 0);
   assert.deepEqual(traces.map((t) => t.steps.map((s) => s.name)), [["verify", "cohort", "audit"], ["verify", "cohort", "audit"]]);
   assert.deepEqual((await run([signed], async () => { throw new Error("no"); }, () => 0)).traces, []);
+});
+
+test("stock is published once it is quiet, once per version, after it is logged, and taken back when a hospital stops", async () => {
+  const stock = (version: string): Stock => ({ version, dataAsOf: "2026-12-01", uses: [["academic-research"]], specimenTypes: [{ system: "SNOMED", code: "119361006" }], mostPerPatient: [5], cohorts: [{ event: null, patients: [[40]], specimens: [[70]] }], breakdowns: [] });
+  const next: (Stock | null | undefined)[] = [stock("0000000000000001"), undefined, null, null];
+  const stop = new AbortController();
+  const seen: unknown[] = [];
+  let onHub: string | undefined;
+  await runAgent({
+    siteId: "a", hubPublicKey: hubKeys.publicKey, clock,
+    answerer: {
+      manifest: { contractVersion: 2, name: "A", capabilities: [], addOns: [], terms: [], dataAsOf: "2026-12-01" }, answer: async () => ({ status: "declined" }),
+      stock: async (published) => { seen.push(["asked", published]); return next.shift(); },
+    },
+    hub: {
+      introduce: async () => {}, reply: async () => {}, sendTrace: async () => {},
+      nextTask: async () => { await new Promise(setImmediate); if (next.length === 0) stop.abort(); return undefined; },
+      stockVersion: async () => onHub,
+      sendStock: async (sent) => { onHub = sent?.version; seen.push(["sent", onHub]); },
+    },
+    audit: { append: async (entry) => void seen.push(["logged", "stock" in entry && entry.stock?.version]) },
+  }, stop.signal);
+  const first = "0000000000000001";
+  assert.deepEqual(seen.slice(0, 8), [["asked", undefined], ["logged", first], ["sent", first], ["asked", first], ["asked", first], ["logged", undefined], ["sent", undefined], ["asked", undefined]]);
 });
