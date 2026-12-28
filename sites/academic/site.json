@@ -1,6 +1,6 @@
 {
   "siteId": "academic",
-  "name": "Large academic system",
+  "name": "Carrowick University Health",
   "capabilities": [
     "diagnosis", "treatment", "procedure", "measurement", "observation", "sex", "donor-age",
     "specimen-type", "specimen-date", "body-site", "volume", "freeze-thaw-cycles", "tube-type", "preservation", "tissue-status", "analyses",

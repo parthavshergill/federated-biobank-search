@@ -1,6 +1,6 @@
 {
   "siteId": "regional",
-  "name": "Medium regional network",
+  "name": "Larkmere Regional Health",
   "capabilities": [
     "diagnosis", "treatment", "procedure", "measurement", "observation", "sex", "donor-age", "specimen-type",
     "specimen-date", "tube-type",

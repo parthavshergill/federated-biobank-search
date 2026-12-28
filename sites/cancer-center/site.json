@@ -1,6 +1,6 @@
 {
   "siteId": "cancer-center",
-  "name": "Medium cancer center",
+  "name": "Ashvane Cancer Center",
   "capabilities": [
     "diagnosis", "treatment", "procedure", "measurement", "observation", "sex", "donor-age",
     "specimen-type", "specimen-date", "body-site", "volume", "freeze-thaw-cycles", "hours-to-processing",
