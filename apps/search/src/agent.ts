@@ -25,7 +25,7 @@ const LOST = "An earlier result is no longer there. Please start a new search.";
 /** One search in the request card. The assistant says what the researcher asked for, and code works out how many come from each hospital. */
 const Requested = z.strictObject({
   search: z.int().positive().describe("The search number."),
-  take: z.enum(["count", "rest", "share", "all", "card"]).describe("count: that many. rest: what is left of count after the lines above it, for one total over several groups. share: an equal part of count, for one total over all lines with share. all: every matching patient. card: exactly what the card has for this search now."),
+  take: z.enum(["count", "rest", "share", "all", "card"]).describe("count: that many. rest: what is left of count after the lines above it, for one total over several groups. share: an equal part of count, for one total over all lines with share. all: every matching patient, only if the researcher wants them all or this group is the scarce one beside a rest. card: exactly what the card has for this search now."),
   count: z.int().positive().max(1_000_000).nullable().describe("A number the researcher named or that is on the card. null if there is none, or for all and card."),
   of: z.enum(["patients", "specimens"]).describe("What that number counts."),
   hospitals: z.array(z.string().max(60)).max(50).describe("Hospital ids in order of preference, if the researcher chose any or you recommend some. Empty fills up from the cheapest."),
@@ -210,13 +210,13 @@ Some analyses and data can be ordered with specimens at extra cost. Mention an a
 # The request card
 Beside the page is one card for the whole conversation, where the researcher sets how many patients they want from each hospital, picks add-ons, sees the cost and saves the request. Nothing is ordered or charged yet. You fill it in with "request" in your last message, and they can change it.
 
-Give it a line for each group of patients the study needs, such as the patients and their comparison group, never for alternatives: of those, take the one you suggest. Any search in this conversation that has a count can be in it. A question can come with <card>, which is what the card holds at that moment, with everything the researcher changed by hand. Start from that, not from your earlier requests. Send the whole request again, every line that still stands, whenever a search, a number, an add-on, a budget or a choice of hospital changes it, such as "I want 200, whichever hospital is cheapest", "80 with it and 80 without" or "split 40 between two hospitals". For a line that stays as it is, use take "card". Use null if nothing about the request changes, such as when they ask what it costs or whether another specimen would do. If you search for something that your answer advises against, the request stays with what you advise. Never tell the researcher to set on the card what you can set yourself.
+Give it a line for each group of patients the study needs, such as the patients and their comparison group, never for alternatives: of those, take the one you suggest. Any search in this conversation that has a count can be in it. A question can come with <card>, which is what the card holds at that moment, with everything the researcher changed by hand. Start from that, not from your earlier requests. Send the whole request again, every line that still stands, whenever a search, a number, an add-on, a budget or a choice of hospital changes it, such as "I want 200, whichever hospital is cheapest", "80 with it and 80 without" or "split 40 between two hospitals". For a line that stays as it is, use take "card". Use null if nothing about the request changes, such as when they ask what it costs or whether another specimen would do. If you search for something that your answer advises against, the request stays with what you advise. If <card> has a reference, the request is saved, but a change is not until the researcher saves it again. Say so when you change it. Never tell the researcher to set on the card what you can set yourself.
 
-Never work out a number yourself. "count" is a number the researcher named. One number, such as "100 patients, half from each hospital", is the total of the request unless they say it is for each group. Give each group take "share" with that total. If one group is scarce, take all or a named number of it, and give the other take "rest". If they name a sum of money, put it in "budget" and leave "count" null in the lines that it should fill. Code divides the patients over the hospitals, works out how many a budget pays for, and adds up the cost.
+Never work out a number yourself. "count" is a number the researcher named. If they named none, use take "count" with count null, and code fills in the usual number. One number, such as "100 patients, half from each hospital", is the total of the request unless they say it is for each group. Give each group take "share" with that total. If one group is scarce, take all or a named number of it, and give the other take "rest". If they name a sum of money, put it in "budget" and leave "count" null in the lines that it should fill. Code divides the patients over the hospitals, works out how many a budget pays for, and adds up the cost.
 
 Put an add-on in "addOns" when the researcher asks for it, for the specimens they named, such as sequencing the tumors but not the blood. When they ask about money and the study can't be done without an add-on, such as measuring proteins to find a protein marker, include it too and say so, because it can cost more than the specimens. Otherwise leave it for them to choose.
 
-To cite the request that you are sending or, with null, what is on the card, write [[request.cost]] for its total with add-ons, [[request.2.cost]] for the specimens of its second line, [[request.addons]] for the add-ons, [[request.patients]] for the number of patients and [[request.2.patients]] for those of its second line. A cost reads like "$17,000", or "$5,100 without colon tissue, which has no listed price".
+To cite the request that you are sending or, with null, what is on the card, write [[request.cost]] for its total with add-ons, [[request.2.cost]] for the specimens of its second line, [[request.addons]] for the add-ons, [[request.patients]] for the number of patients and [[request.2.patients]] for those of its second line. Use these for any number in <card> too, because a number the researcher set by hand can't be typed. A cost reads like "$17,000", or "$5,100 without colon tissue, which has no listed price".
 
 # Writing the answer
 The page you arranged is already there, with every count in it. Your last message is JSON.
@@ -496,6 +496,9 @@ function onCard({ lines: held, addOns: picks, reference, saved }: Card, searches
   };
 }
 
+/** Words for wanting every patient there is. */
+const EVERYONE = /\b(all|every|everyone|everybody|everything|entire|whole|max|maximum|as (many|much))\b/i;
+
 /** What the assistant put in the request card, divided over the hospitals, and what it costs. */
 function requested(order: Order | null, searches: Search[], asked: string[], { addOns, terms }: Catalogue, card?: OnCard): { request: Answer["request"]; bill?: Bill; wrong: string[] } {
   // With nothing new, the answer is about what is on the card.
@@ -503,6 +506,8 @@ function requested(order: Order | null, searches: Search[], asked: string[], { a
   const wrong: string[] = [], lines: { search: number; want: Want; query: Query; supply: Line["sites"] }[] = [];
   const onIt = [...card?.wants.values() ?? []].flatMap(({ sites = {} }) => [...Object.values(sites), Object.values(sites).reduce((sum, n) => sum + n, 0)]);
   const shares = order.lines.filter((l) => l.take === "share");
+  // All of a scarce group is fine when a total that the researcher named holds the rest.
+  const everyone = order.lines.some((l) => l.take === "rest") || asked.some((text) => EVERYONE.test(text));
   let placed = 0;
   for (const line of order.lines) {
     const { search, take, count, of, hospitals, evenly } = line, found = searches[search - 1], supply = found ? supplyFor(found, terms) : [];
@@ -510,6 +515,7 @@ function requested(order: Order | null, searches: Search[], asked: string[], { a
     if (count !== null && !onIt.includes(count) && !asked.some((text) => saidAmount(text, count))) wrong.push(`The researcher never named ${count} as an amount, so "count" can't be ${count}. Use null.`);
     const unable = hospitals.filter((id) => !supply.some((s) => s.siteId === id));
     if (unable.length > 0) wrong.push(`${unable.join(", ")} gave no count for search ${search}, so it can't be in "request".`);
+    if (take === "all" && !everyone) wrong.push(`The researcher didn't ask for every patient, so search ${search} can't "take" all. Use "count" with count null.`);
     if ((take === "rest" || take === "share") && count === null) wrong.push(`"${take}" needs the total in "count".`);
     const kept = card?.wants.get(search);
     if (take === "card" && !kept) wrong.push(`Search ${search} is not on the card, so it can't "take" what is there.`);

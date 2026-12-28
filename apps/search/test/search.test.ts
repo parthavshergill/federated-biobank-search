@@ -521,6 +521,10 @@ test("the assistant fills in the request card with numbers the researcher named,
   for (const [bad, why] of [[line({ count: 50 }), /never named 50/], [line({ hospitals: ["south"] }), /south gave no count/], [line({ search: 2 }), /Search 2 has no counts/]] as const) {
     assert.match((await ask("Plasma from 40 patients", say("Fine.", order([bad])), say("Fine."))).seen.at(-1)!, why);
   }
+  // Every patient there is can be a very large order, so it takes words that ask for it.
+  const all = line({ take: "all", count: null });
+  assert.match((await ask("Which plasma would help?", say("Fine.", order([all])), say("Fine."))).seen.at(-1)!, /didn't ask for every patient/);
+  assert.equal((await ask("Plasma from as many patients as you can get", say("Fine.", order([all])))).last.request!.lines[0]!.want.patients, "all");
   // One total over two groups is divided between them.
   const { model: two } = pair([[call("Cases"), call("Controls")], say("Fine.", order([line({ take: "share", count: 41 }), line({ take: "share", count: 41, search: 2 })]))], []);
   const shared = (await setup(two).events("41 patients, half with it")).at(-1)!;
@@ -711,17 +715,21 @@ test("papers come from PubMed, or from Europe PMC if PubMed is busy", async () =
 
 test("Claude is asked as its API allows, and its thoughts come through", async (t) => {
   const bodies: Record<string, unknown>[] = [];
+  let broke = false;
   const server = createServer(async (req, res) => {
-    bodies.push(JSON.parse(Buffer.concat(await req.toArray()).toString()) as Record<string, unknown>);
+    const body = JSON.parse(Buffer.concat(await req.toArray()).toString()) as Record<string, unknown>;
+    // One reply breaks off outside its schema, so the same request comes again.
+    const broken = bodies.length === 2 && !broke;
+    if (broken) broke = true; else bodies.push(body);
     // The first call wants papers, which starts the second conversation with a format of its own.
-    const first = bodies.length === 1, last = JSON.stringify(bodies.length === 2 ? { findings: [], unsettled: "" } : { answer: "Fine.", options: [], suggested: null, request: null, next: [] });
+    const first = bodies.length === 1, last = broken ? '{"answer": "Half' : JSON.stringify(bodies.length === 2 ? { findings: [], unsettled: "" } : { answer: "Fine.", options: [], suggested: null, request: null, next: [] });
     const blocks = first
       ? [[{ type: "thinking", thinking: "", signature: "" }, { type: "thinking_delta", thinking: "Papers first." }, { type: "signature_delta", signature: "sig" }], [{ type: "tool_use", id: "t1", name: "find_literature", input: {} }, { type: "input_json_delta", partial_json: "{}" }]]
       : [[{ type: "text", text: "" }, { type: "text_delta", text: last }]];
     const events = [
       { type: "message_start", message: { id: "m", type: "message", role: "assistant", model: "m", content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } } },
       ...blocks.flatMap(([content_block, ...deltas], index) => [{ type: "content_block_start", index, content_block }, ...deltas.map((delta) => ({ type: "content_block_delta", index, delta })), { type: "content_block_stop", index }]),
-      { type: "message_delta", delta: { stop_reason: first ? "tool_use" : "end_turn" }, usage: { output_tokens: 1 } }, { type: "message_stop" },
+      { type: "message_delta", delta: { stop_reason: broken ? "schema_enforcement_failed" : first ? "tool_use" : "end_turn" }, usage: { output_tokens: 1 } }, { type: "message_stop" },
     ];
     res.setHeader("content-type", "text/event-stream");
     res.end(events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""));
@@ -738,6 +746,7 @@ test("Claude is asked as its API allows, and its thoughts come through", async (
     assert.equal(body.thread, undefined);
     assert.doesNotMatch(JSON.stringify(body.tool_choice ?? {}), /any|"tool"/);
   }
+  assert.ok(broke);
   // Its thinking goes back unchanged, or the API refuses the next call.
   assert.match(JSON.stringify(bodies[2]!.messages), /"thinking":"Papers first\.","signature":"sig"/);
 });

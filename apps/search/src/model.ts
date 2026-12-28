@@ -54,7 +54,14 @@ export async function* converse<T>({ model, instructions, tools, messages, last,
     let failure: unknown;
     yield* toUIMessageStream({ stream: result.stream, tools, onError: (error) => { failure = error; return "failed"; } });
     signal.throwIfAborted();
-    const [reason, steps] = await Promise.all([result.finishReason, result.steps]).catch((error: unknown) => { throw failure ?? error; });
+    const [reason, raw, steps] = await Promise.all([result.finishReason, result.rawFinishReason, result.steps]).catch((error: unknown) => { throw failure ?? error; });
+    if (raw === "schema_enforcement_failed") {
+      // The last reply broke off outside its schema, and asking again usually works. It must not be sent back.
+      const said = await result.responseMessages;
+      messages = [...messages, ...said.slice(0, said.findLastIndex((m) => m.role === "tool") + 1)];
+      left -= steps.length;
+      continue;
+    }
     if (reason === "content-filter") throw new Declined();
     if (reason === "tool-calls") return undefined;
     if (reason !== "stop") throw failure ?? new Error(`the model stopped early: ${reason}`);
