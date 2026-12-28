@@ -52,7 +52,7 @@ about 461,000. We timed our academic site, then the same data copied ten times, 
 | 1.5 million | 0.2 s | 1.2 s |
 | 15 million | 0.4 s | 6.9 s |
 
-A site gets 20 seconds to answer, so a much larger biobank, or one on a slower machine, needs a tighter limit on broad questions.
+A site gets 30 seconds to answer, so a much larger biobank, or one on a slower machine, needs a tighter limit on broad questions.
 
 **A database is enough as the mailbox.** We expect about one question a second at the busiest. We ran the hub's code on Postgres with
 150 simulated hospitals, each taking 0.12 seconds per question, on one 4-core machine:
