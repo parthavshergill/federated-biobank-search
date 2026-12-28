@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
-import { allocate, applies, bill, choices, costText, type Charge, type Line, type AddOnPick } from "../src/order.ts";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { allocate, applies, bill, choices, missing, type Charge, type Line, type AddOnPick } from "../src/order.ts";
+import type { Card } from "../src/agent.ts";
 import type { Asked } from "./conversation.ts";
 import type { addOnsOf, Requested } from "./lines.ts";
 import { number, usd, type Site } from "./words.ts";
@@ -17,7 +18,7 @@ const Charges = ({ charges }: { charges: Charge[] }) => charges.map((c) => (
 ));
 
 /** One request for the whole conversation, with a line for each group of patients. */
-export function RequestCard({ lines: wanted, given, onRemove }: { lines: Requested[]; given: ReturnType<typeof addOnsOf>; onRemove(asked: Asked): void }) {
+export function RequestCard({ lines: wanted, given, holds, onRemove }: { lines: Requested[]; given: ReturnType<typeof addOnsOf>; /** Kept up to date with what the card holds, so that the next question can tell the assistant. */ holds: RefObject<Card | undefined>; onRemove(asked: Asked): void }) {
   const [typed, setTyped] = useState<Record<string, string>>({});
   // What someone ticked holds until the assistant puts other add-ons in.
   const [ticked, setTicked] = useState<{ of: string; keys: string[] }>({ of: "", keys: [] }), picked = ticked.of === given.of ? ticked.keys : given.picks.map(keyOf);
@@ -25,10 +26,10 @@ export function RequestCard({ lines: wanted, given, onRemove }: { lines: Request
   const card = useRef<HTMLElement>(null);
 
   const several = wanted.length > 1;
-  const lines = wanted.map(({ asked, want }) => {
+  const lines = wanted.map(({ asked, want, from }) => {
     const { result, rows } = asked.sites!, sites = result.sites.filter((s): s is Answered => s.status === "answered").map((s) => ({ ...s, offer: rows.find((r) => r.siteId === s.siteId)?.offer }));
     // What someone typed holds until the assistant or a pick asks for something else.
-    const start = allocate(sites, want), key = (siteId: string) => `${asked.search.number} ${JSON.stringify(want)} ${siteId}`;
+    const start = allocate(sites, want), key = (siteId: string) => `${asked.search.number} ${from} ${JSON.stringify(want)} ${siteId}`;
     const filled = sites.map((s) => ({ ...s, key: key(s.siteId), text: typed[key(s.siteId)] ?? String(start[s.siteId]) }))
       .map((s) => ({ ...s, has: s.patients, patients: Math.max(0, Math.min(s.patients, Math.floor(Number(s.text) || 0))) }));
     return { asked, want, sites: filled, addOns: asked.search.addOns, people: filled.reduce((sum, s) => sum + s.patients, 0), found: Object.values(start).reduce((sum, n) => sum + n, 0) };
@@ -41,6 +42,13 @@ export function RequestCard({ lines: wanted, given, onRemove }: { lines: Request
   });
   // A receipt stands only for what was saved.
   const receipt = state.saved === body;
+  useEffect(() => {
+    holds.current = {
+      lines: lines.map((l) => ({ search: l.asked.search.number, sites: Object.fromEntries(l.sites.map((s) => [s.siteId, s.patients])) })),
+      addOns: chosen, ...(state.reference && { reference: state.reference }), saved: receipt,
+    };
+    return () => { holds.current = undefined; };
+  });
   useEffect(() => { if (receipt) card.current?.scrollIntoView({ block: "nearest" }); }, [receipt]);
 
   async function save() {
@@ -52,7 +60,7 @@ export function RequestCard({ lines: wanted, given, onRemove }: { lines: Request
   }
 
   const total = (
-    <table className="total"><tbody><tr><td>Total{cost.unpriced.length > 0 && cost.usd > 0 && <div className="muted small">{costText({ usd: 0, unpriced: cost.unpriced }).replace(/^n/, "N")}</div>}</td><td className="num">{cost.usd === 0 && cost.unpriced.length > 0 ? "Ask the hospital" : usd(cost.usd)}</td></tr></tbody></table>
+    <table className="total"><tbody><tr><td>Total{cost.unpriced.length > 0 && cost.usd > 0 && <div className="muted small">No listed price for {missing(cost)}</div>}</td><td className="num">{cost.usd === 0 && cost.unpriced.length > 0 ? "Ask the hospital" : usd(cost.usd)}</td></tr></tbody></table>
   );
   const costs = (
     <table>

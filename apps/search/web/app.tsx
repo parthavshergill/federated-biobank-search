@@ -1,5 +1,6 @@
 import type { Query } from "@fbs/contracts";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import type { Card } from "../src/agent.ts";
 import { useConversation } from "./conversation.ts";
 import { QueryEditor } from "./query.tsx";
 import { addOnsOf, linesOf, type Act } from "./lines.ts";
@@ -44,7 +45,7 @@ export function App() {
   const [acts, setActs] = useState<Act[]>([]), act = (of: string, search: Act["search"], remove?: true) => setActs([...acts, { of, search, at: entries.length, ...(remove && { remove }) }]);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => { if (entries.length > 0) end.current?.lastElementChild?.scrollIntoView(); }, [entries.length]);
-  const ask = (text: string) => talk.ask(text, literature);
+  const card = useRef<Card>(undefined), ask = (text: string) => talk.ask(text, literature, card.current);
   const last = entries.at(-1), lines = linesOf(entries, acts);
   const state = !last ? "" : last.error ?? (busy ? "Searching" : "Results ready");
 
@@ -67,7 +68,7 @@ export function App() {
             onPick={(search) => act(entry.key, search)} onChange={(query, text) => { act(entry.key, "newest"); talk.change(entry.key, query, text); }} onFunnel={(asked) => talk.funnel(entry.key, asked)} />
         ))}
         </div>
-        {lines.length > 0 && <RequestCard lines={lines} given={addOnsOf(entries)} onRemove={({ search: { number } }) => act(entries[0]!.key, number, true)} />}
+        {lines.length > 0 && <RequestCard lines={lines} given={addOnsOf(entries)} holds={card} onRemove={({ search: { number } }) => act(entries[0]!.key, number, true)} />}
       </main>}
       <p className="hidden" role="status">{state}</p>
       {entries.length > 0 && !full && <AskForm id="follow" label="Follow-up" button="Ask" busy={busy} onAsk={ask} />}

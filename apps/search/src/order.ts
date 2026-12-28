@@ -8,6 +8,8 @@ export interface Want {
   hospitals: string[];
   /** Whether to ask each hospital for as many, instead of filling up from the first. */
   evenly: boolean;
+  /** Set by hand for each hospital, which leaves nothing to divide. */
+  sites?: Record<string, number>;
 }
 /** Where a request starts when nobody has said a number. */
 export const USUAL = 100;
@@ -18,7 +20,8 @@ export interface Supply { siteId: string; patients: number; offer?: SiteOffer | 
 const price = ({ offer }: Supply) => (offer && offer.unpriced.length === 0 ? offer.perPatientUsd : Infinity);
 
 /** Divides the patients asked for over the hospitals, never more than one has. */
-export function allocate(supply: Supply[], { patients, hospitals, evenly }: Want): Record<string, number> {
+export function allocate(supply: Supply[], { patients, hospitals, evenly, sites }: Want): Record<string, number> {
+  if (sites) return Object.fromEntries(supply.map((s) => [s.siteId, Math.min(s.patients, sites[s.siteId] ?? 0)]));
   const pool = hospitals.length > 0 ? hospitals.flatMap((id) => supply.find((s) => s.siteId === id) ?? []) : supply.toSorted((a, b) => price(a) - price(b) || 0);
   let left = patients === "all" ? Infinity : patients ?? USUAL;
   const given = new Map(supply.map((s) => [s.siteId, 0]));
@@ -110,8 +113,10 @@ export function affordable(budget: number, most: number, cost: (n: number) => nu
   return low;
 }
 
-/** An amount in words, with what it leaves out. */
-export function costText({ usd: known, unpriced }: Cost): string {
-  const rest = unpriced.map((name) => name.toLowerCase()).join(" and ");
-  return known === 0 && rest ? `no listed price for ${rest}` : `${usd(known)}${rest ? ` without ${rest}, which has no listed price` : ""}`;
+/** What an amount leaves out, in words. */
+export const missing = ({ unpriced }: Cost) => unpriced.map((name) => name.toLowerCase()).join(" and ");
+/** An amount in words that fit into a sentence, with what it leaves out. */
+export function costText(cost: Cost): string {
+  const rest = missing(cost);
+  return cost.usd === 0 && rest ? "a price on request" : `${usd(cost.usd)}${rest ? ` without ${rest}, which has no listed price` : ""}`;
 }

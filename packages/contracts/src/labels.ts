@@ -45,7 +45,7 @@ export const LABELS: Readonly<Record<string, Label>> = {
   maxHoursToProcessing: { label: "Processing time", is: "≤", unit: "hours" },
   tubeTypes: { label: "Tube", values: { edta: "EDTA", heparin: "Heparin", citrate: "Citrate", "acid-citrate-dextrose": "ACD", "clot-activator": "Clot activator", "serum-separator": "Serum separator", "cfdna-stabilizer": "cfDNA stabilizer", "rna-stabilizer": "RNA stabilizer", "no-additive": "No additive" } },
   preservations: { label: "Preservation", values: { frozen: "Frozen", "formalin-fixed": "Formalin-fixed", "alcohol-fixed": "Alcohol-fixed", dried: "Dried", fresh: "Fresh" } },
-  tissueStatuses: { label: "Tissue", values: { tumor: "Tumor", "normal-adjacent": "Normal adjacent", affected: "Affected", normal: "Normal" } },
+  tissueStatuses: { label: "Tissue status", values: { tumor: "Tumor", "normal-adjacent": "Normal adjacent", affected: "Affected", normal: "Normal" } },
   tumorOrigins: { label: "Tumor origin", values: { primary: "Primary", metastasis: "Metastasis" } },
   minTumorPercent: { label: "Tumor content", is: "≥", unit: "%" },
   minRnaIntegrity: { label: "RNA integrity", is: "≥" },
