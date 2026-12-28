@@ -1,9 +1,9 @@
-import type { OfferedAddOn, Query, QueryResult, SiteResult, Terms } from "@fbs/contracts";
+import { STATUS_LABELS, WHY_LABELS, type OfferedAddOn, type Query, type QueryResult, type SiteResult, type Terms } from "@fbs/contracts";
 import { Marked } from "marked";
 import type { Finding } from "./evidence.ts";
 import { paperUrl } from "./literature.ts";
 import type { Catalogue } from "./offer.ts";
-import { codeText, wording } from "./vocabulary.ts";
+import { codeName, labelAt, wording } from "./vocabulary.ts";
 
 /** One question put to the hospitals. Its place in the conversation, from 1, is its number. */
 export interface Search {
@@ -107,12 +107,17 @@ export function problems(markdown: string, searches: Search[], userText: string,
   return found;
 }
 
-/** Why a hospital gave no count: its status and reasons as they came, with codes named. */
+const MOST_NAMED = 4;
+/** Why a hospital gave no count: its status, and what it couldn't check. */
 export function reason(site: SiteResult): string | undefined {
   if (site.status === "answered") return undefined;
-  const why = site.status === "declined" && site.why ? [site.why]
-    : site.status === "indeterminate" ? site.undetermined.map((u) => [u.code ? codeText(u.code) : u.path.replace(/^specimenGroups\[\d+\]\./, ""), u.why].join(" ")) : [];
-  return [site.status, ...(why.length > 0 ? [why.join(", ")] : [])].join(": ");
+  const why = site.status === "declined" && site.why ? [WHY_LABELS[site.why]] : [];
+  if (site.status === "indeterminate") for (const cause of new Set(site.undetermined.map((u) => u.why))) {
+    const names = [...new Set(site.undetermined.filter((u) => u.why === cause).map((u) => (u.code && codeName(u.code)) ?? labelAt(u.path).toLowerCase()))];
+    const more = names.length - MOST_NAMED;
+    why.push(`${names.slice(0, MOST_NAMED).join(", ")}${more > 0 ? ` and ${more} more` : ""} ${WHY_LABELS[cause]}`);
+  }
+  return [STATUS_LABELS[site.status], ...(why.length > 0 ? [why.join(". ")] : [])].join(": ");
 }
 
 /** Turns a checked draft into safe HTML. The model's own HTML, links and images come out as plain text. */

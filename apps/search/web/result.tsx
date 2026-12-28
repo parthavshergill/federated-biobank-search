@@ -1,7 +1,6 @@
 import type { Query } from "@fbs/contracts";
 import { useState, type MouseEvent, type ReactNode } from "react";
 import type { Asked, Entry } from "./conversation.ts";
-import { Path } from "./path.tsx";
 import { Compare, Funnel, PageContext, Pieces, triedIn, Written } from "./pieces.tsx";
 import { QueryEditor } from "./query.tsx";
 import { RequestCard } from "./request.tsx";
@@ -14,10 +13,10 @@ function Fields({ asked, assumed, busy, onChange }: { asked: Asked; assumed: str
   const act = (text: string, label: string, onClick: () => void) => <button type="button" className="link" aria-label={label} disabled={busy} onClick={onClick}>{text}</button>;
   return (
     <table className="receipt"><tbody>
-      {asked.search.fields.map(({ path, value, without, swap }) => (
-        <tr key={path}><th scope="row"><Path text={path} /></th><td>{value}</td><td>
-          {swap && act(`Use ${swap.value}`, `Use ${swap.value}`, () => onChange(swap.query, `${path}: ${swap.value}`))}
-          {without && act("Remove", `Remove ${without.path}`, () => onChange(without.query, `Without ${without.path}`))}
+      {asked.search.fields.map(({ path, label, value, codes, without, swap }) => (
+        <tr key={path}><th scope="row">{label}</th><td>{value}{codes && <span className="muted small"> {codes}</span>}</td><td>
+          {swap && act(swap.label, swap.label, () => onChange(swap.query, swap.label))}
+          {without && act("Remove", `Remove ${label}: ${value}`, () => onChange(without.query, `Without ${label.toLowerCase()}`))}
         </td></tr>
       ))}
       {assumed.map((text, i) => <tr key={text}><th scope="row">{i === 0 && "Assumed"}</th><td colSpan={2} className="assumed">{capital(text)}</td></tr>)}

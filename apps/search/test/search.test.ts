@@ -16,7 +16,7 @@ import { claude, type Model } from "../src/model.ts";
 import { breakdownTable, fitting, offer, type Catalogue } from "../src/offer.ts";
 import { memoryRequests, type SpecimenRequest } from "../src/requests.ts";
 import { describe, fields, unknownCodes } from "../src/vocabulary.ts";
-import { funnel, View, viewProblems, within } from "../src/view.ts";
+import { changeName, funnel, View, viewProblems, within } from "../src/view.ts";
 
 const plasma = { system: "SNOMED", code: "119361006" } as const;
 const breastCancer = { system: "SNOMED", code: "254837009" } as const;
@@ -85,27 +85,25 @@ test("a query shows as its fields and values, every one of them", () => {
     specimenGroups: [{ types: [plasma], timing: { when: "after", event: { type: "treatment", codes: [{ system: "RxNorm", code: "1991302" }, { system: "RxNorm", code: "1" }] }, withinDays: 365 }, maxFreezeThawCycles: 0, tubes: 2, analyses: ["proteomics", "rna-sequencing"] }],
     breakdown: "sex",
   };
-  assert.deepEqual(fields(all).map((f) => [f.path, f.value, f.without?.path]), [
-    ["intendedUse", "academic-research, ai-training", undefined],
-    ["sex", "female", "sex"],
-    ["has[0].type", "measurement", "has[0]"],
-    ["has[0].codes", "Hemoglobin A1c in blood LOINC 4548-4", undefined],
-    ["has[0].value.min", "6.5", "has[0].value"],
-    ["has[0].value.unit", "%", undefined],
-    ["lacks[0].type", "observation", "lacks[0]"],
-    ["lacks[0].codes", "Smoker SNOMED 77176002", undefined],
-    // The timing needs it.
+  assert.deepEqual(fields(all).map((f) => [f.label, f.value, f.codes, f.without?.path]), [
+    ["Use", "Academic research, AI training", undefined, undefined],
+    ["Sex", "Female", undefined, "sex"],
+    ["Measurement", "Hemoglobin A1c in blood", "LOINC 4548-4", "has[0]"],
+    ["Value", "≥ 6.5 %", undefined, "has[0].value"],
+    ["Excluded observation", "Smoker", "SNOMED 77176002", "lacks[0]"],
     // The last specimen group has to stay.
-    ["specimenGroups[0].types", "Plasma specimen SNOMED 119361006", undefined],
-    ["specimenGroups[0].timing.when", "after", "specimenGroups[0].timing"],
-    ["specimenGroups[0].timing.event.type", "treatment", undefined],
-    ["specimenGroups[0].timing.event.codes", "semaglutide RxNorm 1991302, RxNorm 1", undefined],
-    ["specimenGroups[0].timing.withinDays", "365", "specimenGroups[0].timing.withinDays"],
-    ["specimenGroups[0].maxFreezeThawCycles", "0", "specimenGroups[0].maxFreezeThawCycles"],
-    ["specimenGroups[0].tubes", "2", "specimenGroups[0].tubes"],
-    ["specimenGroups[0].analyses", "proteomics, rna-sequencing", "specimenGroups[0].analyses"],
-    ["breakdown", "sex", "breakdown"],
+    ["Specimen", "Plasma specimen", "SNOMED 119361006", undefined],
+    ["Timing", "After semaglutide, RxNorm 1", "RxNorm 1991302, RxNorm 1", "specimenGroups[0].timing"],
+    ["Window", "≤ 365 days", undefined, "specimenGroups[0].timing.withinDays"],
+    ["Freeze-thaw cycles", "≤ 0", undefined, "specimenGroups[0].maxFreezeThawCycles"],
+    ["Tubes", "2", undefined, "specimenGroups[0].tubes"],
+    ["Analysis", "Proteomics, RNA sequencing", undefined, "specimenGroups[0].analyses"],
+    ["Breakdown", "Sex", undefined, "breakdown"],
   ]);
+  // The ends of a range go by its name, and two specimen groups are told apart.
+  assert.deepEqual(fields({ ...query, specimenGroups: [{ types: [plasma], donorAge: { from: 18, under: 65 } }, { types: [plasma] }] }).slice(2).map((f) => `${f.label}: ${f.value}`),
+    ["Specimen 1: Plasma specimen", "Age 1: ≥ 18 years", "Age 1: < 65 years", "Specimen 2: Plasma specimen"]);
+  assert.equal(changeName("specimenGroups[0].maxHoursToProcessing", 4), "Processing time ≤ 4 hours");
 });
 
 test("each field can be taken away, leaving a query that can still be asked", () => {
@@ -120,7 +118,7 @@ test("each field can be taken away, leaving a query that can still be asked", ()
 
 test("the intended use can be swapped for the other kind of researcher", () => {
   const { swap } = fields({ ...query, intendedUse: ["ai-training", "commercial-research"] })[0]!;
-  assert.equal(swap!.value, "academic-research");
+  assert.equal(swap!.label, "Use academic research");
   assert.deepEqual(swap!.query, { ...query, intendedUse: ["ai-training", "academic-research"] });
 });
 
@@ -129,13 +127,13 @@ test("a code's number is not a figure the model may type, but a value in the que
   assert.deepEqual([problems("Tubes of 5 mL.", asked, "").length, problems("We found 119361006.", asked, "").length, problems("We found 3.", asked, "").length], [0, 1, 1]);
 });
 
-test("a hospital that gives no count shows its status and reasons as they came", () => {
+test("a hospital that gives no count shows its status and what it could not check", () => {
   const site = (rest: object) => reason({ siteId: "s", name: "S", ...rest } as SiteResult);
   const semaglutide = { system: "RxNorm", code: "1991302" };
   assert.deepEqual([
     site({ status: "too-few" }), site({ status: "declined" }), site({ status: "declined", why: "intended-use" }),
     site({ status: "indeterminate", undetermined: [{ path: "sex", why: "not-recorded" }, { path: "has[0].codes", why: "not-recorded", code: semaglutide }], upTo: null }),
-  ], ["too-few", "declined", "declined: intended-use", "indeterminate: sex not-recorded, semaglutide RxNorm 1991302 not-recorded"]);
+  ], ["Too few", "Declined", "Declined: use not offered", "Indeterminate: sex, semaglutide not recorded"]);
 });
 
 test("prices, add-ons and breakdowns follow the query", () => {
@@ -161,7 +159,7 @@ test("prices, add-ons and breakdowns follow the query", () => {
 
   const answered = { ...sites[0]!, name: "North", breakdown: [{ value: "0-9", patients: null }, { value: "10-19", patients: 40 }, { value: "90+", patients: null }] } as SiteResult;
   assert.deepEqual(breakdownTable({ ...both, breakdown: "donor-age" }, [answered, sites[1]!]), {
-    title: "donor-age", sites: ["North"], groups: [{ name: "10-19", patients: [40] }], hidden: 2,
+    title: "Age", sites: ["North"], groups: [{ name: "10-19", patients: [40] }], hidden: 2,
   });
   assert.equal(breakdownTable(both, [answered]), undefined);
 });
@@ -288,7 +286,7 @@ test("a question becomes a query, then a cited answer, and a follow-up can use i
   assert.deepEqual(asking.addOns.map((a) => a.id), ["wgs"]);
   const { offer: price, ...row } = waiting.rows[0]!;
   assert.equal(price!.perPatientUsd, 170);
-  assert.deepEqual([row, waiting.rows[1]], [{ siteId: "north" }, { siteId: "south", reason: "retrying" }]);
+  assert.deepEqual([row, waiting.rows[1]], [{ siteId: "north" }, { siteId: "south", reason: "Retrying" }]);
   const answer = first.at(-1)!;
   assert.ok(answer.type === "answer");
   assert.match(answer.html, /1,770/);
@@ -336,8 +334,8 @@ test("a funnel adds the conditions of a query one at a time and counts the same 
   const strict = Query.parse({ ...query, sex: "female", has: [diagnosis], breakdown: "donor-age", specimenGroups: [{ types: first!.types, tubes: 2, maxHoursToProcessing: 4, minVolumeMl: 1 }] });
   const steps = funnel(strict);
   // Two tubes from each patient is what was asked for, not a condition to drop.
-  assert.match(steps[0]!.label, /types: .*tubes: 2/);
-  assert.deepEqual(steps.slice(1).map((s) => s.label.split(":")[0]), ["sex", "has[0]", "specimenGroups[0].minVolumeMl", "specimenGroups[0].maxHoursToProcessing"]);
+  assert.match(steps[0]!.label, /Specimen: .*Tubes: 2/);
+  assert.deepEqual(steps.slice(1).map((s) => s.label.split(":")[0]), ["Sex", "Diagnosis", "Volume ≥ 1 mL", "Processing time ≤ 4 hours"]);
   steps.forEach((s, i) => assert.ok(i === 0 || within(s.query, steps[i - 1]!.query)));
   assert.deepEqual({ ...steps.at(-1)!.query, breakdown: "donor-age" }, strict);
 

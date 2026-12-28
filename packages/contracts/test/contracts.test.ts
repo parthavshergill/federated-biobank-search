@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { test } from "node:test";
-import { eventsIn, openTask, Query, signTask, SiteAnswer, summarize, type RecordedEvent, type Task } from "../src/index.ts";
+import { eventsIn, LABELS, openTask, Query, signTask, SiteAnswer, summarize, type RecordedEvent, type Task } from "../src/index.ts";
+import { z } from "zod";
 
 const plasma = { system: "SNOMED", code: "119361006" } as const;
 const start: RecordedEvent = { type: "treatment", codes: [{ system: "RxNorm", code: "224905" }] };
@@ -79,4 +80,25 @@ test("the total counts only sites that answered with a number", () => {
   ]);
   assert.deepEqual(result.total, { patientsUpTo: 40, specimens: 90, sitesCounted: 1, sitesAsked: 4 });
   assert.equal(result.complete, true);
+});
+
+test("every property and listed value of a question has a label", () => {
+  interface Node { properties?: Record<string, Node>; enum?: unknown[]; items?: Node; anyOf?: Node[]; oneOf?: Node[]; allOf?: Node[]; $ref?: string; $defs?: Record<string, Node> }
+  const root = z.toJSONSchema(Query) as Node, missing = new Set<string>(), seen = new Set<Node>();
+  const walk = (node: Node, name: string) => {
+    if (node.$ref) node = root.$defs![node.$ref.split("/").at(-1)!]!;
+    // The parts of a medical code have an official name.
+    if (node.properties?.system) return;
+    for (const value of node.enum ?? []) if (typeof value === "string" && !LABELS[name]?.values?.[value]) missing.add(`${name}: ${value}`);
+    if (node.properties && seen.has(node)) return;
+    seen.add(node);
+    for (const part of [node.items, ...(node.anyOf ?? []), ...(node.oneOf ?? []), ...(node.allOf ?? [])]) if (part) walk(part, name);
+    for (const [key, part] of Object.entries(node.properties ?? {})) {
+      if (!["version", "unit"].includes(key) && !LABELS[key]) missing.add(key);
+      walk(part, key);
+    }
+  };
+  walk(root, "");
+  assert.deepEqual([...missing], []);
+  assert.ok(seen.size > 5);
 });

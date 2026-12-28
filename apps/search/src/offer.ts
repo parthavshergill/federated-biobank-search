@@ -1,4 +1,4 @@
-import { tubesPerPatient, type OfferedAddOn, type Query, type SiteAnswer, type SiteManifest, type Terms } from "@fbs/contracts";
+import { LABELS, tubesPerPatient, type OfferedAddOn, type Query, type SiteAnswer, type SiteManifest, type Terms } from "@fbs/contracts";
 import { covers, specimenName } from "./vocabulary.ts";
 
 /** What hospitals and the platform publish. Holds nothing about patients. */
@@ -69,9 +69,9 @@ export function breakdownTable(query: Query, sites: ({ name: string } & (SiteAns
   const by = query.breakdown;
   const given = sites.flatMap((s) => (s.status === "answered" && s.breakdown ? [{ name: s.name, groups: s.breakdown }] : []));
   if (!by || given.length === 0) return undefined;
-  const label = (value: string) => (by === "specimen-type" ? specimenName(value) : value);
+  const label = (value: string) => (by === "specimen-type" ? specimenName(value) : value).replace(/^[a-z]/, (c) => c.toUpperCase());
   const values = [...new Set(given.flatMap((s) => s.groups.map((g) => g.value)))];
   const all = values.map((value) => ({ name: label(value), patients: given.map((s) => s.groups.find((g) => g.value === value)?.patients ?? null) }));
   const groups = all.filter((g) => g.patients.some((n) => n !== null));
-  return { title: by, sites: given.map((s) => s.name), groups, hidden: all.length - groups.length };
+  return { title: LABELS.breakdown!.values![by]!, sites: given.map((s) => s.name), groups, hidden: all.length - groups.length };
 }

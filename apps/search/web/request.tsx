@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import type { Asked } from "./conversation.ts";
-import { Path } from "./path.tsx";
 import { number, usd, type Site } from "./words.ts";
 
 type Answered = Extract<Site, { status: "answered" }>;
@@ -74,7 +73,7 @@ export function RequestCard({ asked: { search, sites }, need, name, uncounted }:
       <aside ref={card} aria-label="Specimen request">
         <p>We saved your request as <strong className="nowrap">{state.saved.reference}</strong>.</p>
         <table>
-          <tbody>{search.fields.map(({ path, value }) => <tr key={path}><td><span className="muted small"><Path text={path} /></span><br />{value}</td></tr>)}</tbody>
+          <tbody>{search.fields.map(({ path, label, value }) => <tr key={path}><td><span className="muted small">{label}</span><br />{value}</td></tr>)}</tbody>
         </table>
         <Cost lines={lines} total={state.saved.estimateUsd} />
         <p className="small muted">We haven't ordered or charged anything.</p>

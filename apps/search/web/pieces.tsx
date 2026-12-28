@@ -2,7 +2,7 @@ import { tubesPerPatient, type Query } from "@fbs/contracts";
 import { createContext, useContext, type CSSProperties, type ReactNode } from "react";
 import { change, changeName, type Choice, type View } from "../src/view.ts";
 import type { Asked, Entry } from "./conversation.ts";
-import { Path } from "./path.tsx";
+import { labelAt, valueAt } from "../src/vocabulary.ts";
 import { about, amount, available, countsPeople, needsPeople, number, total, usd, waiting, wantsSets, type Site } from "./words.ts";
 
 type Finding = Extract<NonNullable<Entry["literature"]>, { state: "done" }>["findings"][number];
@@ -168,14 +168,14 @@ export function Funnel({ numbers }: { numbers: number[] }) {
         return (
           <li key={a.search.number} id={`s${a.search.number}-total`} className={a.search.number === chosen ? "chosen" : undefined}>
             <button type="button" aria-pressed={a.search.number === chosen} onClick={() => onChoose(a.search.number)}>
-              <span><Path text={nameOf(a, entry)} /></span>
+              <span>{nameOf(a, entry)}</span>
               <b>{!a.sites?.result.complete ? <span className="run">Searching</span> : t.sites === 0 ? "No count" : `${amount(t, people)} ${sets ? "sets" : people ? "patients" : "specimens"}`}</b>
               <span className="bar">{sites.map((site, i) => {
                 const found = a.sites?.result.sites.find((s) => s.siteId === site.siteId), n = found && available(a, found, people);
                 return n ? <i key={site.siteId} title={`${site.name} ${about(n)}`} style={{ width: `${n / most * 100}%`, background: SHADES[i % SHADES.length] }} /> : null;
               })}</span>
             </button>
-            {silent.length > 0 && a.sites?.result.complete && <p className="small muted">{silent.map((s) => `${s.name} ${limitOf(a, s, people) ? `up to ${about(limitOf(a, s, people)!)}, ` : ""}${a.sites!.rows.find((r) => r.siteId === s.siteId)?.reason}`).join(". ")}</p>}
+            {silent.length > 0 && a.sites?.result.complete && <p className="small muted">{silent.map((s) => `${s.name} ${limitOf(a, s, people) ? `up to ${about(limitOf(a, s, people)!)}, ` : ""}${a.sites!.rows.find((r) => r.siteId === s.siteId)?.reason?.replace(/^./, (c) => c.toLowerCase())}`).join(". ")}</p>}
           </li>
         );
       })}</ol>
@@ -206,9 +206,9 @@ function Breakdown({ search }: { search: number }) {
   const most = Math.max(1, ...groups.flatMap((g) => g.patients.map((p) => p ?? 0)));
   return (
     <div className="scroll"><table className="groups">
-      <thead><tr><th scope="col">Patients by {title}</th>{names.map((s) => <th key={s} scope="col">{s}</th>)}</tr></thead>
+      <thead><tr><th scope="col">Patients by {title.toLowerCase()}</th>{names.map((s) => <th key={s} scope="col">{s}</th>)}</tr></thead>
       <tbody>
-        {groups.map((g) => <tr key={g.name}><th scope="row">{g.name}</th>{g.patients.map((p, i) => <td key={names[i]}>{p === null ? <span className="muted">too-few</span> : <><i style={{ width: Math.max(1, p / most * 90) }} />{about(p)}</>}</td>)}</tr>)}
+        {groups.map((g) => <tr key={g.name}><th scope="row">{g.name}</th>{g.patients.map((p, i) => <td key={names[i]}>{p === null ? <span className="muted">Too few</span> : <><i style={{ width: Math.max(1, p / most * 90) }} />{about(p)}</>}</td>)}</tr>)}
         {hidden > 0 && <tr><td className="muted" colSpan={names.length + 1}>{groups.length ? `${hidden} other ${hidden === 1 ? "group has" : "groups have"}` : "Every group has"} too few patients to show</td></tr>}
       </tbody>
     </table></div>
@@ -222,17 +222,17 @@ export const triedIn = (entry: Entry, searches: Map<number, Asked>, { search: { 
 function TryLimit({ search, path, values }: Limit) {
   const { entry, searches, chosen, busy, onChoose, onChange } = usePage(), asked = searches.get(search);
   if (!asked) return <Waiting />;
-  const field = path.split(".").at(-1)!, rows = rowsOf({ search, path, values }, asked).map((row) => ({ ...row, found: [...searches.values()].findLast((a) => same(a.search.query, row.query)) }));
+  const field = labelAt(path), rows = rowsOf({ search, path, values }, asked).map((row) => ({ ...row, found: [...searches.values()].findLast((a) => same(a.search.query, row.query)) }));
   const mixed = needsPeople(rows.flatMap((r) => (r.query ? [tubesPerPatient(r.query.specimenGroups)] : []))) && !wantsSets(asked), people = mixed || countsPeople(asked);
   const sum = (a: Asked) => total(a, (s) => available(a, s, people)), most = Math.max(1, ...rows.map((r) => (r.found ? sum(r.found).sum : 0)));
   return (
     <table className="try">
       <thead><tr><th scope="col">{field}</th><th scope="col">{unitOf(asked, mixed)}</th></tr></thead>
       <tbody>{rows.map(({ value, query, found }) => {
-        const text = value === null ? "any" : String(value), t = found && sum(found);
+        const text = valueAt(path, value), t = found && sum(found);
         const pick = found && entry.asked.includes(found);
         return <tr key={text} className={pick && found.search.number === chosen ? "chosen" : undefined}><th scope="row">{pick ? <label><input type="radio" name={`try-${entry.key}-${path}`} checked={found.search.number === chosen} onChange={() => onChoose(found.search.number)} />{text}</label> : text}</th><td>{
-          !found ? <button type="button" className="link" disabled={busy || !query} onClick={() => onChange(query!, value === null ? `Any ${field}` : `${field}: ${text}`)}>Count</button>
+          !found ? <button type="button" className="link" disabled={busy || !query} onClick={() => onChange(query!, changeName(path, value))}>Count</button>
             : !found.sites?.result.complete ? <span className="run">Searching</span>
               : <>{t!.sites > 0 && <i style={{ width: Math.max(1, t!.sum / most * 160) }} />}{t!.sites === 0 ? "No count" : amount(t!, people)}<span className="muted small">{t!.sites} of {found.sites.result.sites.length} hospitals</span></>
         }</td></tr>;
