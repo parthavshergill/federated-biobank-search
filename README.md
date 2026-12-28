@@ -37,13 +37,13 @@ database in `TEST_DATABASE_URL` and are skipped without it. CI runs everything.
 
 ## The three hospitals
 
-| Site | Patients | Specimens in the native data | Native data | Doesn't record |
-| --- | --- | --- | --- | --- |
-| `academic` | 150,000 | 5.0M | OMOP-like warehouse and a lab system export, Parquet | Hours to processing, RNA integrity, subtypes of some cancers, some old volumes |
-| `regional` | 164,000 | 660,000 | FHIR NDJSON and an inventory CSV | Healthy donors, body site, volume, handling, tumor details, analyses done, some lab tests |
-| `cancer-center` | 40,000 | 286,000 | Tumor registry CSV and a freezer inventory | Any diagnosis or treatment outside cancer, cell counts, normal ranges |
+| Site | Name | Patients | Specimens in the native data | Native data | Doesn't record |
+| --- | --- | --- | --- | --- | --- |
+| `academic` | Carrowick University Health, a large academic system | 150,000 | 5.0M | OMOP-like warehouse and a lab system export, Parquet | Hours to processing, RNA integrity, subtypes of some cancers, some old volumes |
+| `regional` | Larkmere Regional Health, a medium regional network | 164,000 | 660,000 | FHIR NDJSON and an inventory CSV | Healthy donors, body site, volume, handling, tumor details, analyses done, some lab tests |
+| `cancer-center` | Ashvane Cancer Center, a medium cancer center | 40,000 | 286,000 | Tumor registry CSV and a freezer inventory | Any diagnosis or treatment outside cancer, cell counts, normal ranges |
 
-Between them they cover about 800 diagnoses and symptoms, often several in one patient, and healthy donors. `tools/dev/patients.sql` makes the people,
+The names are made up. Between them they cover about 800 diagnoses and symptoms, often several in one patient, and healthy donors. `tools/dev/patients.sql` makes the people,
 `sites/<id>/synth.json` says how many and with what, and `sites/<id>/synth.sql` writes them out the
 way that hospital's systems would.
 
