@@ -106,7 +106,8 @@ export class Hospital extends DurableObject<Env> {
         if (!noiseSecret) storage.kv.put("noiseSecret", noiseSecret = randomBytes(32).toString("hex"));
         container.start({
           image,
-          instance: "basic",
+          // Two CPUs. On the quarter of one that "basic" has, a query on the largest hospital takes up to five seconds.
+          instance: "standard-3",
           enableInternet: false,
           env: { HUB_URL: "http://hub", HUB_PUBLIC_KEY: this.env.HUB_PUBLIC_KEY, SITE_TOKEN: token, NOISE_SECRET: noiseSecret },
         });
