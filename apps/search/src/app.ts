@@ -17,7 +17,7 @@ const Question = z.strictObject({
   card: Card.optional(),
 });
 /** To run as it is. */
-const Direct = z.strictObject({ query: Query, history, /** Counts the query one condition at a time instead. */ funnel: z.literal(true).optional() });
+const Direct = z.strictObject({ query: Query, history });
 
 export interface SearchAppConfig extends Omit<SearchConfig, "model"> {
   /** Missing until someone sets an API key. The page then says that search is off. */
@@ -53,7 +53,7 @@ export function createSearchApp({ model, limiter, visitor, requests, assets, ...
     if (!ask.success) return c.json({ error: z.prettifyError(ask.error) }, 400);
     const { data } = ask;
     // Costs nothing beyond what the hub's own public endpoint allows, so the limits below don't apply.
-    if ("query" in data) return createUIMessageStreamResponse({ stream: run(config, data.history, data.query, data.funnel) });
+    if ("query" in data) return createUIMessageStreamResponse({ stream: run(config, data.history, data.query) });
     if (!model) return c.json({ error: "Search is not switched on yet." }, 503);
     const allowed = await limiter.take(visitor(c.req.raw));
     if (allowed === "slow-down") return c.json({ error: "Too many questions at once. Please wait a minute." }, 429);

@@ -1,6 +1,6 @@
 import { Query, tubesPerPatient } from "@fbs/contracts";
 import { z } from "zod";
-import { covers, fields, labelAt, valueAt, type Field } from "./vocabulary.ts";
+import { covers, labelAt, valueAt } from "./vocabulary.ts";
 
 const Search = z.int().positive().describe("A search number.");
 const Id = z.string().regex(/^[\w-]{1,30}$/);
@@ -112,33 +112,8 @@ export function within(narrow: unknown, wide: unknown, key = ""): boolean {
   return narrow === wide;
 }
 
-const named = (rows: Field[]) => rows.map((f) => pair(f.label, f.value)).join("; ");
-const MAX_STEPS = 6;
 /** Whether two queries ask each patient for as many specimens, so that their counts can stand in one funnel. */
 const alike = (a: Query, b: Query) => a.specimenGroups.length === b.specimenGroups.length && tubesPerPatient(a.specimenGroups) === tubesPerPatient(b.specimenGroups);
-/**
- * The query built up one condition at a time. It starts from the specimens asked for, and each step shows how many remain.
- * Each step is another count from every hospital, so there are few: when a query has more conditions, the first step after the start adds several, because the
- * last ones are more often a matter of choice.
- */
-export function funnel(query: Query): { label: string; query: Query }[] {
-  // It never changes who matches.
-  const { breakdown: _, ...whole } = query;
-  const added: { label: string; query: Query }[] = [];
-  let left: Query = whole;
-  for (;;) {
-    const all = fields(left);
-    // Taking out one of several alternatives would make the query stricter.
-    const last = all.findLast((f) => f.without && alike(left, f.without.query) && within(left, f.without.query))?.without;
-    if (!last) break;
-    added.unshift({ label: named(all.filter((f) => f.path.startsWith(last.path))), query: left });
-    left = last.query;
-  }
-  const early = added.splice(0, added.length - MAX_STEPS + 2);
-  if (early.length > 0) added.unshift({ label: early.map((s) => s.label).join("; "), query: early.at(-1)!.query });
-  return [{ label: named(fields(left)), query: left }, ...added];
-}
-
 const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
 const valueOf = (word: string) => (/^an?$/.test(word) ? 1 : WORDS.includes(word) ? WORDS.indexOf(word) : TENS.includes(word) ? TENS.indexOf(word) * 10 : Number(word));

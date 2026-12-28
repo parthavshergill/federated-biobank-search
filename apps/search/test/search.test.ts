@@ -20,7 +20,7 @@ import { breakdownTable, fitting, offer, type Catalogue } from "../src/offer.ts"
 import { affordable, allocate, bill, choices, costText } from "../src/order.ts";
 import { memoryRequests, type SpecimenRequest } from "../src/requests.ts";
 import { describe, fields, unknownCodes } from "../src/vocabulary.ts";
-import { changeName, funnel, saidAmount, View, viewProblems, within } from "../src/view.ts";
+import { changeName, saidAmount, View, viewProblems } from "../src/view.ts";
 
 const plasma = { system: "SNOMED", code: "119361006" } as const;
 const breastCancer = { system: "SNOMED", code: "254837009" } as const;
@@ -370,32 +370,6 @@ test("a long answer goes back once to be shortened, and is never cut", async () 
   for (const second of [long, "There are 1,770."]) assert.deepEqual([(await textOf(long, second)).words, (await textOf(long, second)).calls], [103, 3]);
 });
 
-test("a funnel adds the conditions of a query one at a time and counts the same specimens throughout", async () => {
-  const [first] = query.specimenGroups, diagnosis = { type: "diagnosis" as const, codes: [breastCancer] };
-  const strict = Query.parse({ ...query, sex: "female", has: [diagnosis], breakdown: "donor-age", specimenGroups: [{ types: first!.types, tubes: 2, maxHoursToProcessing: 4, minVolumeMl: 1 }] });
-  const steps = funnel(strict);
-  // Two tubes from each patient is what was asked for, not a condition to drop.
-  assert.match(steps[0]!.label, /Specimen: .*Tubes: 2/);
-  assert.deepEqual(steps.slice(1).map((s) => s.label.split(":")[0]), ["Sex", "Diagnosis", "Volume ≥ 1 mL", "Processing time ≤ 4 hours"]);
-  steps.forEach((s, i) => assert.ok(i === 0 || within(s.query, steps[i - 1]!.query)));
-  assert.deepEqual({ ...steps.at(-1)!.query, breakdown: "donor-age" }, strict);
-
-  // Each step costs every hospital a count, so a long query adds its first conditions together.
-  const long = funnel({ ...strict, lacks: [diagnosis], specimenGroups: [{ ...strict.specimenGroups[0]!, donorAge: { from: 65 }, tubes: 2 }] });
-  assert.equal(long.length, 6);
-  assert.match(long[1]!.label, /; /);
-  assert.doesNotMatch(long.at(-1)!.label, /; /);
-  // One of several alternatives is no condition of its own.
-  const either = funnel({ ...query, has: undefined, hasAnyOf: [[diagnosis, { ...diagnosis, type: "observation" }, { ...diagnosis, type: "procedure" }]], specimenGroups: [{ types: first!.types }] });
-  assert.ok(either.every((s) => (s.query.hasAnyOf?.[0]?.length ?? 3) === 3));
-
-  const { asked, app } = setup(undefined);
-  const events = eventsOf(await chunksOf(await app.request("/api/search", { method: "POST", body: JSON.stringify({ query: strict, history: [], funnel: true }) })));
-  assert.deepEqual(asked, steps.map((s) => s.query));
-  const last = events.at(-1)!;
-  assert.ok(last.type === "answer" && last.turn.searches.length === steps.length);
-});
-
 test("a query runs as it is without the model, and can be asked about afterwards", async () => {
   const { asked, app } = setup(undefined);
   const run = async (body: unknown) => app.request("/api/search", { method: "POST", body: JSON.stringify(body) });
@@ -583,7 +557,7 @@ test("the assistant fills in the request card with numbers the researcher named,
 
 test("the request card outlives a question without a search, and a pick replaces only what it is an alternative to", () => {
   const found = (number: number, q: Query, change?: string) => ({ search: { number, query: q }, sites: { rows: [], result: { complete: true, total: { sitesCounted: 1 } } }, ...(change && { change }) });
-  const entry = (key: string, asked: object[], answer: object = {}) => ({ key, asked, funnel: new Map(), direct: false, answer: { options: [], suggested: null, request: null, ...answer } }) as unknown as Entry;
+  const entry = (key: string, asked: object[], answer: object = {}) => ({ key, asked, direct: false, answer: { options: [], suggested: null, request: null, ...answer } }) as unknown as Entry;
   const want = { patients: 40, hospitals: [], evenly: false }, controls: Query = { ...query, sex: "male" }, looser: Query = { ...query, specimenGroups: [query.specimenGroups[0]!] };
   const first = entry("a", [found(1, query), found(2, controls)], { request: { lines: [{ search: 1, want }, { search: 2, want }], addOns: null } });
   const numbers = (...args: Parameters<typeof linesOf>) => linesOf(...args).map((l) => [l.asked.search.number, l.want.patients]);

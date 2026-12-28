@@ -75,7 +75,7 @@ export function App() {
         <div ref={end}>
         {entries.map((entry, i) => (
           <Result key={entry.key} entry={entry} entries={entries} acts={acts} first={i === 0} noted={entries.slice(0, i).some(counts)} busy={busy} full={full} onAsk={ask}
-            onPick={(search) => act(entry.key, search)} onChange={(query, text) => { act(entry.key, "newest"); talk.change(entry.key, query, text); }} onFunnel={(asked) => talk.funnel(entry.key, asked)} />
+            onPick={(search) => act(entry.key, search)} onChange={(query, text) => { act(entry.key, "newest"); talk.change(entry.key, query, text); }} />
         ))}
         </div>
         {lines.length > 0 && <RequestCard lines={lines} given={addOnsOf(entries)} holds={card} onRemove={({ search: { number } }) => act(entries[0]!.key, number, true)} />}
