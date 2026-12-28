@@ -1,4 +1,4 @@
-import type { QueryRequest, SiteAnswer, SiteManifest, Trace } from "@fbs/contracts";
+import type { QueryRequest, SiteAnswer, SiteManifest, SiteStock, Stock, Trace } from "@fbs/contracts";
 
 export interface ConnectedSite {
   siteId: string;
@@ -48,6 +48,10 @@ export interface DataStore {
   seeSite(siteId: string, now: Date): Promise<void>;
   /** Every site that has ever connected, ordered by id. */
   listSites(): Promise<ConnectedSite[]>;
+  /** Replaces what a connected site last published. null removes it. */
+  saveStock(siteId: string, stock: Stock | null): Promise<void>;
+  /** Of every site that has published its stock, ordered by id. */
+  listStock(): Promise<SiteStock[]>;
   /** Saves the question and all its tasks, or nothing. */
   saveQuery(query: StoredQuery): Promise<void>;
   /** The question with its tasks ordered by site id. */

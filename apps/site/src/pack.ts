@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { AddOns, Capability, Code, EventType, LISTED_VALUES, SMALLEST_COUNT, TermsList, Use, type ListedField, type NumberField } from "@fbs/contracts";
+import { AddOns, Capability, Code, EventType, IntendedUse, LISTED_VALUES, RecordedEvent, Service, SMALLEST_COUNT, TermsList, Use, type ListedField, type NumberField } from "@fbs/contracts";
 import { z } from "zod";
 import { rarelyShowsTen } from "./privacy.ts";
 
@@ -20,7 +20,7 @@ const measuredTypes = z.array(Code).min(1).optional();
  * site.json: the per-hospital settings that sit beside mapping.sql in a site pack. After changing doesNotRecord, alwaysPermitted,
  * collectingSince, collectsOnly, recordsValues or measuresOnly, build the store again: only the build checks that they are true of the data, and the running site trusts them.
  */
-const SitePack = z.strictObject({
+export const SitePack = z.strictObject({
   siteId: z.string().regex(/^[a-z][a-z0-9-]{1,30}$/),
   name: z.string().min(1),
   capabilities: z.array(Capability),
@@ -68,6 +68,19 @@ const SitePack = z.strictObject({
   addOns: AddOns.default([]),
   /** Prices, shipping time and permitted uses. Published as it stands. */
   terms: TermsList.default([]),
+  /** Order handling, for the catalog. Published as it stands. */
+  service: Service.optional(),
+  /**
+   * What to publish approximate stock counts for, so that people can browse without asking: each of these groups of patients, and all of them together,
+   * for each of these uses and each specimen type in the terms. Without it, the hospital publishes none. Every number of patients is an ordinary question and
+   * charged like one, and so is every number of specimens, again after each build, so with real data keep this short. budget is the most epsilon that one summary may cost. If it would cost more, none of it is published.
+   */
+  stock: z.strictObject({ cohorts: z.array(RecordedEvent).max(50), uses: z.array(IntendedUse).min(1).max(8), budget: z.number().positive().optional(),
+    /**
+     * The most specimens that one patient can have in stock, of any type together and of each type with its narrower ones. A type that isn't listed gets no number of specimens. More than that aren't counted, and
+     * the noise on the number of specimens grows with it. Published. Take it from the collection protocol, never from the rows: it would show what one patient has.
+     */
+    mostPerPatient: z.strictObject({ any: z.int().min(1).max(200), types: z.array(z.strictObject({ specimenTypes: z.array(Code).min(1), specimens: z.int().min(1).max(200) })) }) }).optional(),
   /**
    * True only if every patient in the store is made up. The site then sends the hub
    * a trace of how it worked on each question, which a real hospital must never do.
@@ -87,6 +100,9 @@ const SitePack = z.strictObject({
 }).refine(({ synthetic, release }) => synthetic || release.budget !== null, {
   message: "real data needs a privacy budget",
   path: ["release", "budget"],
+}).refine(({ synthetic, release, stock }) => !stock || (stock.budget === undefined ? synthetic : release.budget === null || stock.budget < release.budget), {
+  message: "with real data, a stock summary needs a budget of its own, below the whole one, or it could leave nothing for questions",
+  path: ["stock", "budget"],
 });
 export type SitePack = z.infer<typeof SitePack>;
 

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { breakdownGroups, SiteAnswer, type Query } from "@fbs/contracts";
-import { GROUPS_PER_PATIENT, release, releaseBreakdown } from "../src/gate.ts";
+import { GROUPS_PER_PATIENT, release, releaseBreakdown, releaseSpecimens } from "../src/gate.ts";
+import { SitePack } from "../src/pack.ts";
 import { fileLedger, geometricNoise, keyedNoise, normalize } from "../src/privacy.ts";
 
 const rules = { epsilon: 0.5, minCount: 20, budget: null };
@@ -88,4 +89,37 @@ test("a question is charged once, and the account survives a restart", async (t)
   assert.equal(await first.spend([{ question: "a", epsilon: 1.5 }, { question: "d", epsilon: 0.5 }]), false);
   const restarted = await fileLedger(path, 3);
   assert.deepEqual([await restarted.spend([{ question: "b", epsilon: 1.5 }]), await restarted.spend([{ question: "c", epsilon: 1.5 }])], [true, false]);
+});
+
+test("the number of specimens shows only beside a number of patients, with noise for the most one patient can add", () => {
+  const specimens = (exact: number, most: number | null, patients: number, noise = quiet as (label: string) => number) => releaseSpecimens(exact, most, gate(patients), rules, noise, "q");
+  assert.deepEqual([specimens(900, 24, 12), specimens(944, 24, 40), specimens(944, 5, 40), specimens(944, 1, 40)], [null, 900, 940, 40]);
+  assert.deepEqual([specimens(140, 24, 40), specimens(944, null, 40)], [null, null], "mostly noise, and no limit given");
+  assert.equal(specimens(36, 5, 40), 40, "never fewer than the patients");
+  const spread = (most: number) => {
+    const off = Array.from({ length: 2000 }, (_, i) => Math.abs(specimens(100_000, most, 40, keyedNoise(`${i}`))! - 100_000));
+    return off.reduce((sum, n) => sum + n, 0) / off.length;
+  };
+  // The mean distance of this noise is about most / epsilon.
+  assert.ok(Math.abs(spread(10) - 20) < 3 && Math.abs(spread(100) - 200) < 20);
+});
+
+test("charges that arrive together can't overspend, and a failed write doesn't block the next", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "fbs-"));
+  t.after(() => rm(dir, { recursive: true }));
+  const ledger = await fileLedger(join(dir, "ledger"), 100);
+  const spent = await Promise.all(Array.from({ length: 41 }, (_, i) => ledger.spend(Array.from({ length: 5 }, (_, k) => ({ question: `${i} ${k}`, epsilon: 0.5 })))));
+  assert.equal(spent.filter(Boolean).length, 40);
+  const broken = await fileLedger(join(dir, "later", "ledger"), 1);
+  await assert.rejects(broken.spend([{ question: "a", epsilon: 1 }]));
+  await mkdir(join(dir, "later"));
+  assert.equal(await broken.spend([{ question: "b", epsilon: 1 }]), true, "the lost one was not charged");
+});
+
+test("a stock summary of real data needs a budget of its own", async () => {
+  const release = { epsilon: 0.5, minCount: 20, budget: 100 };
+  const accepts = (synthetic: boolean, budget?: number) => SitePack.safeParse({
+    siteId: "test", name: "Test", capabilities: [], synthetic, release, stock: { cohorts: [], uses: [["academic-research"]], mostPerPatient: { any: 1, types: [] }, ...(budget && { budget }) },
+  }).success;
+  assert.deepEqual([accepts(true), accepts(false), accepts(false, 100), accepts(false, 20)], [true, false, false, true]);
 });

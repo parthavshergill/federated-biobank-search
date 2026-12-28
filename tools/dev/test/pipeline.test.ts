@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -68,6 +68,13 @@ test("the pipeline removes identity and withdrawn consent, and a running site fo
   const idsAfter = (await ids()).flat();
   assert.ok(idsAfter.length > 0 && idsAfter.every((id) => idsBefore.has(id)), "everyone else keeps their random id");
   assert.deepEqual(await rows(paths.linkPath, "SELECT count(*)::INT FROM person"), [[idsAfter.length]]);
+
+  // A summary that is being worked out when the store is replaced still ends well.
+  const summary = site.stock!();
+  await new Promise(setImmediate);
+  await utimes(paths.storePath, new Date(), new Date());
+  await patients();
+  assert.ok((await summary)!.cohorts.length > 1);
 
   // Not knowing whether someone opted out is not the same as an opt-out.
   await writeFile(inventoryPath, [header, ...half.map((line, i) => (i === 0 ? line.replace(/[YN]$/, "") : line))].join("\n"));

@@ -22,6 +22,7 @@ export const page = String.raw`<!doctype html>
   [hidden] { display: none !important; }
   body { margin: 0; background: #fff; color: var(--ink); font: 13px/20px var(--sans); }
   :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  header nav { display: flex; gap: 24px; } header a { color: inherit; }
   header { display: flex; justify-content: space-between; padding: 20px; border-bottom: 1px solid var(--ink); font-size: 15px; line-height: 21px; }
   h1, h2 { margin: 0; font: inherit; }
   h2 { color: var(--muted); }
@@ -110,7 +111,7 @@ export const page = String.raw`<!doctype html>
 </style>
 </head>
 <body>
-<header><strong style="font-weight: 600">The Sample Company</strong><h1>Dev console</h1><a href="/" style="color: inherit">Search</a></header>
+<header><strong style="font-weight: 600">The Sample Company</strong><h1>Dev console</h1><nav><a href="/">Search</a> <a href="/catalog">Catalog</a></nav></header>
 <main>
   <div id="left">
     <section>

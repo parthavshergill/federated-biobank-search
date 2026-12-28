@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test, type TestContext } from "node:test";
-import type { QueryRequest, SiteAnswer, SiteManifest, Trace } from "@fbs/contracts";
+import type { QueryRequest, SiteAnswer, SiteManifest, Stock, Trace } from "@fbs/contracts";
 import type { DataStore, StoredQuery } from "../src/store.ts";
 
 const request: QueryRequest = {
@@ -41,6 +41,19 @@ export function testStore(name: string, open: (t: TestContext) => Promise<DataSt
         { siteId: "b", manifest: manifest("old"), lastSeenAt: at(2) },
         { siteId: "c", manifest: manifest("old"), lastSeenAt: at(0) },
       ]);
+    });
+
+    await t.test("keeps the latest stock of each site until it is taken back", async () => {
+      const stock = (version: string): Stock => ({
+        version, dataAsOf: "2026-12-01", uses: [["academic-research"]], specimenTypes: [{ system: "SNOMED", code: "119361006" }], breakdowns: [],
+        mostPerPatient: [5], cohorts: [{ event: null, patients: [[40]], specimens: [[70]] }],
+      });
+      assert.deepEqual(await store.listStock(), []);
+      for (const [id, version] of [["b", "old"], ["a", "old"], ["b", "new"]] as const) await store.saveStock(id, stock(version));
+      assert.deepEqual(await store.listStock(), [{ siteId: "a", stock: stock("old") }, { siteId: "b", stock: stock("new") }]);
+      await store.saveStock("a", null);
+      await store.saveStock("a", null);
+      assert.deepEqual((await store.listStock()).map((s) => s.siteId), ["b"]);
     });
 
     await t.test("returns a question as it was saved", async () => {

@@ -29,6 +29,67 @@
     { "specimenTypes": [{ "system": "SNOMED", "code": "258566005" }], "priceUsd": 90, "per": "specimen", "turnaroundDays": 14, "permittedUses": ["academic-research", "commercial-research", "genetic-research"] },
     { "specimenTypes": [{ "system": "SNOMED", "code": "119364003" }, { "system": "SNOMED", "code": "258580003" }], "priceUsd": 40, "per": "specimen", "turnaroundDays": 14, "permittedUses": ["academic-research", "commercial-research"] }
   ],
+  "service": {
+    "sample": true,
+    "reviewDays": 5,
+    "agreementDays": 4,
+    "transitDays": 3,
+    "arrivalSpreadDays": { "earlier": 4, "later": 7 },
+    "firstReplyDays": 1,
+    "requests": { "approved": 79, "approvedWithChanges": 11, "declined": 6 },
+    "passedChecksPercent": 93,
+    "accreditations": [],
+    "minimumOrder": 25,
+    "coldChain": {
+      "temperatures": [
+        { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "122575003" }, { "system": "SNOMED", "code": "258500001" }, { "system": "SNOMED", "code": "119364003" }, { "system": "SNOMED", "code": "258580003" }], "collect": 4, "process": 4, "store": -80, "ship": -80 },
+        { "specimenTypes": [{ "system": "SNOMED", "code": "258566005" }], "collect": 20, "process": 4, "store": -20, "ship": -20 }
+      ],
+      "inRangePercent": 95,
+      "backupPowerHours": 24,
+      "logger": "On request",
+      "shipsOn": ["Dry ice", "Ambient"]
+    },
+    "shipsAbroad": "No",
+    "newPatientsPerMonth": 0,
+    "medianFollowUpYears": 3.1,
+    "pathologyReview": "Sent out",
+    "ethicsApproval": "Exemption letter"
+  },
+  "stock": {
+    "cohorts": [
+      { "type": "diagnosis", "codes": [{ "system": "SNOMED", "code": "254837009" }] },
+      { "type": "diagnosis", "codes": [{ "system": "SNOMED", "code": "363358000" }] },
+      { "type": "diagnosis", "codes": [{ "system": "SNOMED", "code": "363406005" }] },
+      { "type": "diagnosis", "codes": [{ "system": "SNOMED", "code": "399068003" }] },
+      { "type": "diagnosis", "codes": [{ "system": "SNOMED", "code": "109989006" }] },
+      { "type": "diagnosis", "codes": [{ "system": "SNOMED", "code": "44054006" }] },
+      { "type": "diagnosis", "codes": [{ "system": "SNOMED", "code": "38341003" }] },
+      { "type": "diagnosis", "codes": [{ "system": "SNOMED", "code": "84114007" }] },
+      { "type": "diagnosis", "codes": [{ "system": "SNOMED", "code": "709044004" }] },
+      { "type": "diagnosis", "codes": [{ "system": "SNOMED", "code": "24526004" }] },
+      { "type": "diagnosis", "codes": [{ "system": "SNOMED", "code": "69896004" }] },
+      { "type": "diagnosis", "codes": [{ "system": "SNOMED", "code": "26929004" }] },
+      { "type": "diagnosis", "codes": [{ "system": "SNOMED", "code": "49049000" }] },
+      { "type": "diagnosis", "codes": [{ "system": "SNOMED", "code": "13645005" }] },
+      { "type": "observation", "codes": [{ "system": "SNOMED", "code": "102512003" }] }
+    ],
+    "mostPerPatient": {
+      "any": 12,
+      "types": [
+        { "specimenTypes": [{ "system": "SNOMED", "code": "119361006" }, { "system": "SNOMED", "code": "258566005" }, { "system": "SNOMED", "code": "119364003" }, { "system": "SNOMED", "code": "258580003" }], "specimens": 3 },
+        { "specimenTypes": [{ "system": "SNOMED", "code": "122575003" }, { "system": "SNOMED", "code": "258500001" }], "specimens": 1 }
+      ]
+    },
+    "uses": [
+      ["academic-research"],
+      ["commercial-research"],
+      ["academic-research", "genetic-research"],
+      ["commercial-research", "genetic-research"],
+      ["academic-research", "ai-training"],
+      ["commercial-research", "ai-training"]
+    ]
+  },
   "synthetic": true,
   "release": { "epsilon": 0.5, "minCount": 20, "budget": null }
 }

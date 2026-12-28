@@ -124,7 +124,7 @@ export default {
     if (env.REQUIRE_LOGIN && !ctx.access) return new Response("Turn on Cloudflare Access for this Worker.", { status: 403 });
     // Hospitals use HubGateway. Their endpoints are never public.
     const { pathname } = new URL(request.url);
-    const forSearch = ["/", "/search", "/api/search"].includes(pathname) || pathname.startsWith("/assets/") || pathname.startsWith("/api/requests");
+    const forSearch = ["/", "/search", "/catalog", "/api/search", "/api/catalog"].includes(pathname) || pathname.startsWith("/catalog/") || pathname.startsWith("/assets/") || pathname.startsWith("/api/requests");
     if (pathname !== "/console" && !forSearch && !pathname.startsWith("/api/")) return new Response(null, { status: 404 });
 
     // Sites sleep when idle and can't be called, so wake them when someone is here. An open

@@ -1,5 +1,5 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import { breakdownGroups, SPECIMEN_FIELDS, tubesFor, type Breakdown, type Code, type EventType, type Query, type SpecimenField, type TimedEvent, type Timing } from "@fbs/contracts";
+import { breakdownGroups, SPECIMEN_FIELDS, stockQuery, tubesFor, type Breakdown, type Code, type EventType, type Query, type RecordedEvent, type SpecimenField, type TimedEvent, type Timing, type Use } from "@fbs/contracts";
 import { GROUPS_PER_PATIENT } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
 import { canonical } from "./privacy.ts";
@@ -194,6 +194,53 @@ function breakdownSql(by: Breakdown, dataAsOf: string): string {
     GROUP BY value`;
 }
 
+/** One column of a stock summary: these types and narrower ones, for this use, without those that aren't offered for it. */
+export interface StockColumn { type: Code; use: Query["intendedUse"]; notOffered: Code[]; /** Specimens counted for one patient. */ most: number | null }
+export interface Held { patients: number; specimens: number }
+
+/**
+ * Exact patients and specimens for every cohort and column, for the release gate only. Each number of patients is what runQuery gives for that stockQuery, but
+ * hundreds of them take about as long as a few single questions. Without this, a hospital would be busy for minutes.
+ */
+export async function runStock(db: DuckDBConnection, cohorts: (RecordedEvent | null)[], columns: StockColumn[]): Promise<Held[][]> {
+  const uses = [...new Set(columns.flatMap((c) => c.use))];
+  const bits = (some: string[]) => some.reduce((sum, use) => sum | (1 << uses.indexOf(use as Use)), 0);
+  const key = ({ system, code }: Code) => `${system} ${code}`;
+  // Who has which column in stock.
+  await db.run(`CREATE OR REPLACE TEMP TABLE stock AS
+    WITH columns AS (SELECT unnest(from_json($1, '[{"n": "INT", "type": "VARCHAR", "uses": "INT", "most": "INT", "without": ["VARCHAR"]}]'), recursive := true)),
+    fits AS (
+      SELECT DISTINCT n, uses, most, c.concept_id FROM columns
+      JOIN concept p ON p.vocabulary_id || ' ' || p.concept_code = columns.type
+      JOIN concept_ancestor a ON a.ancestor_concept_id = p.concept_id
+      JOIN concept c ON c.concept_id = a.descendant_concept_id AND NOT list_contains(without, c.vocabulary_id || ' ' || c.concept_code)),
+    permitted AS (SELECT specimen_id, bit_or(1 << (list_position(string_split($2, ' '), permitted_use) - 1)) AS uses
+      FROM specimen_permitted_use WHERE list_contains(string_split($2, ' '), permitted_use) GROUP BY 1),
+    held AS (SELECT s.person_id, s.specimen_concept_id, permitted.uses, count(*) AS specimens
+      FROM specimen s JOIN specimen_inventory inv USING (specimen_id) JOIN permitted USING (specimen_id) WHERE inv.is_available GROUP BY ALL)
+    SELECT n, person_id, least(sum(specimens), any_value(most))::INT AS specimens FROM held JOIN fits ON concept_id = specimen_concept_id AND held.uses & fits.uses = fits.uses GROUP BY ALL`,
+  [JSON.stringify(columns.map(({ type, use, notOffered, most }, n) => ({ n, most, type: key(type), uses: bits(use), without: notOffered.map(key) }))), uses.join(" ")]);
+  try {
+    const counts: Held[][] = [];
+    for (const event of cohorts) {
+      const { parts, params } = compile(stockQuery(event, columns[0]!.type, columns[0]!.use), []);
+      const cohort = renumbered(parts.find((p) => p.name === "cohort")!.sql, params);
+      const found = await db.runAndReadAll(`WITH cohort AS (${cohort.sql}) SELECT n, count(*)::INT, sum(specimens)::INT FROM stock JOIN cohort USING (person_id) GROUP BY n`, cohort.params);
+      const byColumn = new Map((found.getRows() as [number, number, number][]).map(([n, patients, specimens]) => [n, { patients, specimens }]));
+      counts.push(columns.map((_, n) => byColumn.get(n) ?? { patients: 0, specimens: 0 }));
+    }
+    return counts;
+  } finally {
+    await db.run("DROP TABLE IF EXISTS stock");
+  }
+}
+
+/** Part of a statement on its own, with only the parameters it uses. */
+function renumbered(sql: string, params: Param[]): { sql: string; params: Param[] } {
+  const own: Param[] = [];
+  return { sql: sql.replaceAll(/\$(\d+)/g, (_, n) => `$${own.push(params[Number(n) - 1]!)}`), params: own };
+}
+
 /**
  * Patients who fit the whole question, and how they split if asked. Exact, so for the release gate only.
  * Each named subquery runs alone into a temporary table. That is several times faster than one
@@ -204,9 +251,8 @@ export async function runQuery(db: DuckDBConnection, query: Query, notOffered: C
   const { parts, params } = compile(query, notOffered);
   const last = parts.pop()!;
   const save = ({ name, sql }: Compiled["parts"][number]) => {
-    const own: Param[] = [];
-    const renumbered = sql.replaceAll(/\$(\d+)/g, (_, n) => `$${own.push(params[Number(n) - 1]!)}`);
-    return db.run(`CREATE OR REPLACE TEMP TABLE ${name} AS ${renumbered}`, own);
+    const own = renumbered(sql, params);
+    return db.run(`CREATE OR REPLACE TEMP TABLE ${name} AS ${own.sql}`, own.params);
   };
   const rows = async (sql: string) => (await db.runAndReadAll(sql)).getRows();
   try {

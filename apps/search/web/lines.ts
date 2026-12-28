@@ -51,14 +51,14 @@ export const addOnsOf = (entries: Entry[]): { of: string; picks: AddOnPick[] } =
 };
 
 /** The request as the conversation leaves it: what the assistant last put in it, with every later choice of the researcher. */
-export function linesOf(entries: Entry[], acts: Act[]): Requested[] {
+export function linesOf(entries: Entry[], acts: Act[], /** The hospital to start with, if its storefront led here. */ from?: string): Requested[] {
   const all = new Map(entries.flatMap(askedIn).map((a) => [a.search.number, a]));
   let lines: Requested[] = [];
   for (const [i, entry] of entries.entries()) {
     const base = baseOf(entry), given = (entry.answer?.request?.lines ?? []).flatMap(({ search, want }) => { const asked = all.get(search); return asked ? [{ asked, want, from: entry.key }] : []; });
     if (given.length > 0) lines = given;
     // A side question, such as whether blood would do, leaves the request alone.
-    else if (lines.length === 0 && (entry.direct || entry.answer) && base && counted(base)) lines = [{ asked: base, want: { patients: null, hospitals: [], evenly: false } }];
+    else if (lines.length === 0 && (entry.direct || entry.answer) && base && counted(base)) lines = [{ asked: base, want: { patients: null, hospitals: from ? [from] : [], evenly: false } }];
     for (const act of acts.filter((a) => a.at === i + 1)) {
       const on = entries.find((e) => e.key === act.of), asked = act.search === "newest" ? on && newest(on) : all.get(act.search);
       if (!asked || !on) continue;

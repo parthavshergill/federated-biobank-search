@@ -8,6 +8,12 @@ CREATE TABLE IF NOT EXISTS sites (
   last_seen_at  TIMESTAMPTZ NOT NULL
 );
 
+-- What each site last published of its stock, for browsing.
+CREATE TABLE IF NOT EXISTS site_stock (
+  site_id  TEXT COLLATE "C" PRIMARY KEY REFERENCES sites,
+  stock    JSONB NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS queries (
   id          UUID PRIMARY KEY,
   request     JSONB NOT NULL,

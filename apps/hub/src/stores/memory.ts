@@ -1,8 +1,10 @@
+import type { Stock } from "@fbs/contracts";
 import type { ConnectedSite, DataStore, StoredQuery } from "../store.ts";
 
 /** Keeps everything in this process. For tests, and for trying the hub without a database. */
 export function memoryStore(): DataStore {
   const sites = new Map<string, ConnectedSite>();
+  const stock = new Map<string, Stock>();
   const queries = new Map<string, StoredQuery>();
   const heldUntil = new Map<string, Date>();
 
@@ -23,6 +25,13 @@ export function memoryStore(): DataStore {
     },
     async listSites() {
       return structuredClone([...sites.values()].sort((a, b) => (a.siteId < b.siteId ? -1 : 1)));
+    },
+    async saveStock(siteId, latest) {
+      if (latest) stock.set(siteId, structuredClone(latest));
+      else stock.delete(siteId);
+    },
+    async listStock() {
+      return structuredClone([...stock].map(([siteId, stock]) => ({ siteId, stock })).sort((a, b) => (a.siteId < b.siteId ? -1 : 1)));
     },
     async saveQuery(query) {
       queries.set(query.id, structuredClone(query));

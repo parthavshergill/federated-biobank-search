@@ -1,16 +1,22 @@
+import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
-import { BREAKDOWN_NEEDS, breakdownGroups, tubesFor, tubesPerPatient, type Code, type ListedField, type NumberField, type Query, type RecordedEvent, type SiteAnswer, type SiteManifest, type SpecimenGroup, type TimedEvent, type Timing } from "@fbs/contracts";
+import { ANY_SPECIMEN, BREAKDOWN_NEEDS, breakdownGroups, stockQuery, tubesFor, tubesPerPatient, type Breakdown, type Code, type ListedField, type NumberField, type Query, type RecordedEvent, type SiteAnswer, type SiteManifest, type SpecimenGroup, type Stock, type TimedEvent, type Timing } from "@fbs/contracts";
 import { TemporaryError, type Answerer } from "./agent.ts";
 import { CODE_CHECK_SQL, coverage } from "./coverage.ts";
-import { release, releaseBreakdown } from "./gate.ts";
+import { release, releaseBreakdown, releaseSpecimens } from "./gate.ts";
 import type { SitePack } from "./pack.ts";
 import { canonical, normalize, type Ledger, type Noise } from "./privacy.ts";
-import { runQuery, termsFor } from "./runner.ts";
+import { runQuery, runStock, termsFor, type StockColumn } from "./runner.ts";
 import { untraced, type Step } from "./tracer.ts";
 
 /** DuckDB problems that can pass: a busy machine, or a store file being replaced. */
 const TEMPORARY = /^(Out of Memory|IO) Error:/;
+
+/** The breakdowns in a stock summary. */
+const STOCK_BREAKDOWNS = ["collection-year", "donor-age"] as const;
+/** Raise it when the way a summary is worked out changes, so that hospitals publish theirs again. */
+const STOCK_FORMAT = 2;
 
 export interface Privacy {
   noise: Noise;
@@ -217,6 +223,10 @@ export class Site implements Answerer {
   readonly #dataAsOf: string;
   readonly #buildId: string;
   readonly #narrower: Extent["narrower"];
+  /** The budget didn't cover the summary, and it never grows. */
+  #stockTooDear = false;
+  /** The question being counted. runQuery can't run two at once, and a stock summary asks some while others arrive. */
+  #counting: Promise<unknown> = Promise.resolve();
   readonly #scales: Extent["scales"];
 
   private constructor(db: DuckDBConnection, pack: SitePack, privacy: Privacy, dataAsOf: string, buildId: string, { narrower, scales }: Pick<Extent, "narrower" | "scales">) {
@@ -264,18 +274,32 @@ export class Site implements Answerer {
     };
     let current = await version();
     let site = await Site.openFile(storePath, pack, privacy);
+    /** Work on the open store. */
+    let running: Promise<unknown>[] = [];
+    const move = async () => {
+      const latest = await version();
+      if (latest === current) return;
+      const next = await Site.openFile(storePath, pack, privacy), old = site, unfinished = running;
+      [site, current, running] = [next, latest, []];
+      // A stock summary can still be at work on the old one.
+      void Promise.allSettled(unfinished).then(() => old.#db.closeSync());
+    };
+    let moving: Promise<void> | undefined;
+    const onLatest = async <T>(work: (site: Site) => Promise<T>): Promise<T> => {
+      await (moving ??= move().finally(() => (moving = undefined)));
+      const result = work(site), mine = running;
+      mine.push(result);
+      try { return await result; } finally { mine.splice(mine.indexOf(result), 1); }
+    };
     return {
       get manifest() {
         return site.manifest;
       },
       async answer(query, step) {
-        const latest = await version();
-        if (latest !== current) {
-          const next = await Site.openFile(storePath, pack, privacy);
-          site.#db.closeSync();
-          [site, current] = [next, latest];
-        }
-        return site.answer(query, step);
+        return onLatest((latest) => latest.answer(query, step));
+      },
+      async stock(published) {
+        return onLatest((latest) => latest.stock(published));
       },
     };
   }
@@ -287,8 +311,8 @@ export class Site implements Answerer {
   }
 
   get manifest(): SiteManifest {
-    const { name, capabilities, addOns, terms } = this.#pack;
-    return { contractVersion: 2, name, capabilities, addOns, terms, dataAsOf: this.#dataAsOf };
+    const { name, capabilities, addOns, terms, service } = this.#pack;
+    return { contractVersion: 2, name, capabilities, addOns, terms, ...(service && { service }), dataAsOf: this.#dataAsOf };
   }
 
   async answer(query: Query, step?: Step): Promise<SiteAnswer> {
@@ -313,10 +337,9 @@ export class Site implements Answerer {
     return { status: "indeterminate", undetermined, upTo };
   }
 
-  async #count(query: Query, leftOut: Code[], step?: Step): Promise<SiteAnswer> {
-    const trace = step ?? untraced;
-    const rules = this.#pack.release;
-    const { epsilon, minCount } = rules;
+  /** The question as it is counted, noise labels and charges included. */
+  #plan(query: Query, leftOut: Code[]) {
+    const { epsilon } = this.#pack.release;
     // The counts are the same, noise included, whichever breakdown comes with them. Otherwise
     // asking once per breakdown would give several noisy versions of one count.
     const { breakdown: by, ...rest } = query;
@@ -326,14 +349,96 @@ export class Site implements Answerer {
     const store = notOffered.length > 0 ? `${this.#buildId} without ${canonical(notOffered)}` : this.#buildId;
     const question = `${store} ${normalize(counted)}`;
     const split = `${question} by ${by}`;
-    const splits = by && this.#pack.capabilities.includes(BREAKDOWN_NEEDS[by]);
-    const charges = [{ question, epsilon: epsilon }, ...(splits ? [{ question: split, epsilon }] : [])];
+    const splitBy = by && this.#pack.capabilities.includes(BREAKDOWN_NEEDS[by]) ? by : undefined;
+    return { counted, notOffered, question, split, splitBy, charges: [{ question, epsilon }, ...(splitBy ? [{ question: split, epsilon }] : [])] };
+  }
+
+  async #count(query: Query, leftOut: Code[], step?: Step): Promise<SiteAnswer> {
+    const trace = step ?? untraced;
+    const rules = this.#pack.release;
+    const { epsilon, minCount } = rules;
+    const { counted, notOffered, question, split, splitBy, charges } = this.#plan(query, leftOut);
     if (!(await this.#privacy.ledger.spend(charges))) return { status: "declined" };
-    const { patients: exact, byValue } = await runQuery(this.#db, counted, notOffered, trace, splits ? { by, dataAsOf: this.#dataAsOf } : undefined);
+    const { patients: exact, byValue } = await (this.#counting = this.#counting.catch(() => undefined)
+      .then(() => runQuery(this.#db, counted, notOffered, trace, splitBy && { by: splitBy, dataAsOf: this.#dataAsOf })) as ReturnType<typeof runQuery>);
     return trace("release", "code", `release(patients, specimensPerPatient, { epsilon: ${epsilon}, minCount: ${minCount} }, noise, question, dataAsOf)`, () => {
       const answer = release(exact, tubesPerPatient(query.specimenGroups), rules, this.#privacy.noise, question, this.#dataAsOf);
+      const by = query.breakdown;
       if (answer.status !== "answered" || !by) return answer;
       return { ...answer, breakdown: byValue ? releaseBreakdown(byValue, breakdownGroups(by, this.#dataAsOf), by, rules, this.#privacy.noise, split) : null };
     });
+  }
+
+  /** Changes with every build and with the settings, so that a summary is worked out once for each. */
+  get #stockVersion() {
+    return createHash("sha256").update(JSON.stringify([STOCK_FORMAT, this.#buildId, this.#pack])).digest("hex").slice(0, 16);
+  }
+
+  /**
+   * What the hospital publishes for browsing: null for nothing, undefined if what is out is up to date. Every number of patients is the answer to an ordinary
+   * question: same noise label, same gate, same charge. The specimens they have are one more count each. Only the counting is done for all of them at once.
+   */
+  async stock(published?: string): Promise<Stock | null | undefined> {
+    const { stock: asked, terms, release: rules } = this.#pack;
+    const version = this.#stockVersion;
+    if (!asked || terms.length === 0 || this.#stockTooDear) return null;
+    if (version === published) return undefined;
+    const specimenTypes = [ANY_SPECIMEN, ...terms.flatMap((t) => t.specimenTypes)];
+    const mostPerPatient = specimenTypes.map((type) => (type === ANY_SPECIMEN ? asked.mostPerPatient.any : asked.mostPerPatient.types.find((t) => t.specimenTypes.some((x) => keyOf(x) === keyOf(type)))?.specimens ?? null));
+    const columns: (StockColumn | undefined)[] = [];
+    for (const use of asked.uses) for (const [t, type] of specimenTypes.entries()) {
+      const { notOffered, refused } = await termsFor(this.#db, stockQuery(null, type, use), terms);
+      columns.push(refused ? undefined : { type, use, notOffered, most: mostPerPatient[t]! });
+    }
+    const offered = columns.filter((c) => c !== undefined);
+    if (offered.length === 0) return null;
+
+    const cohorts = [];
+    for (const event of [null, ...asked.cohorts]) {
+      const { undetermined } = await coverage(this.#db, stockQuery(event, ANY_SPECIMEN, asked.uses[0]!), this.#pack);
+      cohorts.push({ event, recorded: undetermined.length === 0 });
+    }
+    const recorded = cohorts.filter((c) => c.recorded).map((c) => c.event);
+    const plans = recorded.map((event) => offered.map(({ type, use, notOffered, most }) => {
+      const plan = this.#plan(stockQuery(event, type, use), notOffered), specimens = `${plan.question} specimens, at most ${most} each`;
+      return { question: plan.question, specimens, charges: [...plan.charges, ...(most !== null && most > 1 ? [{ question: specimens, epsilon: rules.epsilon }] : [])] };
+    }));
+    const splits = STOCK_BREAKDOWNS.filter((by) => this.#pack.capabilities.includes(BREAKDOWN_NEEDS[by]))
+      .map((by) => ({ by, columns: asked.uses.map((use) => offered.find((c) => c.use === use && c.type === ANY_SPECIMEN)) }));
+    const splitQuestion = (by: Breakdown, { type, use }: StockColumn): Query => ({ ...stockQuery(null, type, use), breakdown: by });
+
+    // All of it or nothing, or a summary could eat up the budget and still not be published.
+    const charges = [...plans.flat(), ...splits.flatMap(({ by, columns }) => columns.flatMap((c) => (c ? [this.#plan(splitQuestion(by, c), c.notOffered)] : [])))].flatMap((p) => p.charges);
+    const once = [...new Map(charges.map((c) => [c.question, c])).values()], cost = once.reduce((sum, c) => sum + c.epsilon, 0);
+    if (cost > (asked.budget ?? Infinity) || !(await this.#privacy.ledger.spend(once))) {
+      this.#stockTooDear = true;
+      return null;
+    }
+
+    const exact = await runStock(this.#db, recorded, offered);
+    const shown = exact.map((held, cohort) => held.map(({ patients, specimens }, n) => {
+      const plan = plans[cohort]![n]!, answer = release(patients, 1, rules, this.#privacy.noise, plan.question, this.#dataAsOf);
+      return { patients: answer.status === "answered" ? answer.patients : null, specimens: releaseSpecimens(specimens, offered[n]!.most, answer, rules, this.#privacy.noise, plan.specimens) };
+    }));
+    const table = (event: RecordedEvent | null, of: "patients" | "specimens") => asked.uses.map((_, u) => specimenTypes.map((_, t) => {
+      const column = columns[u * specimenTypes.length + t];
+      return column ? shown[recorded.indexOf(event)]![offered.indexOf(column)]![of] : null;
+    }));
+    const breakdowns: Stock["breakdowns"] = [];
+    for (const { by, columns } of splits) {
+      const patients = [];
+      for (const column of columns) {
+        const answer = column && await this.#count(splitQuestion(by, column), column.notOffered);
+        const groups = answer?.status === "answered" && answer.breakdown;
+        patients.push(groups ? groups.map((g) => g.patients) : breakdownGroups(by, this.#dataAsOf).map(() => null));
+      }
+      breakdowns.push({ by, patients });
+    }
+    return {
+      version, dataAsOf: this.#dataAsOf, uses: asked.uses, specimenTypes, mostPerPatient, breakdowns,
+      cohorts: cohorts.map(({ event, recorded: known }) => ({
+        event, patients: known ? table(event, "patients") : null, specimens: known ? table(event, "specimens") : null,
+      })),
+    };
   }
 }
