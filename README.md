@@ -101,7 +101,7 @@ question after a quiet spell takes longer.
 
 Search is the home page. Its questions need a Worker secret named `ANTHROPIC_API_KEY`. Set it once, in the
 dashboard or with `wrangler secret put`. Deploys keep it, and without it the page
-runs only queries people write themselves. A visitor gets 5 searches a minute and everyone together 100 a day
+runs only queries people write themselves. A visitor gets 5 searches a minute and everyone together 300 a day
 (`apps/search/src/limiter.ts`). Also set a spend limit on the key itself.
 
 The site is open to anyone with the link, because all data is synthetic. Before any
