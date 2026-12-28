@@ -5,7 +5,7 @@ export interface Limiter {
   take(visitor: string): Promise<"ok" | "slow-down" | "day-full">;
 }
 
-export const LIMITS = { perVisitorPerMinute: 5, perDay: 100 };
+export const LIMITS = { perVisitorPerMinute: 5, perDay: 300 };
 
 /**
  * `days` holds today's count and must outlive restarts. Visitors are kept only
