@@ -406,7 +406,7 @@ async function* answer({ hub, model, literature, clock, readMs = READ_MS }: Sear
     execute(input, { toolCallId }) {
       const queries = [...searches.slice(0, earlier.searches).map((s) => s.query), ...[...planned.values()].map((p) => p.call.query)];
       // A design may say that a study takes hundreds of patients. An answer may not, because it could mean a hospital's count.
-      const words = [userText, "dozens hundreds thousands", ...queries.map((q) => describe(q))].join("\n");
+      const words = [userText, "dozens hundreds thousands percent", ...queries.map((q) => describe(q))].join("\n");
       const wrong = viewProblems(input, { queries, findings: findings.length, text: (text) => problems(text, searches, words, offers, findings) });
       if (wrong.length > 0) throw new Error(`The page can't be shown. Send it again with these fixed, and don't repeat queries that were answered${refused.has(toolCallId) ? ". A search sent with it was refused too, so fix that first" : ""}:\n${wrong.join("\n")}`);
       view = input;
@@ -514,9 +514,11 @@ function requested(order: Order | null, searches: Search[], asked: string[], { a
   // Otherwise "all" gets the usual number, because it can be a very large order. All of a scarce
   // group is fine when a total that the researcher named holds the rest.
   const everyone = order.lines.some((l) => l.take === "rest") || asked.some((text) => EVERYONE.test(text));
+  // With no number from the researcher, one that the model took from a paper gives way to the usual number.
+  const numberless = !asked.some((text) => /\d/.test(digits(text)));
   let placed = 0;
   for (const line of order.lines) {
-    const { search, take, count, of, hospitals, evenly } = line, found = searches[search - 1], supply = found ? supplyFor(found, terms) : [];
+    const { search, take, of, hospitals, evenly } = line, count = take === "count" && numberless ? null : line.count, found = searches[search - 1], supply = found ? supplyFor(found, terms) : [];
     if (!found || supply.length === 0) { wrong.push(`Search ${search} has no counts, so it can't be in "request".`); continue; }
     if (count !== null && !onIt.includes(count) && !asked.some((text) => saidAmount(text, count))) wrong.push(`The researcher never named ${count} as an amount, so "count" can't be ${count}. Use null.`);
     const unable = hospitals.filter((id) => !supply.some((s) => s.siteId === id));

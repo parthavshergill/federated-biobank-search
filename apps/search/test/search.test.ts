@@ -548,6 +548,7 @@ test("the assistant fills in the request card with numbers the researcher named,
   const { model: two } = pair([[call("Cases"), call("Controls")], say("Fine.", order([line({ take: "share", count: 41 }), line({ take: "share", count: 41, search: 2 })]))], []);
   const shared = (await setup(two).events("41 patients, half with it")).at(-1)!;
   assert.deepEqual(shared.type === "answer" && shared.request!.lines.map((l) => l.want.patients), [21, 20]);
+  assert.equal((await ask("Which plasma would help?", say("Fine.", order([line({ count: 144 })])))).last.request!.lines[0]!.want.patients, null);
   // The numbers on the card may be typed, also in words.
   assert.equal((await ask("Plasma from 40 patients", say("Forty patients give 40 tubes.", order([line({})])))).seen.length, 2);
   // A budget pays for the specimens and the add-ons together, and code works out for how many patients.
